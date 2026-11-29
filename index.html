@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Observation Insights</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top-bar">
+    <h1>Observation Insights</h1>
+    <div class="account">
+      <span id="user-name" class="muted"></span>
+      <div id="apple-sign-out-button"></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="signed-out" class="card" hidden>
+      <h2>Sign In</h2>
+      <p>Sign in with the Apple Account the district shared Observation Insights with.</p>
+      <div id="apple-sign-in-button"></div>
+    </section>
+
+    <section id="signed-in" hidden>
+      <section class="card">
+        <h2>Accept an Invitation</h2>
+        <p>Paste the invitation message you were sent (it has one or more iCloud links).</p>
+        <textarea id="invitation" rows="4" placeholder="Paste the invitation here…"></textarea>
+        <div class="row">
+          <button id="accept-button" type="button">Accept Invitation</button>
+          <span id="accept-status" class="muted" role="status"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row space-between">
+          <h2>Shared With You</h2>
+          <button id="refresh-button" type="button" class="secondary">Refresh</button>
+        </div>
+        <p id="load-status" class="muted" role="status">Loading…</p>
+        <table id="zones-table" hidden>
+          <thead>
+            <tr><th>Shared Data</th><th>Kind</th><th class="number">Observations</th><th class="number">T-TESS</th><th class="number">Feedback Cycles</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="card" id="chart-card" hidden>
+        <h2>Observations per Week</h2>
+        <p class="muted">Monday to Sunday weeks, like the app.</p>
+        <div class="chart-box"><canvas id="weekly-chart" aria-label="Observations per week"></canvas></div>
+      </section>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+  </main>
+
+  <footer class="muted">View only. Notes are never shared.</footer>
+
+  <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
