@@ -61,7 +61,7 @@ export function trendsPage({ data, view, setView }) {
   return fragment;
 }
 
-function periodBar(grain, latest, previous, setView, hasRoutines) {
+export function periodBar(grain, latest, previous, setView, hasRoutines, explanation = null) {
   const choices = [["week", "Week"], ["month", "Month"]];
   if (hasRoutines || grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
   const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Period" },
@@ -73,7 +73,7 @@ function periodBar(grain, latest, previous, setView, hasRoutines) {
   return el("div", { className: "period-bar" },
     el("span", { className: "muted" }, "Period"),
     segmented,
-    info(`Tiles show the latest ${grain === "pmRoutine" ? "PM Routine" : grain}; charts and the table cover every date in the filters, one point per ${grain === "pmRoutine" ? "PM Routine" : grain}.`),
+    info(explanation ?? `Tiles show the latest ${grain === "pmRoutine" ? "PM Routine" : grain}; charts and the table cover every date in the filters, one point per ${grain === "pmRoutine" ? "PM Routine" : grain}.`),
     latest ? el("span", { className: "caption" }, caption(latest.period, previous?.period, grain)) : null);
 }
 

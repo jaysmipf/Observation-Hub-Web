@@ -108,6 +108,9 @@ const short = (date) => date.toLocaleDateString(undefined, { month: "short", day
 /// "Nov 10 – 16, 2026" for a period's days.
 export function periodDates(period) {
   const last = addDays(period.end, -1);
+  if (period.start.getFullYear() !== last.getFullYear()) {
+    return `${short(period.start)}, ${period.start.getFullYear()} – ${short(last)}, ${last.getFullYear()}`;
+  }
   const sameMonth = period.start.getMonth() === last.getMonth();
   const end = sameMonth ? last.getDate() : short(last);
   return `${short(period.start)} – ${end}, ${last.getFullYear()}`;

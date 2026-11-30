@@ -127,6 +127,47 @@ export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
   });
 }
 
+/// The rating colors of the app's mix charts: 1 red, 2 orange, 3 light blue, 4 blue (5 navy).
+export const ratingColors = ["#e34948", "#eda100", "#7fb3e0", "#1071b6", "#163e73"];
+
+/// Bars split by rating, each bar adding to 100%. `rows`: { name, counts: [count of 1s, 2s…] }.
+/// Horizontal (one bar per look-for) or vertical (one bar per period).
+export function ratingMixChart(rows, { horizontal = true, label = "", ratingNames } = {}) {
+  const levels = rows[0]?.counts.length ?? 4;
+  const names = ratingNames ?? Array.from({ length: levels }, (_, i) => `${i + 1}s`);
+  const totals = rows.map((r) => r.counts.reduce((a, b) => a + b, 0));
+  const datasets = names.map((name, level) => ({
+    label: name,
+    data: rows.map((r, i) => (totals[i] ? (r.counts[level] / totals[i]) * 100 : 0)),
+    counts: rows.map((r) => r.counts[level]),
+    backgroundColor: ratingColors[level],
+    borderWidth: 0,
+  }));
+  const valueAxis = { stacked: true, min: 0, max: 100, ticks: { callback: (v) => `${v}%` } };
+  const nameAxis = { stacked: true, ticks: { autoSkip: false } };
+  return chartBox({
+    label,
+    chart: {
+      type: "bar",
+      data: { labels: rows.map((r) => r.name), datasets },
+      options: {
+        indexAxis: horizontal ? "y" : "x",
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom" },
+          tooltip: {
+            mode: "index",
+            callbacks: {
+              label: (item) => `${item.dataset.label}: ${item.parsed[horizontal ? "x" : "y"].toFixed(1)}% (${item.dataset.counts[item.dataIndex].toLocaleString()})`,
+            },
+          },
+        },
+        scales: horizontal ? { x: valueAxis, y: nameAxis } : { x: nameAxis, y: valueAxis },
+      },
+    },
+  }, horizontal ? Math.max(240, rows.length * 34 + 60) : 300);
+}
+
 // MARK: Tables
 
 /// A table with sortable columns (click a heading; again to reverse). The Grand Total row
@@ -149,7 +190,9 @@ export function table(columns, rows) {
     }
     tbody.replaceChildren(...[...body, ...rows.filter((r) => r.total)].map((row) =>
       el("tr", { className: row.total ? "total" : null },
-        row.cells.map((cell, index) => el(row.total ? "th" : "td", { className: columns[index].numeric ? "number" : null }, cell)))));
+        row.cells.map((cell, index) => el(row.total ? "th" : "td", {
+          className: [columns[index].numeric ? "number" : "", row.tints?.[index] ?? ""].join(" ").trim() || null,
+        }, cell)))));
   }
 
   columns.forEach((column, index) => {

@@ -7,6 +7,7 @@ import { cachedZones, refreshZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, rangeChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
+import { lookForsPage } from "./lookfors.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -147,6 +148,7 @@ async function refresh() {
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
+  { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 

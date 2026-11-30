@@ -15,10 +15,10 @@ no build step: edit the files and push.
    Campus, Observer, Teacher, Grade, Subject (each narrowed by the others), dates (All Dates,
    This School Year, This Month, Last 30 Days, custom), Hide Unscored (on by default).
    Shared With You: accept + what's shared.
-3. **Trends (current):** tiles for the latest period with changes, This School Year vs. Last,
+3. **Done: Trends:** tiles for the latest period with changes, This School Year vs. Last,
    Metrics by <Group By> (collapsed to its Grand Total), and the charts. At a Glance comes last,
    once the pages its cards open exist. Then move to Production (`?env=dev` keeps development).
-4. Look-Fors and the Data Table.
+4. **Look-Fors (done)** and the Data Table (next).
 5. Campus Profile and the Leader Board.
 6. T-TESS pages and Feedback Cycles.
 
@@ -29,7 +29,7 @@ no build step: edit the files and push.
 - `filters.js`: the shared filters (the app's ObservationFilter).
 - `metrics.js`: the app's calculations (metrics, periods, school days, tiers, grade bands).
 - `ui.js`: tiles, cards, charts, sortable tables.
-- `trends.js`: the Trends page.
+- `trends.js`, `lookfors.js`: the pages.
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 

@@ -158,3 +158,8 @@ tr.total th { color: var(--text); border-top: 1px solid var(--line); }
 }
 @media (prefers-color-scheme: dark) { .apple-button { background: #fff; color: #000; } }
 .sidebar-footer button { width: 100%; }
+
+td.below, th.below { color: #d95926; font-weight: 600; }
+@media (min-width: 1300px) { .card-grid.three { grid-template-columns: repeat(3, 1fr); } }
+.card-grid.two { margin-bottom: 16px; }
+.card-grid.three { margin-bottom: 16px; }
