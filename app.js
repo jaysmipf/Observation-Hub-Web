@@ -39,7 +39,11 @@ function signedOut() {
   $("signed-in").hidden = true;
   $("signed-out").hidden = false;
   $("user-name").textContent = "";
-  container.whenUserSignsIn().then(signedIn).catch((error) => showError("Sign in didn't finish", error));
+  container.whenUserSignsIn().then(signedIn).catch((error) => {
+    showError("Sign in didn't finish", error);
+    // Listen again, so trying the sign-in button again works without reloading the page.
+    signedOut();
+  });
 }
 
 function signedIn(user) {
