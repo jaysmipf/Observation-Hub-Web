@@ -73,6 +73,18 @@ function signedOut() {
   });
 }
 
+/// Presses CloudKit's own (hidden) sign-in or sign-out button, which opens Apple's window.
+/// CloudKit draws its button with fixed sizes that clip in this page's layout, so the page
+/// shows its own button instead.
+function pressAppleButton(id) {
+  const button = document.querySelector(`#${id} > .apple-auth-button`);
+  if (button) button.click();
+  else showSignInError({ message: "Apple's sign-in isn't ready yet. Reload the page and try again." });
+}
+
+$("sign-in").addEventListener("click", () => pressAppleButton("apple-sign-in-button"));
+$("sign-out").addEventListener("click", () => pressAppleButton("apple-sign-out-button"));
+
 // The sign-in window doesn't always report back, so check again when the person returns.
 window.addEventListener("focus", async () => {
   if (isSignedIn) return;

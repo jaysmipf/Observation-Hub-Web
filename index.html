@@ -13,7 +13,9 @@
     <div class="card sign-in-card">
       <h1>Observation Insights</h1>
       <p>Sign in with the Apple Account your district shared Observation Insights with.</p>
-      <div id="apple-sign-in-button"></div>
+      <button id="sign-in" type="button" class="apple-button">Sign In with Apple Account</button>
+      <!-- Apple's own button, drawn by CloudKit JS; hidden and pressed by the button above. -->
+      <div id="apple-sign-in-button" class="ck-button" aria-hidden="true"></div>
       <p id="sign-in-error" class="error" role="alert" hidden></p>
       <p class="muted small">Use the Apple Account the invitation was sent to. If your account uses
         Advanced Data Protection, turn on iCloud › Access iCloud Data on the Web first.</p>
@@ -27,7 +29,8 @@
       <p class="view-only">View Only<span id="user-name" class="muted"></span></p>
       <ul id="page-list"></ul>
       <div class="sidebar-footer">
-        <div id="apple-sign-out-button"></div>
+        <button id="sign-out" type="button" class="secondary">Sign Out</button>
+        <div id="apple-sign-out-button" class="ck-button" aria-hidden="true"></div>
       </div>
     </nav>
 
