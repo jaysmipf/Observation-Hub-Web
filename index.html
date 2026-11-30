@@ -5,7 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Observation Insights</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
+       fetch the new files instead of a saved copy. -->
+  <link rel="stylesheet" href="styles.css?v=6">
+  <script type="importmap">
+    {
+      "imports": {
+        "./app.js": "./app.js?v=6",
+        "./config.js": "./config.js?v=6",
+        "./data.js": "./data.js?v=6",
+        "./filters.js": "./filters.js?v=6",
+        "./metrics.js": "./metrics.js?v=6",
+        "./names.js": "./names.js?v=6",
+        "./trends.js": "./trends.js?v=6",
+        "./ui.js": "./ui.js?v=6"
+      }
+    }
+  </script>
 </head>
 <body>
   <!-- Before sign-in -->
@@ -48,6 +67,6 @@
 
   <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

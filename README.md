@@ -33,6 +33,8 @@ no build step: edit the files and push.
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 
+**Releasing:** run `./bump-version.sh` before committing, so browsers fetch the new files instead of a saved copy (GitHub Pages lets browsers keep files 10 minutes). A new `.js` file must also be added to the import map in `index.html`.
+
 Calculations copy the app's rules; when a rule changes in the app, change it here too.
 
 ## One-time setup
