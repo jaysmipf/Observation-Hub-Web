@@ -36,6 +36,7 @@ async function start() {
 }
 
 function signedOut() {
+  isSignedIn = false;
   $("signed-in").hidden = true;
   $("signed-out").hidden = false;
   $("user-name").textContent = "";
@@ -46,7 +47,21 @@ function signedOut() {
   });
 }
 
+// The sign-in window doesn't always report back to the page, so check again when the person
+// returns to it while it still shows Sign In.
+window.addEventListener("focus", async () => {
+  if ($("signed-out").hidden) return;
+  try {
+    const user = await container.setUpAuth();
+    if (user) signedIn(user);
+  } catch { /* still signed out */ }
+});
+
+let isSignedIn = false;
+
 function signedIn(user) {
+  if (isSignedIn) return;
+  isSignedIn = true;
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   const name = [user.nameParts?.givenName, user.nameParts?.familyName].filter(Boolean).join(" ");
@@ -154,6 +169,13 @@ function payload(record) {
 
 // MARK: Showing it
 
+/// A readable name for a zone with no records to take a campus name from:
+/// "District-x-TTESS-Campus-North-Elementary" → "North Elementary".
+function zoneLabel(zoneName) {
+  const marker = zoneName.lastIndexOf("Campus-");
+  return marker >= 0 ? zoneName.slice(marker + "Campus-".length).replaceAll("-", " ") : zoneName;
+}
+
 /// What a shared zone holds, from the markers in its name (see CloudRecords in the app).
 function zoneKind(zoneName) {
   if (zoneName.includes("Person-")) return "Your Profile Access";
@@ -200,7 +222,7 @@ function show(results) {
     totals.ttess += counts.ttess;
     totals.cycles += counts.cycles;
     const row = tbody.insertRow();
-    row.insertCell().textContent = label || zone.zoneID.zoneName;
+    row.insertCell().textContent = label || zoneLabel(zone.zoneID.zoneName);
     row.insertCell().textContent = zoneKind(zone.zoneID.zoneName);
     for (const key of ["observations", "ttess", "cycles"]) {
       const cell = row.insertCell();
@@ -238,12 +260,17 @@ function showWeeklyChart(observations) {
     const key = weekStart(observation.date).getTime();
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const weeks = [...counts.keys()].sort((a, b) => a - b);
-  $("chart-card").hidden = weeks.length === 0;
-  if (weeks.length === 0) return;
+  const observed = [...counts.keys()].sort((a, b) => a - b);
+  $("chart-card").hidden = observed.length === 0;
+  if (observed.length === 0) return;
+  // Every week from the first to the last, so a week without observations shows as 0.
+  const weeks = [];
+  for (let week = new Date(observed[0]); week.getTime() <= observed.at(-1); week.setDate(week.getDate() + 7)) {
+    weeks.push(weekStart(week.getTime() / 1000).getTime());
+  }
 
   const labels = weeks.map((time) => new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
-  const data = weeks.map((time) => counts.get(time));
+  const data = weeks.map((time) => counts.get(time) ?? 0);
   weeklyChart?.destroy();
   weeklyChart = new Chart($("weekly-chart"), {
     type: "bar",
