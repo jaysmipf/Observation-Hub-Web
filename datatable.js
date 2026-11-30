@@ -19,7 +19,10 @@ const storageKey = "observationInsightsDataTable";
 const table = load();
 
 function load() {
-  const defaults = { mode: "periods", hidden: { periods: [], allDates: [], eachRow: [] }, heatmap: "off", compact: false };
+  const defaults = {
+    mode: "periods", hidden: { periods: [], allDates: [], eachRow: [] }, heatmap: "off", compact: false,
+    rules: [], compare: false, compareMode: "selected", compareMetric: "count",
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     return { ...defaults, ...saved, hidden: { ...defaults.hidden, ...saved?.hidden } };
@@ -206,7 +209,7 @@ export function dataTablePage({ data, view, setView, rerender }) {
   // Toolbar: Group By, view, columns, heatmap, compact, export
   const groupPicker = el("select", { "aria-label": "Group By", onChange: (e) => setView({ grouping: e.target.value }) },
     groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
-  const modeValue = table.mode === "periods" ? view.grain : table.mode;
+  const modeValue = table.mode === "periods" || table.compare ? view.grain : table.mode;
   const viewPicker = el("select", { "aria-label": "Period", onChange: (e) => {
     const value = e.target.value;
     if (value === "allDates" || value === "each") table.mode = value;
@@ -215,18 +218,35 @@ export function dataTablePage({ data, view, setView, rerender }) {
     setView({ grain: view.grain });
   } },
   [["week", "Week"], ["month", "Month"], ...(routinePeriods(settings).length ? [["pmRoutine", "PM Routine"]] : [])].map(([k, t]) => el("option", { value: k, selected: modeValue === k }, t)),
-  el("option", { disabled: true }, "──────"),
-  el("option", { value: "allDates", selected: modeValue === "allDates" }, "All Dates"),
-  el("option", { value: "each", selected: modeValue === "each" }, "Each Observation"));
+  // Comparing picks its own periods, so All Dates and Each Observation aren't offered.
+  table.compare ? null : el("option", { disabled: true }, "──────"),
+  table.compare ? null : el("option", { value: "allDates", selected: modeValue === "allDates" }, "All Dates"),
+  table.compare ? null : el("option", { value: "each", selected: modeValue === "each" }, "Each Observation"));
+  const compareToggle = el("label", { className: "check" },
+    el("input", { type: "checkbox", checked: table.compare, onChange: (e) => { table.compare = e.target.checked; update(); } }),
+    "Compare with Previous Period");
   const heatPicker = el("select", { "aria-label": "Heatmap", onChange: (e) => { table.heatmap = e.target.value; update(); } },
     heatmaps.map((h) => el("option", { value: h.key, selected: table.heatmap === h.key }, h.title)));
   const columnsButton = el("button", { type: "button", className: "secondary", "aria-expanded": view.columnsOpen ? "true" : "false",
     onClick: () => setView({ columnsOpen: !view.columnsOpen }) }, "Columns…");
 
+  if (table.compare) {
+    return el("div", {},
+      el("div", { className: "table-toolbar" },
+        el("label", { className: "check" }, "Group By", groupPicker),
+        el("label", { className: "check" }, "Period", viewPicker),
+        compareToggle),
+      compareView(applyFilters(all, settings, null, { ignoreDates: true }), grouping, view.grain, settings, update, rerender));
+  }
+  const formattingButton = el("button", { type: "button", className: "secondary", "aria-expanded": view.formattingOpen ? "true" : "false",
+    onClick: () => setView({ formattingOpen: !view.formattingOpen }) }, table.rules.length ? `Formatting (${table.rules.length})…` : "Formatting…");
+
   const toolbar = el("div", { className: "table-toolbar" },
     el("label", { className: "check" }, "Group By", groupPicker),
     el("label", { className: "check" }, "Period", viewPicker),
+    compareToggle,
     columnsButton,
+    formattingButton,
     el("label", { className: "check" }, "Heatmap", heatPicker),
     el("label", { className: "check" }, el("input", { type: "checkbox", checked: table.compact, onChange: (e) => { table.compact = e.target.checked; update(); } }), "Compact Columns"),
     el("button", { type: "button", className: "secondary", onClick: () => exportCSV(visible, rows, total, grouping) }, "Export CSV"),
@@ -234,6 +254,7 @@ export function dataTablePage({ data, view, setView, rerender }) {
 
   const page = el("div", {}, toolbar);
   if (view.columnsOpen) page.append(columnsPanel(columns, hidden, update));
+  if (view.formattingOpen) page.append(formattingPanel(columns, update));
   const hiddenCount = columns.filter((c) => hidden.has(c.id)).length;
   if (hiddenCount) {
     page.append(el("div", { className: "hidden-bar muted small" },
@@ -307,8 +328,15 @@ function grid(columns, rows, total, grouping, rerender) {
     } }, c.title, sort.id === c.id ? (sort.ascending ? " ▲" : " ▼") : ""))));
   const cells = (row) => columns.map((c) => {
     const value = c.value(row);
-    const className = [c.kind === "text" ? "" : "number", c.kind === "score" && !row.isTotal ? heatClass(value, averages[c.id]) : ""].join(" ").trim();
-    return el(row.isTotal ? "th" : "td", { className: className || null }, cellText(c, row));
+    const heat = c.kind === "score" && !row.isTotal ? heatClass(value, averages[c.id]) : "";
+    const className = [c.kind === "text" ? "" : "number", heat].join(" ").trim();
+    // A formatting rule colors a number cell the heatmap doesn't (never the Grand Total).
+    const rule = !heat && !row.isTotal && c.kind !== "text" && value != null ? matchingRule(c, value) : null;
+    return el(row.isTotal ? "th" : "td", {
+      className: className || null,
+      style: rule ? `background-color:${ruleColors[rule.color]}` : null,
+      title: rule ? ruleSummary(rule, [c]) : null,
+    }, cellText(c, row));
   });
   const body = el("tbody", {}, sorted.map((row) => el("tr", {
     className: canFilter ? "clickable" : null,
@@ -340,3 +368,195 @@ function exportCSV(columns, rows, total, grouping) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+
+// MARK: Formatting rules (ConditionalFormatRule in the app)
+
+const comparisons = [
+  { key: "lessThan", title: "Less Than", symbol: "<", test: (n, v) => n < v },
+  { key: "atMost", title: "Less Than or Equal To", symbol: "≤", test: (n, v) => n <= v },
+  { key: "greaterThan", title: "Greater Than", symbol: ">", test: (n, v) => n > v },
+  { key: "atLeast", title: "Greater Than or Equal To", symbol: "≥", test: (n, v) => n >= v },
+  { key: "equal", title: "Equal To", symbol: "=", test: (n, v) => Math.abs(n - v) < 0.005 },
+  { key: "between", title: "Between", symbol: "between", test: (n, v, u) => n >= Math.min(v, u) && n <= Math.max(v, u) },
+];
+
+const ruleColors = {
+  Red: "rgba(255, 59, 48, 0.28)", Orange: "rgba(255, 149, 0, 0.28)", Yellow: "rgba(255, 204, 0, 0.32)",
+  Green: "rgba(52, 199, 89, 0.28)", Blue: "rgba(0, 122, 255, 0.24)", Purple: "rgba(175, 82, 222, 0.24)",
+};
+
+/// The first rule that applies to the column and matches the number; rules are checked top to bottom.
+function matchingRule(column, number) {
+  return table.rules.find((rule) => {
+    const applies = rule.scope === "allScores" ? column.kind === "score" : rule.scope === column.id;
+    const comparison = comparisons.find((c) => c.key === rule.comparison);
+    return applies && comparison?.test(number, rule.value, rule.upper);
+  }) ?? null;
+}
+
+const numberText = (v) => String(Math.round(v * 100) / 100);
+
+function ruleSummary(rule, columns) {
+  const target = rule.scope === "allScores" ? "Score columns" : columns.find((c) => c.id === rule.scope)?.title ?? "Missing column";
+  const comparison = comparisons.find((c) => c.key === rule.comparison);
+  const condition = rule.comparison === "between"
+    ? `between ${numberText(rule.value)} and ${numberText(rule.upper)}`
+    : `${comparison.symbol} ${numberText(rule.value)}`;
+  return `${target} ${condition}`;
+}
+
+/// Green at 3 and above, yellow from 2.5, red below 2.5 (ConditionalFormatRule.scoreScale).
+const scoreScale = () => [
+  { scope: "allScores", comparison: "atLeast", value: 3, upper: 3, color: "Green" },
+  { scope: "allScores", comparison: "atLeast", value: 2.5, upper: 3, color: "Yellow" },
+  { scope: "allScores", comparison: "lessThan", value: 2.5, upper: 3, color: "Red" },
+];
+
+function formattingPanel(columns, update) {
+  const numeric = columns.filter((c) => c.kind !== "text");
+  const ruleRow = (rule, index) => {
+    const set = (changes) => { Object.assign(rule, changes); update(); };
+    const move = (offset) => {
+      const target = index + offset;
+      if (target < 0 || target >= table.rules.length) return;
+      [table.rules[index], table.rules[target]] = [table.rules[target], table.rules[index]];
+      update();
+    };
+    const number = (key) => el("input", { type: "number", step: "0.1", value: rule[key], style: "width:5em", "aria-label": key === "value" ? "Value" : "Up to",
+      onChange: (e) => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) set({ [key]: v }); } });
+    return el("div", { className: "rule-row" },
+      el("span", { className: "swatch", style: `background:${ruleColors[rule.color]}` }),
+      el("select", { "aria-label": "Columns", onChange: (e) => set({ scope: e.target.value }) },
+        el("option", { value: "allScores", selected: rule.scope === "allScores" }, "Score columns"),
+        numeric.map((c) => el("option", { value: c.id, selected: rule.scope === c.id }, c.title))),
+      el("select", { "aria-label": "Condition", onChange: (e) => set({ comparison: e.target.value }) },
+        comparisons.map((c) => el("option", { value: c.key, selected: rule.comparison === c.key }, c.title))),
+      number("value"),
+      rule.comparison === "between" ? ["and", number("upper")] : null,
+      el("select", { "aria-label": "Color", onChange: (e) => set({ color: e.target.value }) },
+        Object.keys(ruleColors).map((name) => el("option", { value: name, selected: rule.color === name }, name))),
+      el("button", { type: "button", className: "link", "aria-label": "Move up", disabled: index === 0, onClick: () => move(-1) }, "↑"),
+      el("button", { type: "button", className: "link", "aria-label": "Move down", disabled: index === table.rules.length - 1, onClick: () => move(1) }, "↓"),
+      el("button", { type: "button", className: "link", onClick: () => { table.rules.splice(index, 1); update(); } }, "Remove"));
+  };
+  return el("section", { className: "card" },
+    el("h3", {}, "Conditional Formatting"),
+    table.rules.length ? table.rules.map(ruleRow) : el("p", { className: "muted" }, "No rules yet."),
+    el("div", { className: "row" },
+      el("button", { type: "button", className: "secondary", onClick: () => {
+        table.rules.push({ scope: "allScores", comparison: "lessThan", value: 2.5, upper: 3, color: "Red" });
+        update();
+      } }, "Add Rule"),
+      el("button", { type: "button", className: "secondary", onClick: () => { table.rules.push(...scoreScale()); update(); } }, "Add Score Color Scale"),
+      table.rules.length ? el("button", { type: "button", className: "link", onClick: () => { table.rules = []; update(); } }, "Remove All Rules") : null),
+    el("p", { className: "muted small" }, "Rules are checked from top to bottom, and the first one that matches colors the cell. The color scale shades scores of 3 and up green, 2.5 to 3 yellow, and below 2.5 red. A heatmap, when on, colors score cells instead."));
+}
+
+// MARK: Compare with Previous Period (CompareTable in the app)
+
+const compareMetrics = [
+  { key: "count", title: "Observation Count", value: (m) => m.count, kind: "count" },
+  { key: "uniqueTeachers", title: "Unique Teachers", value: (m) => m.uniqueTeachers, kind: "count" },
+  { key: "average", title: "Observation Average", value: (m) => m.average, kind: "score" },
+  { key: "highQuality", title: "High Quality", value: (m) => m.highQualityRate, kind: "percent" },
+  { key: "actionStep", title: "% With Action Step", value: (m) => m.actionStepRate, kind: "percent" },
+];
+
+function metricText(metric, value) {
+  if (metric.kind === "count") return format.whole(value);
+  if (metric.kind === "score") return format.score(value);
+  return format.percent(value);
+}
+
+function changeText(metric, before, now) {
+  const delta = (now ?? 0) - (before ?? 0);
+  const sign = delta > 0 ? "+" : "";
+  if (metric.kind === "count") return sign + Math.round(delta).toLocaleString();
+  if (metric.kind === "score") return sign + delta.toFixed(2);
+  return `${sign}${(delta * 100).toFixed(1)} pts`;
+}
+
+function changeArrow(before, now) {
+  const delta = (now ?? 0) - (before ?? 0);
+  if (Math.abs(delta) < 0.0001) return el("span", { className: "change neutral" }, "=");
+  return el("span", { className: `change ${delta > 0 ? "up" : "down"}`, "aria-label": delta > 0 ? "up" : "down" }, delta > 0 ? "▲" : "▼");
+}
+
+function compareView(observations, grouping, grain, settings, update, rerender) {
+  const metrics = grouping.key === "teacher" ? compareMetrics.filter((m) => m.key !== "uniqueTeachers") : compareMetrics;
+  const trendMetric = metrics.find((m) => m.key === table.compareMetric) ?? metrics[0];
+  const all = buckets(observations, grain, routinePeriods(settings));
+  // The chosen period, or the latest.
+  const chosen = all.findLastIndex((b) => b.period.start.getTime() === table.compareStart);
+  const selectedIndex = chosen >= 0 ? chosen : all.length - 1;
+  const window = all.slice(Math.max(0, selectedIndex - 2), selectedIndex + 1);
+
+  const modeButtons = el("div", { className: "segmented", role: "radiogroup", "aria-label": "View" },
+    [["selected", "Selected vs. Previous"], ["trend", "Three-Period Trend"]].map(([key, title]) => el("button", {
+      type: "button", role: "radio", "aria-checked": table.compareMode === key ? "true" : "false",
+      className: table.compareMode === key ? "selected" : null,
+      onClick: () => { table.compareMode = key; update(); },
+    }, title)));
+  const periodPicker = el("select", { "aria-label": "Selected period", onChange: (e) => { table.compareStart = Number(e.target.value); update(); } },
+    [...all].reverse().map((b) => el("option", { value: b.period.start.getTime(), selected: b === all[selectedIndex] }, b.period.label)));
+  const metricPicker = table.compareMode === "trend"
+    ? el("select", { "aria-label": "Metric", onChange: (e) => { table.compareMetric = e.target.value; update(); } },
+      metrics.map((m) => el("option", { value: m.key, selected: m.key === trendMetric.key }, m.title)))
+    : null;
+
+  if (window.length === 0) {
+    return el("section", { className: "card" }, el("p", { className: "muted" }, "No observations for these filters."));
+  }
+  const selected = window.at(-1);
+  const previous = window.length > 1 ? window.at(-2) : null;
+  const title = table.compareMode === "trend"
+    ? `${trendMetric.title}: ${window.map((b) => b.period.label).join(" → ")}`
+    : previous ? `${selected.period.label} vs. ${previous.period.label}` : selected.period.label;
+
+  // Each group's metrics in each period of the window, then the Grand Total.
+  const names = new Set();
+  const groupsByPeriod = window.map((b) => {
+    const groups = {};
+    for (const o of b.observations) (groups[groupValue(grouping, o, settings)] ??= []).push(o);
+    Object.keys(groups).forEach((n) => names.add(n));
+    return Object.fromEntries(Object.entries(groups).map(([n, list]) => [n, observationMetrics(list)]));
+  });
+  const empty = observationMetrics([]);
+  const rows = [...names].sort((a, b) => compareValues(grouping.key, a, b))
+    .map((name) => ({ name, metrics: groupsByPeriod.map((g) => g[name] ?? empty) }));
+  rows.push({ name: "Grand Total", metrics: window.map((b) => observationMetrics(b.observations)), isTotal: true });
+
+  const canFilter = dimensions.some((d) => d.key === grouping.key);
+  const rowElement = (row, cells) => el("tr", {
+    className: [row.isTotal ? "total" : "", canFilter && !row.isTotal ? "clickable" : ""].join(" ").trim() || null,
+    onClick: canFilter && !row.isTotal ? () => toggleFilter(grouping.key, row.name, rerender) : null,
+  }, el(row.isTotal ? "th" : "td", {}, row.name), cells);
+
+  let head;
+  let body;
+  if (table.compareMode === "trend") {
+    head = el("tr", {}, el("th", {}, grouping.title), window.map((b) => el("th", { className: "number" }, b.period.label)));
+    body = rows.map((row) => rowElement(row, row.metrics.map((m, index) => {
+      const value = trendMetric.value(m);
+      const before = index > 0 ? trendMetric.value(row.metrics[index - 1]) : null;
+      return el(row.isTotal ? "th" : "td", { className: "number" },
+        el("div", {}, metricText(trendMetric, value)),
+        index > 0 ? el("div", { className: "small" }, changeArrow(before, value), " ", el("span", { className: "muted" }, changeText(trendMetric, before, value))) : null);
+    })));
+  } else {
+    head = el("tr", {}, el("th", {}, grouping.title), metrics.map((m) => el("th", { className: "number" }, m.title)));
+    body = rows.map((row) => {
+      const now = row.metrics.at(-1);
+      const before = row.metrics.length > 1 ? row.metrics.at(-2) : null;
+      return rowElement(row, metrics.map((m) => el(row.isTotal ? "th" : "td", { className: "number" },
+        now.count === 0 && m.kind !== "count" ? "–" : metricText(m, m.value(now)),
+        before ? [" ", changeArrow(m.value(before), m.value(now))] : null)));
+    });
+  }
+
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, title),
+      info("High Quality: an observation whose average look-for score is 3.0 or higher. % With Action Step: the share of observations with at least one action step selected. Comparing picks its own periods, so the date filter doesn't apply here. Click a row to filter to it.")),
+    el("div", { className: "table-toolbar" }, modeButtons, metricPicker, el("label", { className: "check" }, `Selected ${grain === "pmRoutine" ? "PM Routine" : grain[0].toUpperCase() + grain.slice(1)}`, periodPicker)),
+    el("div", { className: "data-grid" }, el("table", {}, el("thead", {}, head), el("tbody", {}, body))));
+}

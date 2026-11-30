@@ -197,3 +197,6 @@ td.below, th.below { color: #d95926; font-weight: 600; }
 .swatch.heat-3 { background: rgba(127, 179, 224, 0.35); } .swatch.heat-4 { background: rgba(16, 113, 182, 0.35); }
 .swatch.heat-below { background: rgba(227, 73, 72, 0.28); } .swatch.heat-good { background: rgba(46, 158, 80, 0.28); }
 .swatch.heat-fair { background: rgba(237, 197, 0, 0.35); }
+
+.rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.data-grid tr.total th { font-weight: 700; }

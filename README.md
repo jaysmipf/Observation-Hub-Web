@@ -19,8 +19,9 @@ no build step: edit the files and push.
    Metrics by <Group By> (collapsed to its Grand Total), and the charts. At a Glance comes last,
    once the pages its cards open exist. Then move to Production (`?env=dev` keeps development).
 4. **Done: Look-Fors; Data Table part 1** (views, Group By, sorting, column choices per view,
-   heatmap, compact columns, CSV, click a row to filter). Part 2 next: formatting rules, Compare.
-5. Campus Profile and the Leader Board.
+   heatmap, compact columns, CSV, click a row to filter). Part 2 done: formatting rules,
+   Compare with Previous Period (Selected vs. Previous, Three-Period Trend).
+5. Campus Profile and the Leader Board (next).
 6. T-TESS pages and Feedback Cycles.
 
 ## Files
