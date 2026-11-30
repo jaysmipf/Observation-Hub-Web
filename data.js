@@ -133,6 +133,8 @@ export function buildData(cache) {
   // The Leader Board's ranks, and with "Include Numbers" each campus's counts too.
   let ranking = null;
   let rankingNumbers = null;
+  // This person's profile access (My Profile, Can See Observer Profiles), from their own share.
+  let myAccess = null;
 
   // Settings first: name corrections decide how every name is shown.
   for (const zone of Object.values(cache?.zones ?? {})) {
@@ -140,6 +142,7 @@ export function buildData(cache) {
       if (name === "campus-lookups" && record.payload) settingsCopies.push(record.payload);
       if (name === "leadership-ranking" && record.payload) ranking = record.payload;
       if (name === "leadership-ranking-numbers" && record.payload) rankingNumbers = record.payload;
+      if (name === "viewer-access" && record.payload) myAccess = record.payload;
     }
   }
   const settings = mergeSettings(settingsCopies);
@@ -171,7 +174,7 @@ export function buildData(cache) {
     zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts });
   }
   zones.sort((a, b) => a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
-  return { observations, ttess, cycles, settings, zones, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null };
+  return { observations, ttess, cycles, settings, zones, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess };
 }
 
 /// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.
