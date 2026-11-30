@@ -46,7 +46,7 @@ function byWeekday(items) {
   return counts;
 }
 
-export function observerProfilePage({ data, view, setView }) {
+export function observerProfilePage({ data, view, setView, openTeacher }) {
   const { settings } = data;
   const access = observerAccess(data);
   if (!access) return el("p", { className: "muted" }, "Observer profiles weren't shared with you.");
@@ -165,7 +165,7 @@ export function observerProfilePage({ data, view, setView }) {
   const teachers = new Map();
   const entry = (item) => {
     const key = item.employeeID || item.teacher;
-    if (!teachers.has(key)) teachers.set(key, { name: item.teacher, campus: item.school, observations: [], evaluations: [] });
+    if (!teachers.has(key)) teachers.set(key, { key, name: item.teacher, campus: item.school, observations: [], evaluations: [] });
     return teachers.get(key);
   };
   mine.forEach((o) => entry(o).observations.push(o));
@@ -184,7 +184,7 @@ export function observerProfilePage({ data, view, setView }) {
           const cells = [t.name, t.campus, t.observations.length.toLocaleString(), format.score(m.average), short(latest(t.observations))];
           const sort = [t.name, t.campus, t.observations.length, m.average ?? -1, latest(t.observations)?.getTime() ?? 0];
           if (withTTESS) { cells.push(t.evaluations.length.toLocaleString(), format.score(tm.average)); sort.push(t.evaluations.length, tm.average ?? -1); }
-          return { cells, sort };
+          return { cells, sort, onSelect: () => openTeacher(t.key), hint: `Open ${t.name}'s profile` };
         }))));
   }
   return page;

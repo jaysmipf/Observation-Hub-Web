@@ -80,7 +80,17 @@ export function chartBox(config, height = 280) {
 }
 
 /// Bars, one per period.
-export function barChart(labels, values, { label = "", color = palette[0] } = {}) {
+/// Chart.js options that call `onSelect(index)` when a bar or point is clicked (the app's
+/// cross-filtering), with a pointer cursor over them.
+function clickable(onSelect) {
+  if (!onSelect) return {};
+  return {
+    onClick: (_, elements) => { if (elements[0]) onSelect(elements[0].index); },
+    onHover: (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; },
+  };
+}
+
+export function barChart(labels, values, { label = "", color = palette[0], onSelect } = {}) {
   return chartBox({
     label,
     chart: {
@@ -88,6 +98,7 @@ export function barChart(labels, values, { label = "", color = palette[0] } = {}
       data: { labels, datasets: [{ label, data: values, backgroundColor: color, borderRadius: 4 }] },
       options: {
         maintainAspectRatio: false,
+        ...clickable(onSelect),
         plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
       },
@@ -96,7 +107,7 @@ export function barChart(labels, values, { label = "", color = palette[0] } = {}
 }
 
 /// Lines, one per series. `kind` "score" (1–4) and "rating" (1–5) show 2 decimals; "percent" shows 0–100%.
-export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
+export function lineChart(labels, series, { kind = "score", label = "", onSelect } = {}) {
   const percent = kind === "percent";
   return chartBox({
     label,
@@ -116,6 +127,7 @@ export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
       },
       options: {
         maintainAspectRatio: false,
+        ...clickable(onSelect),
         interaction: { mode: "index", intersect: false },
         plugins: {
           legend: { display: series.length > 1, position: "bottom" },
@@ -171,7 +183,8 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
 // MARK: Tables
 
 /// A table with sortable columns (click a heading; again to reverse). The Grand Total row
-/// stays last. Columns: { title, numeric, sortValue? }; rows: { cells, total? }.
+/// stays last. Columns: { title, numeric, sortValue? }; rows: { cells, total?, onSelect?, hint? }
+/// (a row with onSelect can be clicked, or chosen with Return, to filter or open something).
 export function table(columns, rows) {
   let sortIndex = null;
   let ascending = true;
@@ -189,7 +202,13 @@ export function table(columns, rows) {
       });
     }
     tbody.replaceChildren(...[...body, ...rows.filter((r) => r.total)].map((row) =>
-      el("tr", { className: row.total ? "total" : null },
+      el("tr", {
+        className: row.total ? "total" : row.onSelect ? "clickable" : null,
+        onClick: row.onSelect && !row.total ? row.onSelect : null,
+        onKeydown: row.onSelect && !row.total ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.onSelect(); } } : null,
+        tabIndex: row.onSelect && !row.total ? 0 : null,
+        title: row.onSelect && !row.total ? row.hint ?? null : null,
+      },
         row.cells.map((cell, index) => el(row.total ? "th" : "td", {
           className: [columns[index].numeric ? "number" : "", row.tints?.[index] ?? ""].join(" ").trim() || null,
         }, cell)))));

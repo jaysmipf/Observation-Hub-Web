@@ -150,3 +150,24 @@ export function summary(settings) {
   if (filters.hideUnscored) parts.push("Unscored hidden");
   return parts.join(" · ");
 }
+
+const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/// Clicking a period on a chart sets the dates to that period; clicking it again clears them
+/// (DashboardModel.toggleRange in the app).
+export function togglePeriodRange(period) {
+  const last = new Date(period.end);
+  last.setDate(last.getDate() - 1);
+  const range = { kind: "custom", start: isoDay(period.start), end: isoDay(last) };
+  const same = filters.range.kind === "custom" && filters.range.start === range.start && filters.range.end === range.end;
+  filters.range = same ? { kind: "all" } : range;
+  save();
+}
+
+/// Clicking a group (a campus, observer…) keeps only it in that filter; again clears it.
+export function toggleValue(key, value) {
+  const current = filters.selections[key];
+  if (current && current.length === 1 && current[0] === value) delete filters.selections[key];
+  else filters.selections[key] = [value];
+  save();
+}

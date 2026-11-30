@@ -160,16 +160,16 @@ async function refresh() {
 const pages = [
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
-  { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView }) },
+  { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
   // "My Profile" when locked to the person's own observer; "Observer Profile" with Can See Observer Profiles.
-  { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView }) },
+  { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
   { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView }) },
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
-  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["campus"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView }) },
+  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["campus", "grade"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
@@ -193,6 +193,13 @@ function render() {
   clearCharts();
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   $("page").replaceChildren(hasData || !page.usesFilters ? page.render() : emptyState());
+}
+
+/// Opens a teacher's profile (from a profile's Teachers table).
+function openTeacher(employeeID) {
+  state.view.profileTeacher = employeeID;
+  localStorage.setItem(viewKey, JSON.stringify(state.view));
+  openPage("teacherProfile");
 }
 
 function openPage(key) {

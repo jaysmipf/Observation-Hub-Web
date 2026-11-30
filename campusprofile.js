@@ -43,7 +43,7 @@ function bandColor(value, scaleMax = 4) {
   return value < 3.5 ? "#7fb3e0" : "#1071b6";
 }
 
-export function campusProfilePage({ data, view, setView }) {
+export function campusProfilePage({ data, view, setView, openTeacher }) {
   const { observations: all, settings } = data;
   // Profiles use only the date range (and Hide Unscored), not the other filters.
   const pool = applyFilters(all, settings, null, { datesOnly: true });
@@ -141,7 +141,7 @@ export function campusProfilePage({ data, view, setView }) {
   if (mine.length || campusEvaluations.length) {
     page.append(el("h2", { className: "section-heading" }, "Campus Details"));
     page.append(peopleTable("Teachers", "Teacher", mine, campusEvaluations, (o) => o.employeeID || o.teacher, (o) => o.teacher, true,
-      "Each teacher observed or evaluated at the campus in these dates."));
+      "Each teacher observed or evaluated at the campus in these dates. Click a teacher to open their profile.", openTeacher));
     page.append(peopleTable("Observers", "Observer", mine, campusEvaluations, (o) => o.observer, (o) => o.observer, false,
       "Each observer at the campus in these dates."));
   }
@@ -152,10 +152,10 @@ const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", 
 const latest = (list) => list.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
 
 /// People with observations, T-TESS evaluations, or both, in one sortable table.
-function peopleTable(title, column, observations, evaluations, key, name, showsLast, help) {
+function peopleTable(title, column, observations, evaluations, key, name, showsLast, help, onOpen = null) {
   const people = new Map();
-  for (const o of observations) (people.get(key(o)) ?? people.set(key(o), { name: name(o), observations: [], evaluations: [] }).get(key(o))).observations.push(o);
-  for (const e of evaluations) (people.get(key(e)) ?? people.set(key(e), { name: name(e), observations: [], evaluations: [] }).get(key(e))).evaluations.push(e);
+  for (const o of observations) (people.get(key(o)) ?? people.set(key(o), { key: key(o), name: name(o), observations: [], evaluations: [] }).get(key(o))).observations.push(o);
+  for (const e of evaluations) (people.get(key(e)) ?? people.set(key(e), { key: key(e), name: name(e), observations: [], evaluations: [] }).get(key(e))).evaluations.push(e);
   const withTTESS = evaluations.length > 0;
   const columns = [{ title: column }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }];
   if (showsLast) columns.push({ title: "Last Observed", numeric: true });
@@ -174,7 +174,7 @@ function peopleTable(title, column, observations, evaluations, key, name, showsL
       sort.push(p.evaluations.length, t.average ?? -1);
       if (showsLast) { cells.push(shortDate(latest(p.evaluations))); sort.push(latest(p.evaluations)?.getTime() ?? 0); }
     }
-    return { cells, sort };
+    return { cells, sort, onSelect: onOpen ? () => onOpen(p.key) : null, hint: `Open ${p.name}'s profile` };
   });
   rows.sort(showsLast ? (a, b) => a.cells[0].localeCompare(b.cells[0])
     : (a, b) => (b.sort[1] + (withTTESS ? b.sort[3] : 0)) - (a.sort[1] + (withTTESS ? a.sort[3] : 0)) || a.cells[0].localeCompare(b.cells[0]));

@@ -233,6 +233,21 @@ export function newTeacherStatus(observation, settings) {
   return settings.newTeacherIDs.has(observation.employeeID) ? "New Teacher" : "Not New Teacher";
 }
 
+/// Grades in grade order (Pre-K, Early Elementary, Kindergarten, First … Twelfth, Secondary).
+export function compareGrades(a, b) {
+  const words = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+  const rank = (g) => {
+    const name = g.toLowerCase();
+    if (["pre-k", "prek", "pk"].includes(name)) return 1;
+    if (name === "early elementary") return 2;
+    if (["kindergarten", "k"].includes(name)) return 3;
+    if (words.includes(name)) return words.indexOf(name) + 11;
+    if (name === "secondary") return 30;
+    return 900;
+  };
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+
 const gradeBandNames = ["Elementary School", "Intermediate School", "Middle School", "High School", "Other"];
 
 export function gradeBand(campus, settings) {

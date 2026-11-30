@@ -7,7 +7,7 @@ import {
   format, buckets, routinePeriods, shortName, schoolDays, holidayDays, tierFor,
   newTeacherStatus, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
 } from "./metrics.js";
-import { applyFilters, compareValues } from "./filters.js";
+import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { periodBar } from "./trends.js";
 
 // MARK: Dimensions and domains
@@ -111,6 +111,7 @@ export function ttessTrendsPage({ data, view, setView }) {
   const latest = periods.at(-1);
   const previous = periods.length > 1 ? periods.at(-2) : null;
   const dataThrough = latestDate(data.ttess);
+  const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const page = el("div", {}, periodBar(grain, latest, previous, setView, routines.length > 0));
 
   // Tiles: the latest period, with changes
@@ -150,33 +151,33 @@ export function ttessTrendsPage({ data, view, setView }) {
   const labels = periods.map((b) => b.period.label);
   const metrics = periods.map((b) => ttessMetrics(b.observations));
   const grid = el("div", { className: "card-grid" },
-    card("Evaluation Count", barChart(labels, metrics.map((m) => m.count), { label: "Evaluations" })),
+    card("Evaluation Count", barChart(labels, metrics.map((m) => m.count), { label: "Evaluations", onSelect: select })),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Average Rating"),
         info("Ratings counted 1 (Improvement Needed) to 5 (Distinguished). All Dimensions is the average of each evaluation's average rating, like Observation Average on Trends; the domains average their own dimensions' ratings.")),
       lineChart(labels, [
         { name: "All Dimensions", values: metrics.map((m) => m.evaluationAverage) },
         ...domains.map((d) => ({ name: d.key, values: metrics.map((m) => m.domainAverages[d.key] ?? null) })),
-      ], { kind: "rating", label: "Average Rating" })),
+      ], { kind: "rating", label: "Average Rating", onSelect: select })),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "% Proficient or Above"),
         info(`The share of evaluations averaging 3 (Proficient) or higher in each ${noun(grain)}, across all dimensions and within each domain, like High Quality for observations.`)),
       lineChart(labels, [
         { name: "All Dimensions", values: periods.map((b) => proficientShare(b.observations)) },
         ...domains.map((d) => ({ name: d.key, values: periods.map((b) => proficientShare(b.observations, d.key)) })),
-      ], { kind: "percent", label: "% Proficient or Above" })));
+      ], { kind: "percent", label: "% Proficient or Above", onSelect: select })));
   if (Object.keys(settings.tierHistory).length > 0) {
-    grid.append(card("Average Rating by Teacher Tier", groupTrend(periods, (e) => tierFor(e, settings))));
+    grid.append(card("Average Rating by Teacher Tier", groupTrend(periods, (e) => tierFor(e, settings), select)));
   }
   if (settings.newTeacherIDs.size > 0) {
     grid.append(card("New vs. Experienced Teachers",
-      groupTrend(periods, (e) => (newTeacherStatus(e, settings) === "New Teacher" ? "New Teacher" : "Experienced"))));
+      groupTrend(periods, (e) => (newTeacherStatus(e, settings) === "New Teacher" ? "New Teacher" : "Experienced"), select)));
   }
   page.append(grid);
   return page;
 }
 
-function groupTrend(periods, groupOf) {
+function groupTrend(periods, groupOf, onSelect) {
   const names = new Set();
   const byPeriod = periods.map((b) => {
     const groups = {};
@@ -190,7 +191,7 @@ function groupTrend(periods, groupOf) {
   });
   return lineChart(periods.map((b) => b.period.label),
     order.map((name) => ({ name, values: byPeriod.map((g) => (g[name] ? ttessMetrics(g[name]).evaluationAverage : null)) })),
-    { kind: "rating" });
+    { kind: "rating", onSelect });
 }
 
 function yearOverYear(evaluations) {
@@ -236,7 +237,12 @@ function groupTable(evaluations, settings, view, setView) {
       total,
     };
   };
-  const rows = [...(view.ttessTableExpanded ? names.map((n) => row(n, groups.get(n))) : []), row("Grand Total", evaluations, true)];
+  const canFilter = dimensions.some((d) => d.key === grouping.key);
+  const rows = [...(view.ttessTableExpanded ? names.map((n) => ({
+    ...row(n, groups.get(n)),
+    onSelect: canFilter ? () => { toggleValue(grouping.key, n); setView({}); } : null,
+    hint: `Filter to ${n}`,
+  })) : []), row("Grand Total", evaluations, true)];
   const picker = el("select", { "aria-label": "Group By", onChange: (e) => setView({ grouping: e.target.value }) },
     groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
   return el("section", { className: "card" },
@@ -259,6 +265,7 @@ export function ttessDimensionsPage({ data, view, setView }) {
   const labels = periods.map((b) => b.period.label);
   const metrics = periods.map((b) => ttessMetrics(b.observations));
   const all = ttessMetrics(evaluations);
+  const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const page = el("div", {}, periodBar(grain, null, null, setView, routines.length > 0,
     `Charts show one point per ${noun(grain)}. Biggest Change compares the latest ${noun(grain)} with the one before. Everything else, including Rating Distribution and By Teacher Group, covers every date in the filters.`));
 
@@ -283,12 +290,12 @@ export function ttessDimensionsPage({ data, view, setView }) {
         { caption: biggest ? `${biggest.d.title}, since ${shortName(periods.at(-2).period, grain)}` : null }))));
 
   page.append(el("div", { className: "card-grid two" },
-    card("Evaluation Count", barChart(labels, metrics.map((m) => m.count), { label: "Evaluations" })),
-    card("Domain Averages", lineChart(labels, domains.map((d) => ({ name: d.key, values: metrics.map((m) => m.domainAverages[d.key] ?? null) })), { kind: "rating", label: "Domain Averages" }))));
+    card("Evaluation Count", barChart(labels, metrics.map((m) => m.count), { label: "Evaluations", onSelect: select })),
+    card("Domain Averages", lineChart(labels, domains.map((d) => ({ name: d.key, values: metrics.map((m) => m.domainAverages[d.key] ?? null) })), { kind: "rating", label: "Domain Averages", onSelect: select }))));
   page.append(el("div", { className: "card-grid three" }, domains.map((domain) =>
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, domain.key), info(`Each dimension's average rating in each ${noun(grain)}, from 1 to 5. 3 is Proficient.`)),
-      lineChart(labels, dimensionList.filter((d) => d.domain === domain.key).map((d) => ({ name: d.title, values: metrics.map((m) => m.dimensionAverages[d.code] ?? null) })), { kind: "rating", label: domain.title })))));
+      lineChart(labels, dimensionList.filter((d) => d.domain === domain.key).map((d) => ({ name: d.title, values: metrics.map((m) => m.dimensionAverages[d.code] ?? null) })), { kind: "rating", label: domain.title, onSelect: select })))));
 
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rating Distribution"),

@@ -4,7 +4,7 @@
 
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor } from "./metrics.js";
-import { applyFilters } from "./filters.js";
+import { applyFilters, togglePeriodRange } from "./filters.js";
 import { periodBar } from "./trends.js";
 
 const categories = [
@@ -22,6 +22,8 @@ export function lookForsPage({ data, view, setView }) {
   const labels = periods.map((b) => b.period.label);
   const periodMetrics = periods.map((b) => observationMetrics(b.observations));
   const nounPlural = grain === "pmRoutine" ? "PM Routine" : grain;
+  // Clicking a period on a chart filters to its dates; clicking it again clears them.
+  const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
 
   const page = el("div", {},
     periodBar(grain, null, null, setView, routines.length > 0,
@@ -30,11 +32,11 @@ export function lookForsPage({ data, view, setView }) {
 
   // Count and category averages side by side
   page.append(el("div", { className: "card-grid two" },
-    card("Observation Count", barChart(labels, periodMetrics.map((m) => m.count), { label: "Observations" })),
+    card("Observation Count", barChart(labels, periodMetrics.map((m) => m.count), { label: "Observations", onSelect: select })),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Category Averages"),
         info("Each category's average: Learning Environment, Instructional Delivery, and Monitoring & Responding. The cards below show the look-fors in each.")),
-      lineChart(labels, categories.map((c) => ({ name: c.short, values: periodMetrics.map((m) => m.categoryAverages[c.name] ?? null) })), { label: "Category Averages" }))));
+      lineChart(labels, categories.map((c) => ({ name: c.short, values: periodMetrics.map((m) => m.categoryAverages[c.name] ?? null) })), { label: "Category Averages", onSelect: select }))));
 
   // One card per category, three across when there's room
   page.append(el("div", { className: "card-grid three" }, categories.map((category) =>
@@ -42,7 +44,7 @@ export function lookForsPage({ data, view, setView }) {
       el("div", { className: "card-title" }, el("h3", {}, category.short),
         info(`Each look-for's average in each ${nounPlural}, from 1 to 4. 3 or higher is High Quality.`)),
       lineChart(labels, lookFors.filter((l) => l.category === category.name)
-        .map((l) => ({ name: l.name, values: periodMetrics.map((m) => m.lookForAverages[l.name] ?? null) })), { label: category.short })))));
+        .map((l) => ({ name: l.name, values: periodMetrics.map((m) => m.lookForAverages[l.name] ?? null) })), { label: category.short, onSelect: select })))));
 
   // Score distribution (every filtered date)
   page.append(el("section", { className: "card" },

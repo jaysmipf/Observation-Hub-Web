@@ -3,7 +3,7 @@
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
 import { el, tile, headline, card, info, table, barChart, chartBox, palette } from "./ui.js";
-import { networkDays, holidayDays } from "./metrics.js";
+import { networkDays, holidayDays, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 
@@ -71,17 +71,39 @@ function median(values) {
 
 const notSet = "Not Set";
 
-/// The records the shared filters keep: Campus and the date range (by observation date), plus
-/// this page's own Status and Category choices.
-function filteredRecords(records, settings, view) {
+const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const monthOf = (date) => (date ? date.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : notSet);
+
+/// This page's own filters, like the app's Feedback Cycles filters (CoachingDimension): each
+/// reads a record's value. Campus, Grade, and the dates are shared with the other pages.
+function pageFilters(routines) {
+  const routineOf = (date) => (date ? routines.find((p) => date >= p.start && date < p.end)?.label ?? notSet : notSet);
+  return [
+    { key: "cycleObserver", title: "Observer", all: "All Observers", value: (r) => r.observer || notSet },
+    { key: "cycleSubject", title: "Subject", all: "All Subjects", value: (r) => r.subject || notSet },
+    { key: "cycleGrade", title: "Grade", all: "All Grades", value: (r) => r.grade || notSet, sort: compareGrades },
+    { key: "cycleWeekday", title: "Day of Week", all: "All Days", value: (r) => (r.observationDate ? weekdayNames[r.observationDate.getDay()] : notSet),
+      sort: (a, b) => ((weekdayNames.indexOf(a) + 6) % 7) - ((weekdayNames.indexOf(b) + 6) % 7) },
+    { key: "cycleCategory", title: "Action Step Category", all: "All Categories", value: (r) => r.category || notSet },
+    { key: "cycleStatus", title: "Status", all: "All Statuses", value: (r) => r.status,
+      sort: (a, b) => statuses.findIndex((s) => s.key === a) - statuses.findIndex((s) => s.key === b) },
+    { key: "cycleMonth", title: "Month", all: "All Months", value: (r) => monthOf(r.observationDate), sortValue: (r) => r.observationDate?.getTime() ?? 0 },
+    ...(routines.length ? [{ key: "cycleRoutine", title: "PM Routine", all: "All PM Routines", value: (r) => routineOf(r.observationDate),
+      sort: (a, b) => routines.findIndex((p) => p.label === a) - routines.findIndex((p) => p.label === b) }] : []),
+  ];
+}
+
+/// The records the shared filters keep (Campus, Grade, and the dates, by observation date) and
+/// this page's own choices; `except` leaves one of the page's filters out, for its own list.
+function filteredRecords(records, settings, view, choices, except = null) {
   const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
+  const grades = filters.selections.grade ? new Set(filters.selections.grade) : null;
   const bounds = dateBounds(settings);
   return records.filter((r) => {
     if (campuses && !campuses.has(r.campus || notSet)) return false;
+    if (grades && !grades.has(r.grade || notSet)) return false;
     if (bounds && (!r.observationDate || r.observationDate < bounds.start || r.observationDate >= bounds.end)) return false;
-    if (view.cycleStatus && r.status !== view.cycleStatus) return false;
-    if (view.cycleCategory && (r.category || notSet) !== view.cycleCategory) return false;
-    return true;
+    return choices.every((f) => f.key === except || !view[f.key] || f.value(r) === view[f.key]);
   });
 }
 
@@ -118,23 +140,34 @@ export function cyclesPage({ data, view, setView }) {
     return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Shared"),
       el("p", { className: "muted" }, "Feedback cycle records appear here when the district shares them with you."));
   }
-  const records = filteredRecords(all, settings, view);
+  const choices = pageFilters(routinePeriods(settings));
+  const records = filteredRecords(all, settings, view, choices);
   const counts = Object.fromEntries(statuses.map((s) => [s.key, records.filter((r) => r.status === s.key).length]));
   const delayed = counts["Feedback Delayed"] + counts["Follow-Up Delayed"];
 
   // This page's own filters, beside the shared Campus and Dates
-  const categories = [...new Set(all.map((r) => r.category || notSet))].sort();
-  const statusPicker = el("select", { "aria-label": "Status", onChange: (e) => setView({ cycleStatus: e.target.value }) },
-    el("option", { value: "", selected: !view.cycleStatus }, "All Statuses"),
-    statuses.map((s) => el("option", { value: s.key, selected: view.cycleStatus === s.key }, s.key)));
-  const categoryPicker = el("select", { "aria-label": "Action Step Category", onChange: (e) => setView({ cycleCategory: e.target.value }) },
-    el("option", { value: "", selected: !view.cycleCategory }, "All Categories"),
-    categories.map((c) => el("option", { value: c, selected: view.cycleCategory === c }, c)));
+  // Each list offers the values the other choices leave, like the app's filters.
+  const pickers = choices.map((f) => {
+    const available = filteredRecords(all, settings, view, choices, f.key);
+    let values = [...new Set(available.map(f.value))];
+    if (f.sortValue) {
+      const first = new Map();
+      for (const r of available) { const v = f.value(r); first.set(v, Math.min(first.get(v) ?? Infinity, f.sortValue(r))); }
+      values.sort((a, b) => first.get(a) - first.get(b));
+    } else {
+      values.sort(f.sort ?? ((a, b) => (a === notSet) - (b === notSet) || a.localeCompare(b)));
+    }
+    if (view[f.key] && !values.includes(view[f.key])) values.push(view[f.key]);
+    return el("label", { className: "check" }, f.title,
+      el("select", { "aria-label": f.title, onChange: (e) => setView({ [f.key]: e.target.value }) },
+        el("option", { value: "", selected: !view[f.key] }, f.all),
+        values.map((v) => el("option", { value: v, selected: view[f.key] === v }, v))));
+  });
+  const chosen = choices.filter((f) => view[f.key]);
   const page = el("div", {},
-    el("div", { className: "table-toolbar" },
-      el("label", { className: "check" }, "Status", statusPicker),
-      el("label", { className: "check" }, "Action Step Category", categoryPicker),
-      info("The Campus filter and dates above apply here too (by observation date). Status and Action Step Category are this page's own. Statuses count school days, skipping weekends and holidays.")));
+    el("div", { className: "table-toolbar" }, pickers,
+      chosen.length ? el("button", { type: "button", className: "link", onClick: () => setView(Object.fromEntries(choices.map((f) => [f.key, ""]))) }, "Clear These") : null,
+      info("The Campus and Grade filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
 
   page.append(el("div", { className: "headline-row" },
     headline("Delayed", delayed.toLocaleString(), { caption: "Feedback or follow-up waiting longer than 2 school days" }),

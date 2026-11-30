@@ -5,7 +5,7 @@
 
 import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, palette } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, groupings, groupValue } from "./metrics.js";
-import { applyFilters, compareValues } from "./filters.js";
+import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { periodBar } from "./trends.js";
 
@@ -99,6 +99,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   // Viewed over time
   const routines = routinePeriods(settings);
   const periods = buckets(items, view.grain, routines);
+  const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const viewedShare = (list) => (list.length ? list.filter((i) => documentState(i) === "viewed").length / list.length : null);
   const withinTwoShare = (list) => (list.length ? list.filter((i) => { const d = daysToView(i, holidays); return d != null && d <= 2; }).length / list.length : null);
   page.append(el("section", { className: "card" },
@@ -108,7 +109,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
     lineChart(periods.map((b) => b.period.label), [
       { name: "Viewed", values: periods.map((b) => viewedShare(b.observations)) },
       { name: "Viewed Within 2 Days", values: periods.map((b) => withinTwoShare(b.observations)) },
-    ], { kind: "percent", label: "Viewed Over Time" })));
+    ], { kind: "percent", label: "Viewed Over Time", onSelect: select })));
 
   // Waiting lists
   const scoreColumns = ttess
@@ -205,5 +206,9 @@ function groupTable(items, settings, view, setView, nouns, holidays) {
     table([{ title: grouping.title }, { title: nouns[0].toUpperCase() + nouns.slice(1), numeric: true }, { title: "Viewed", numeric: true },
       { title: "Released, Not Viewed", numeric: true }, { title: "Not Released", numeric: true },
       { title: "Viewed Within 2 Days", numeric: true }, { title: "Median Days to View", numeric: true }],
-      [...names.map((n) => row(n, groups.get(n))), row("Grand Total", items, true)]));
+      [...names.map((n) => ({
+        ...row(n, groups.get(n)),
+        onSelect: dimensions.some((d) => d.key === grouping.key) ? () => { toggleValue(grouping.key, n); setView({}); } : null,
+        hint: `Filter to ${n}`,
+      })), row("Grand Total", items, true)]));
 }

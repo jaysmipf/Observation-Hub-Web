@@ -258,3 +258,5 @@ td.late { color: #c62828; font-weight: 600; }
 .disagree { color: #d95926; font-weight: 600; font-size: 0.85rem; }
 td.good { color: #2e7d32; font-weight: 600; }
 .headline-row.single { grid-template-columns: minmax(260px, 520px); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--selected); }

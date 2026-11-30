@@ -7,7 +7,7 @@ import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
   tierFor, newTeacherStatus, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
 } from "./metrics.js";
-import { applyFilters, compareValues } from "./filters.js";
+import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
 const highQualityHelp = "High Quality: an observation whose average look-for score is 3.0 or higher. N/A and blank look-fors are left out of the average. The percentage is the share of observations that are High Quality.";
 const actionStepHelp = "% With Action Step: the share of observations with at least one action step selected.";
@@ -23,6 +23,8 @@ export function trendsPage({ data, view, setView }) {
 
   const latest = periods.at(-1);
   const previous = periods.length > 1 ? periods.at(-2) : null;
+  // Clicking a period on a chart filters to its dates; clicking it again clears them.
+  const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const fragment = el("div", {});
 
   // Period picker and caption
@@ -42,20 +44,20 @@ export function trendsPage({ data, view, setView }) {
   const labels = periods.map((b) => b.period.label);
   const metrics = periods.map((b) => observationMetrics(b.observations));
   const grid = el("div", { className: "card-grid" },
-    card("Observation Count", barChart(labels, metrics.map((m) => m.count), { label: "Observations" })),
-    card("Observation Average", lineChart(labels, [{ name: "Average", values: metrics.map((m) => m.average) }], { label: "Observation Average" })),
+    card("Observation Count", barChart(labels, metrics.map((m) => m.count), { label: "Observations", onSelect: select })),
+    card("Observation Average", lineChart(labels, [{ name: "Average", values: metrics.map((m) => m.average) }], { label: "Observation Average", onSelect: select })),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "High Quality & % With Action Step"), info(`${highQualityHelp} ${actionStepHelp}`)),
       lineChart(labels, [
         { name: "High Quality", values: metrics.map((m) => m.highQualityRate) },
         { name: "% With Action Step", values: metrics.map((m) => m.actionStepRate) },
-      ], { kind: "percent", label: "High Quality and % With Action Step" })));
+      ], { kind: "percent", label: "High Quality and % With Action Step", onSelect: select })));
   if (Object.keys(settings.tierHistory).length > 0) {
-    grid.append(card("Average by Teacher Tier", groupTrend(periods, (o) => tierFor(o, settings), "Average by Teacher Tier")));
+    grid.append(card("Average by Teacher Tier", groupTrend(periods, (o) => tierFor(o, settings), "Average by Teacher Tier", select)));
   }
   if (settings.newTeacherIDs.size > 0) {
     grid.append(card("New vs. Experienced Teachers",
-      groupTrend(periods, (o) => (newTeacherStatus(o, settings) === "New Teacher" ? "New Teacher" : "Experienced"), "New vs. Experienced Teachers")));
+      groupTrend(periods, (o) => (newTeacherStatus(o, settings) === "New Teacher" ? "New Teacher" : "Experienced"), "New vs. Experienced Teachers", select)));
   }
   fragment.append(grid);
   return fragment;
@@ -177,7 +179,13 @@ function metricsTable(observations, settings, view, setView) {
   if (showsTeachers) columns.push({ title: "Unique Teachers", numeric: true });
   columns.push({ title: "Average", numeric: true }, { title: "High Quality", numeric: true },
     { title: "% With Action Step", numeric: true }, { title: "Look-Fors per Observation", numeric: true });
-  const rows = [...(view.tableExpanded ? names.map((name) => row(name, groups.get(name))) : []), row("Grand Total", observations, true)];
+  // Clicking a group filters to it (a filter exists for every Group By but Grade Band).
+  const canFilter = dimensions.some((d) => d.key === grouping.key);
+  const rows = [...(view.tableExpanded ? names.map((name) => ({
+    ...row(name, groups.get(name)),
+    onSelect: canFilter ? () => { toggleValue(grouping.key, name); setView({}); } : null,
+    hint: `Filter to ${name}`,
+  })) : []), row("Grand Total", observations, true)];
 
   const picker = el("select", { "aria-label": "Group By", onChange: (event) => setView({ grouping: event.target.value }) },
     groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
@@ -192,7 +200,7 @@ function metricsTable(observations, settings, view, setView) {
 }
 
 /// Each period's observation average for every value of a group, such as each tier.
-function groupTrend(periods, groupOf, label) {
+function groupTrend(periods, groupOf, label, onSelect) {
   const names = new Set();
   const byPeriod = periods.map((b) => {
     const groups = {};
@@ -207,5 +215,5 @@ function groupTrend(periods, groupOf, label) {
   });
   return lineChart(periods.map((b) => b.period.label),
     order.map((name) => ({ name, values: byPeriod.map((groups) => (groups[name] ? observationMetrics(groups[name]).average : null)) })),
-    { label });
+    { label, onSelect });
 }
