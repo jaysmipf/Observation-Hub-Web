@@ -9,6 +9,8 @@ import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
 import { dataTablePage } from "./datatable.js";
+import { leaderBoardPage } from "./leaderboard.js";
+import { campusProfilePage } from "./campusprofile.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -148,19 +150,26 @@ async function refresh() {
 
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
+  { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
+  { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView }) },
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 
+/// Pages this person can open: the Leader Board only when it was shared with them.
+function visiblePages() {
+  return pages.filter((p) => !p.shown || p.shown());
+}
+
 function render() {
-  if (!pages.some((p) => p.key === state.page)) state.page = "trends";
+  if (!visiblePages().some((p) => p.key === state.page)) state.page = "trends";
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;
   $("filter-bar").hidden = !page.usesFilters;
-  if (page.usesFilters) renderFilterBar(); else $("filter-summary").textContent = "";
+  if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
   $("page").replaceChildren(state.data.observations.length || !page.usesFilters ? page.render() : emptyState());
 }
@@ -175,7 +184,7 @@ function renderSidebar() {
   const list = $("page-list");
   list.replaceChildren();
   let section = "";
-  for (const page of pages) {
+  for (const page of visiblePages()) {
     if (page.section !== section) {
       section = page.section;
       list.append(el("li", { className: "section" }, section));
@@ -260,11 +269,12 @@ async function acceptInvitation(textarea, status, button) {
 
 // MARK: Filter bar
 
-function renderFilterBar() {
+function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.datesOnly ?? false) {
   const { observations, settings } = state.data;
   const bar = $("filter-bar");
   bar.replaceChildren();
-  for (const dimension of dimensions) {
+  // Profiles use only the dates (and Hide Unscored), so their bar has no other filters.
+  for (const dimension of datesOnly ? [] : dimensions) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;
     const wrap = el("div", { className: "chip-wrap" },

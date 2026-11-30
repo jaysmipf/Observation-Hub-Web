@@ -86,9 +86,10 @@ export function dateBounds(settings, now = new Date()) {
 }
 
 /// The observations every filter keeps. `except` leaves one dimension out, for its own list.
-export function applyFilters(observations, settings, except = null, { ignoreDates = false } = {}) {
+export function applyFilters(observations, settings, except = null, { ignoreDates = false, datesOnly = false } = {}) {
   const bounds = ignoreDates ? null : dateBounds(settings);
-  const active = dimensions.filter((d) => d.key !== except && filters.selections[d.key]);
+  // Profiles use only the dates (and Hide Unscored), like the app's ProfileScope.
+  const active = datesOnly ? [] : dimensions.filter((d) => d.key !== except && filters.selections[d.key]);
   const kept = Object.fromEntries(active.map((d) => [d.key, new Set(filters.selections[d.key])]));
   return observations.filter((observation) => {
     if (filters.hideUnscored && hasNoScores(observation)) return false;

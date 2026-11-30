@@ -130,11 +130,16 @@ export function buildData(cache) {
   const cycles = [];
   const settingsCopies = [];
   const zones = [];
+  // The Leader Board's ranks, and with "Include Numbers" each campus's counts too.
+  let ranking = null;
+  let rankingNumbers = null;
 
   // Settings first: name corrections decide how every name is shown.
   for (const zone of Object.values(cache?.zones ?? {})) {
     for (const [name, record] of Object.entries(zone.records)) {
       if (name === "campus-lookups" && record.payload) settingsCopies.push(record.payload);
+      if (name === "leadership-ranking" && record.payload) ranking = record.payload;
+      if (name === "leadership-ranking-numbers" && record.payload) rankingNumbers = record.payload;
     }
   }
   const settings = mergeSettings(settingsCopies);
@@ -166,7 +171,7 @@ export function buildData(cache) {
     zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts });
   }
   zones.sort((a, b) => a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
-  return { observations, ttess, cycles, settings, zones };
+  return { observations, ttess, cycles, settings, zones, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null };
 }
 
 /// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.
@@ -206,8 +211,10 @@ export function hasNoScores(observation) {
 function mergeSettings(copies) {
   const merged = {
     nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
-    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, copies,
+    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [], copies,
   };
+  const leaderKeys = new Set();
+  const rosterKeys = new Set();
   for (const copy of copies) {
     Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
     // Each campus's copy holds only its own teachers' tiers and new-teacher status.
@@ -216,6 +223,16 @@ function mergeSettings(copies) {
     }
     for (const id of copy.newTeacherIDs ?? []) merged.newTeacherIDs.add(id);
     for (const [campus, band] of Object.entries(copy.gradeBands ?? {})) merged.gradeBands[campus.toLowerCase()] = band;
+    // Each campus's copy names only its own leaders and roster.
+    for (const leader of copy.leaders ?? []) {
+      const key = `${leader.name.toLowerCase()}|${leader.campus}`;
+      if (!leaderKeys.has(key)) { leaderKeys.add(key); merged.leaders.push(leader); }
+    }
+    merged.leaderWeeklyGoal ??= copy.leaderWeeklyGoal ?? null;
+    for (const entry of copy.roster ?? []) {
+      const key = `${entry.campus}|${entry.employeeID}`;
+      if (!rosterKeys.has(key)) { rosterKeys.add(key); merged.roster.push(entry); }
+    }
     if (merged.schoolYearStart == null && copy.schoolYearStart != null) {
       merged.schoolYearStart = new Date(copy.schoolYearStart * 1000);
     }

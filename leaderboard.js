@@ -1,0 +1,103 @@
+// Leader Board for people it's shared with (the app's SharedLeadershipBoardView): every
+// campus's rank from the district for the latest week, month, or PM Routine, and for this
+// person's own campuses, their leaders' observations toward the goal. Other campuses show
+// numbers only when the district chose Include Numbers, and never their leaders' names.
+
+import { el, info } from "./ui.js";
+import { networkDays, holidayDays, addDays } from "./metrics.js";
+import { hasNoScores } from "./data.js";
+import { displayName, firstLast } from "./names.js";
+
+const rankings = [
+  { key: "perLeader", title: "Campuses by Per Leader" },
+  { key: "campusTotal", title: "Campuses by Total" },
+];
+
+export function leaderBoardPage({ data, view, setView }) {
+  const { ranking, settings, observations } = data;
+  const grain = view.grain;
+  const rankBy = rankings.some((r) => r.key === view.boardRanking) ? view.boardRanking : "perLeader";
+  // Observations rank and count toward the goal (T-TESS is shown beside it).
+  const board = ranking?.boards?.find((b) => b.grain === grain && b.ranking === rankBy && b.counts === "walkthroughs");
+
+  const choices = [["week", "Week"], ["month", "Month"], ["pmRoutine", "PM Routine"]]
+    .filter(([key]) => ranking?.boards?.some((b) => b.grain === key));
+  const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Showing" },
+    choices.map(([key, title]) => el("button", {
+      type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false",
+      className: key === grain ? "selected" : null, onClick: () => setView({ grain: key }),
+    }, `Current ${title}`)));
+  const page = el("div", {}, el("div", { className: "period-bar" }, el("span", { className: "muted" }, "Showing"), segmented,
+    info(`Ranks for the latest ${grain === "pmRoutine" ? "PM Routine" : grain}, from the district.`)));
+
+  if (!board) {
+    page.append(el("section", { className: "card" }, el("h3", {}, "No Ranking Yet"),
+      el("p", { className: "muted" }, "The district's Leader Board appears here once it's shared with you and synced.")));
+    return page;
+  }
+  const myCampuses = new Set(observations.map((o) => o.school));
+  const picker = el("select", { "aria-label": "Rank", onChange: (e) => setView({ boardRanking: e.target.value }) },
+    rankings.map((r) => el("option", { value: r.key, selected: r.key === rankBy }, r.title)));
+  const start = new Date(board.start * 1000);
+  const end = new Date(board.end * 1000);
+
+  page.append(el("p", { className: "caption-line" }, `${board.label} · ranks from the district. Details are shown for your campuses.`));
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Rankings"), picker,
+      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${data.hasRankingNumbers ? "Each campus's counts are shared, but not its leaders" : "Only ranks are shared"}; your own campuses show their leaders and counts.`)),
+    el("div", { className: "board" }, board.campuses.map((entry) => {
+      const mine = myCampuses.has(entry.campus);
+      const numbers = entryNumbers(entry, rankBy);
+      const details = el("details", { className: "board-row" },
+        el("summary", { "aria-label": `Number ${entry.rank}, ${entry.campus}` },
+          el("span", { className: `rank rank-${Math.min(entry.rank, 4)}` }, String(entry.rank)),
+          el("span", { className: "board-name" }, el("span", { className: mine ? "strong" : null }, entry.campus),
+            numbers?.secondary ? el("span", { className: "muted small" }, numbers.secondary) : null),
+          numbers?.primary ? el("span", { className: "board-value" }, numbers.primary) : null,
+          mine ? el("span", { className: "muted small" }, "Your Campus") : null),
+        mine ? leaders(entry.campus, start, end, settings, observations, data.ttess) : null);
+      if (!mine) details.addEventListener("click", (e) => e.preventDefault());
+      return details;
+    }))));
+  return page;
+}
+
+/// The campus's numbers, when the district shared them: the ranked value, and the other detail.
+function entryNumbers(entry, rankBy) {
+  if (entry.total == null || entry.leaders == null || entry.average == null) return null;
+  const perLeader = `${entry.average.toFixed(1)} per leader`;
+  const observations = `${entry.total.toLocaleString()} observations`;
+  const leaderCount = `${entry.leaders} ${entry.leaders === 1 ? "leader" : "leaders"}`;
+  return rankBy === "campusTotal"
+    ? { primary: observations, secondary: `${perLeader} · ${leaderCount}` }
+    : { primary: perLeader, secondary: `${observations} · ${leaderCount}` };
+}
+
+/// This person's campus: each leader's scored observations at the campus in the board's dates,
+/// toward the goal (Goal per Leader × school days ÷ 5 × their share), plus their T-TESS count.
+function leaders(campus, start, end, settings, observations, ttess) {
+  const list = settings.leaders.filter((l) => l.campus === campus);
+  if (!list.length) return el("p", { className: "muted small board-leaders" }, "No leaders are set for this campus.");
+  const days = Math.max(networkDays(start, addDays(end, -1), holidayDays(settings)), 1);
+  const boardGoal = (settings.leaderWeeklyGoal ?? 8) * days / 5;
+  const key = (name) => displayName(name).trim().toLowerCase();
+  const inRange = (date) => date && date >= start && date < end;
+  const counted = (name) => observations.filter((o) => o.school === campus && key(o.observer) === key(name) && !hasNoScores(o) && inRange(o.date)).length;
+  const ttessCount = (name) => ttess.filter((t) => t.school === campus && key(t.observer) === key(name) && inRange(t.date)).length;
+  const cards = list.map((leader) => {
+    const share = leader.timeShare ?? 1;
+    const goal = boardGoal * share;
+    const done = counted(leader.name);
+    const progress = goal > 0 ? Math.min(done / goal, 1) : 0;
+    const t = ttessCount(leader.name);
+    return { name: firstLast(leader.name), done, goal, progress, met: done >= goal, partTime: share < 1, ttess: t };
+  }).sort((a, b) => b.done - a.done || a.name.localeCompare(b.name));
+  return el("div", { className: "board-leaders" }, cards.map((c) =>
+    el("div", { className: "leader-card" },
+      el("div", { className: "ring", style: `--progress:${c.progress}`, role: "img", "aria-label": `${Math.round(c.progress * 100)}% of goal` },
+        el("span", {}, c.met ? "✓" : `${Math.round(c.progress * 100)}%`)),
+      el("div", {},
+        el("div", { className: "strong" }, c.name),
+        el("div", { className: "muted small" }, `${c.done} of ${Math.ceil(c.goal)}${c.ttess ? ` · + ${c.ttess} T-TESS` : ""}`),
+        c.partTime ? el("div", { className: "muted small" }, "Half time") : null))));
+}
