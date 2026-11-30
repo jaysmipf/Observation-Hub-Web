@@ -12,6 +12,7 @@ import { dataTablePage } from "./datatable.js";
 import { leaderBoardPage } from "./leaderboard.js";
 import { campusProfilePage } from "./campusprofile.js";
 import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
+import { documentStatusPage } from "./docstatus.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -156,9 +157,11 @@ const pages = [
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
+  { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
+  { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 

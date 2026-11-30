@@ -238,3 +238,4 @@ td.below, th.below { color: #d95926; font-weight: 600; }
 .ring span { width: 36px; height: 36px; border-radius: 50%; background: var(--page); display: grid; place-items: center; font-size: 0.75rem; font-weight: 600; }
 .data-grid td.heat-5 { background-color: rgba(22, 62, 115, 0.35) !important; }
 .swatch.heat-5 { background: rgba(22, 62, 115, 0.35); }
+td.late { color: #c62828; font-weight: 600; }
