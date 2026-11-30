@@ -23,7 +23,8 @@ no build step: edit the files and push.
    Compare with Previous Period (Selected vs. Previous, Three-Period Trend).
 5. **Done: Campus Profile** (observations part; its T-TESS section comes with step 6) and the
    **Leader Board** (viewer version: ranks for all, leaders and goals for your campuses).
-6. T-TESS pages (and Campus Profile's T-TESS section) and Feedback Cycles (next).
+6. **Done: T-TESS Trends and T-TESS Dimensions.** Next: T-TESS Data Table, T-TESS Document
+   Status, Campus Profile's T-TESS section, and Feedback Cycles.
 7. At a Glance, then Teacher and Observer Profiles, Coverage, Document Status, Action Steps.
 
 ## Files
@@ -33,7 +34,8 @@ no build step: edit the files and push.
 - `filters.js`: the shared filters (the app's ObservationFilter).
 - `metrics.js`: the app's calculations (metrics, periods, school days, tiers, grade bands).
 - `ui.js`: tiles, cards, charts, sortable tables.
-- `trends.js`, `lookfors.js`, `datatable.js`, `leaderboard.js`, `campusprofile.js`: the pages.
+- `trends.js`, `lookfors.js`, `datatable.js`, `leaderboard.js`, `campusprofile.js`, `ttess.js`: the pages
+  (`ttess.js` also has the T-TESS calculations).
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 

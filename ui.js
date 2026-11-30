@@ -95,7 +95,7 @@ export function barChart(labels, values, { label = "", color = palette[0] } = {}
   });
 }
 
-/// Lines, one per series. `kind` "score" shows 2 decimals; "percent" shows 0–100%.
+/// Lines, one per series. `kind` "score" (1–4) and "rating" (1–5) show 2 decimals; "percent" shows 0–100%.
 export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
   const percent = kind === "percent";
   return chartBox({
@@ -121,7 +121,7 @@ export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
           legend: { display: series.length > 1, position: "bottom" },
           tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${item.parsed.y.toFixed(1)}%` : item.parsed.y.toFixed(2)}` } },
         },
-        scales: { y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: 4 } },
+        scales: { y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: kind === "rating" ? 5 : 4 } },
       },
     },
   });

@@ -86,13 +86,14 @@ export function dateBounds(settings, now = new Date()) {
 }
 
 /// The observations every filter keeps. `except` leaves one dimension out, for its own list.
-export function applyFilters(observations, settings, except = null, { ignoreDates = false, datesOnly = false } = {}) {
+/// `rated` decides what Hide Unscored keeps: scored observations by default, rated evaluations for T-TESS.
+export function applyFilters(observations, settings, except = null, { ignoreDates = false, datesOnly = false, rated = null } = {}) {
   const bounds = ignoreDates ? null : dateBounds(settings);
   // Profiles use only the dates (and Hide Unscored), like the app's ProfileScope.
   const active = datesOnly ? [] : dimensions.filter((d) => d.key !== except && filters.selections[d.key]);
   const kept = Object.fromEntries(active.map((d) => [d.key, new Set(filters.selections[d.key])]));
   return observations.filter((observation) => {
-    if (filters.hideUnscored && hasNoScores(observation)) return false;
+    if (filters.hideUnscored && (rated ? !rated(observation) : hasNoScores(observation))) return false;
     if (bounds && (!observation.date || observation.date < bounds.start || observation.date >= bounds.end)) return false;
     return active.every((d) => kept[d.key].has(valueOf(d, observation)));
   });
@@ -100,8 +101,8 @@ export function applyFilters(observations, settings, except = null, { ignoreDate
 
 /// The values a dimension's list offers: those in observations matching the other filters,
 /// plus any still checked, in the app's order.
-export function options(dimension, observations, settings) {
-  const values = new Set(applyFilters(observations, settings, dimension.key).map((o) => valueOf(dimension, o)));
+export function options(dimension, observations, settings, extra = {}) {
+  const values = new Set(applyFilters(observations, settings, dimension.key, extra).map((o) => valueOf(dimension, o)));
   for (const value of filters.selections[dimension.key] ?? []) values.add(value);
   return [...values].sort((a, b) => compareValues(dimension.key, a, b));
 }

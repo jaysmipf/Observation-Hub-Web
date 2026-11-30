@@ -11,6 +11,7 @@ import { lookForsPage } from "./lookfors.js";
 import { dataTablePage } from "./datatable.js";
 import { leaderBoardPage } from "./leaderboard.js";
 import { campusProfilePage } from "./campusprofile.js";
+import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -155,6 +156,8 @@ const pages = [
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
+  { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
+  { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 
@@ -171,7 +174,8 @@ function render() {
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
-  $("page").replaceChildren(state.data.observations.length || !page.usesFilters ? page.render() : emptyState());
+  const hasData = page.ttess ? state.data.ttess.length : state.data.observations.length;
+  $("page").replaceChildren(hasData || !page.usesFilters ? page.render() : emptyState());
 }
 
 function openPage(key) {
@@ -270,7 +274,11 @@ async function acceptInvitation(textarea, status, button) {
 // MARK: Filter bar
 
 function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.datesOnly ?? false) {
-  const { observations, settings } = state.data;
+  const page = pages.find((p) => p.key === state.page);
+  // T-TESS pages list T-TESS values, and Hide Unscored there means no ratings.
+  const observations = page?.ttess ? state.data.ttess : state.data.observations;
+  const extra = page?.ttess ? { rated: isRated } : {};
+  const { settings } = state.data;
   const bar = $("filter-bar");
   bar.replaceChildren();
   // Profiles use only the dates (and Hide Unscored), so their bar has no other filters.
@@ -287,7 +295,7 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
           renderFilterBar();
         },
       }, `${label} ▾`));
-    if (state.openFilter === dimension.key) wrap.append(filterPopover(dimension, options(dimension, observations, settings)));
+    if (state.openFilter === dimension.key) wrap.append(filterPopover(dimension, options(dimension, observations, settings, extra)));
     bar.append(wrap);
   }
   bar.append(dateFilter(), el("label", { className: "check" },
