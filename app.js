@@ -8,6 +8,7 @@ import { filters, dimensions, rangeChoices, options, setSelection, clearFilters,
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
+import { dataTablePage } from "./datatable.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -149,6 +150,7 @@ async function refresh() {
 const pages = [
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
+  { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 

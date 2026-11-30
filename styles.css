@@ -163,3 +163,37 @@ td.below, th.below { color: #d95926; font-weight: 600; }
 @media (min-width: 1300px) { .card-grid.three { grid-template-columns: repeat(3, 1fr); } }
 .card-grid.two { margin-bottom: 16px; }
 .card-grid.three { margin-bottom: 16px; }
+
+/* Data Table */
+.table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; }
+.hidden-bar { margin: 0 0 8px; }
+.columns-panel .columns-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 12px; }
+.columns-panel label.check { padding: 3px 0; }
+.data-grid { overflow: auto; max-height: calc(100vh - 260px); min-height: 300px; background: var(--card); border-radius: 12px; }
+.data-grid table { margin: 0; border-collapse: separate; border-spacing: 0; }
+.data-grid th, .data-grid td { white-space: nowrap; padding: 8px 10px; }
+.data-grid thead th { position: sticky; top: 0; background: var(--card); z-index: 2; white-space: normal; vertical-align: bottom; min-width: 70px; }
+.data-grid tfoot th { position: sticky; bottom: 0; background: var(--card); z-index: 2; border-top: 2px solid var(--line); }
+.data-grid tr > :first-child { position: sticky; left: 0; background: var(--card); z-index: 1; max-width: 240px; white-space: normal; }
+.data-grid thead tr > :first-child, .data-grid tfoot tr > :first-child { z-index: 3; }
+.data-grid tbody tr:nth-child(even) td { background-color: color-mix(in srgb, var(--card) 94%, var(--muted)); }
+.data-grid tbody tr.clickable { cursor: pointer; }
+.data-grid tbody tr.clickable:hover td { outline: 1px solid transparent; filter: brightness(0.96); }
+.data-grid.compact th, .data-grid.compact td { padding: 4px 6px; font-size: 0.85rem; }
+.data-grid.compact thead th { min-width: 44px; }
+
+/* Heatmap colors: tints of the profile bars' band colors, dark text */
+.data-grid td.heat-1 { background-color: rgba(227, 73, 72, 0.35) !important; }
+.data-grid td.heat-2 { background-color: rgba(237, 161, 0, 0.35) !important; }
+.data-grid td.heat-3 { background-color: rgba(127, 179, 224, 0.35) !important; }
+.data-grid td.heat-4 { background-color: rgba(16, 113, 182, 0.35) !important; }
+.data-grid td.heat-below { background-color: rgba(227, 73, 72, 0.28) !important; }
+.data-grid td.heat-good { background-color: rgba(46, 158, 80, 0.28) !important; }
+.data-grid td.heat-fair { background-color: rgba(237, 197, 0, 0.35) !important; }
+.heat-key { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
+.heat-entry { display: inline-flex; gap: 6px; align-items: center; }
+.swatch { width: 26px; height: 14px; border-radius: 3px; border: 1px solid var(--line); }
+.swatch.heat-1 { background: rgba(227, 73, 72, 0.35); } .swatch.heat-2 { background: rgba(237, 161, 0, 0.35); }
+.swatch.heat-3 { background: rgba(127, 179, 224, 0.35); } .swatch.heat-4 { background: rgba(16, 113, 182, 0.35); }
+.swatch.heat-below { background: rgba(227, 73, 72, 0.28); } .swatch.heat-good { background: rgba(46, 158, 80, 0.28); }
+.swatch.heat-fair { background: rgba(237, 197, 0, 0.35); }
