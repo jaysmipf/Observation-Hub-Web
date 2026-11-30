@@ -1,0 +1,196 @@
+// Coverage (the app's CoverageView): which teachers have and haven't been observed (or
+// evaluated) in a window. With a Teacher Roster everyone on it counts; otherwise everyone
+// observed. Observations / T-TESS switch, the window (Last 30 Days, This Month, Current PM
+// Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
+
+import { el, tile, headline, info, table } from "./ui.js";
+import { routinePeriods, networkDays, holidayDays, addDays, startOfDay, tierFor, gradeBand } from "./metrics.js";
+import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
+import { filteredTTESS } from "./ttess.js";
+import { displayName } from "./names.js";
+
+const windows = [
+  { key: "last30Days", title: "Last 30 Days" },
+  { key: "thisMonth", title: "This Month" },
+  { key: "currentRoutine", title: "Current PM Routine" },
+  { key: "thisSchoolYear", title: "This School Year" },
+  { key: "filterRange", title: "Filter's Date Range" },
+];
+
+/// The window's dates: start, and end (the day after the last day).
+function interval(key, settings, now = new Date()) {
+  const tomorrow = addDays(startOfDay(now), 1);
+  const last30 = { start: addDays(tomorrow, -30), end: tomorrow };
+  switch (key) {
+    case "thisMonth":
+      return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: new Date(now.getFullYear(), now.getMonth() + 1, 1) };
+    case "currentRoutine": {
+      const periods = routinePeriods(settings);
+      const period = periods.find((p) => now >= p.start && now < p.end) ?? periods.at(-1);
+      return period ? { start: period.start, end: period.end } : last30;
+    }
+    case "thisSchoolYear": {
+      // July 1 (or the first day of school, when set and later) through today.
+      const july = new Date(now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1, 6, 1);
+      const first = settings.schoolYearStart ? startOfDay(settings.schoolYearStart) : null;
+      const start = first && first > july ? first : july;
+      return { start: start < tomorrow ? start : tomorrow, end: tomorrow };
+    }
+    case "filterRange":
+      return dateBounds(settings) ?? { start: new Date(0), end: tomorrow };
+    default:
+      return last30;
+  }
+}
+
+const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–");
+
+export function coveragePage({ data, view, setView }) {
+  const { settings } = data;
+  const ttess = view.coverageUsesTTESS && data.ttess.length > 0;
+  const noun = ttess ? "evaluation" : "observation";
+  const verb = ttess ? "evaluated" : "observed";
+  const windowKey = windows.some((w) => w.key === view.coverageWindow) ? view.coverageWindow : ttess ? "thisSchoolYear" : "last30Days";
+  const span = interval(windowKey, settings);
+  // Every filter but the dates, so teachers last seen before the window still appear.
+  const visits = ttess ? filteredTTESS(data, { ignoreDates: true }) : applyFilters(data.observations, settings, null, { ignoreDates: true });
+  const everything = ttess ? data.ttess : data.observations;
+  const inWindow = (date) => date && date >= span.start && date < span.end;
+
+  // Each teacher: on the roster (narrowed by the campus, grade band, and teacher filters), or
+  // everyone with a visit when there's no roster.
+  const byTeacher = new Map();
+  for (const v of visits) {
+    const key = v.employeeID || v.teacher;
+    if (!byTeacher.has(key)) byTeacher.set(key, []);
+    byTeacher.get(key).push(v);
+  }
+  let teachers;
+  if (settings.roster.length) {
+    const names = new Map();
+    for (const o of everything) {
+      const key = o.employeeID || o.teacher;
+      if (!names.has(key) || (o.date && o.date > names.get(key).date)) names.set(key, { name: o.teacher, date: o.date ?? new Date(0) });
+    }
+    const keep = (entry) => {
+      const campuses = filters.selections.campus;
+      if (campuses && !campuses.includes(entry.campus)) return false;
+      const bands = filters.selections.gradeBand;
+      return !bands || bands.includes(gradeBand(entry.campus, settings));
+    };
+    teachers = settings.roster.filter(keep).map((entry) => {
+      const list = byTeacher.get(entry.employeeID) ?? [];
+      return summarize(entry.employeeID, entry.name ? displayName(entry.name) : names.get(entry.employeeID)?.name ?? `Employee ${entry.employeeID}`, entry.campus, list, inWindow);
+    });
+    if (filters.selections.teacher) teachers = teachers.filter((t) => filters.selections.teacher.includes(t.name));
+  } else {
+    teachers = [...byTeacher].map(([key, list]) => {
+      const latest = list.reduce((a, b) => ((b.date ?? 0) > (a.date ?? 0) ? b : a));
+      return summarize(key, latest.teacher, latest.school, list, inWindow);
+    });
+  }
+  teachers.sort((a, b) => a.name.localeCompare(b.name));
+  const notObserved = teachers.filter((t) => t.inWindow === 0);
+  const observed = teachers.length - notObserved.length;
+  const coverage = teachers.length ? observed / teachers.length : null;
+
+  // Window bar and the Observations / T-TESS switch
+  const switcher = data.ttess.length ? el("div", { className: "segmented", role: "radiogroup", "aria-label": "Coverage of" },
+    [[false, "Observations"], [true, "T-TESS"]].map(([value, title]) => el("button", {
+      type: "button", role: "radio", "aria-checked": ttess === value ? "true" : "false", className: ttess === value ? "selected" : null,
+      onClick: () => setView({ coverageUsesTTESS: value }),
+    }, title))) : null;
+  const windowPicker = el("select", { "aria-label": "Window", onChange: (e) => setView({ coverageWindow: e.target.value }) },
+    windows.filter((w) => w.key !== "currentRoutine" || routinePeriods(settings).length).map((w) => el("option", { value: w.key, selected: w.key === windowKey }, w.title)));
+  const lastDay = addDays(span.end, -1);
+  const page = el("div", {},
+    el("div", { className: "period-bar" }, switcher, el("span", { className: "muted" }, "Window"), windowPicker,
+      info(`${settings.roster.length ? "Everyone on the Teacher Roster" : `Every teacher ${verb}`} who matches the filters (except dates) counts. A teacher with no ${noun} in the window is Not ${verb[0].toUpperCase() + verb.slice(1)}.`),
+      el("span", { className: "caption" }, `Teachers not ${verb} ${span.start.getTime() > 0 ? `${shortDate(span.start)} – ${shortDate(lastDay)}` : `through ${shortDate(lastDay)}`}`)));
+
+  page.append(el("div", { className: "headline-row" },
+    headline("Coverage", coverage == null ? "–" : `${(coverage * 100).toFixed(1)}%`, { caption: `Share of teachers ${verb} in this window` }),
+    el("div", { className: "tiles" },
+      tile("Teachers", teachers.length.toLocaleString(), { caption: settings.roster.length ? "On the Teacher Roster" : `Everyone ${verb}` }),
+      tile(`Teachers ${verb[0].toUpperCase() + verb.slice(1)}`, observed.toLocaleString(), { caption: "In this window" }),
+      tile(`Not ${verb[0].toUpperCase() + verb.slice(1)}`, notObserved.length.toLocaleString(), { caption: "In this window" }))));
+
+  // By campus
+  const campuses = new Map();
+  for (const t of teachers) {
+    const c = campuses.get(t.campus) ?? { teachers: 0, not: 0 };
+    c.teachers += 1;
+    if (t.inWindow === 0) c.not += 1;
+    campuses.set(t.campus, c);
+  }
+  const Verb = verb[0].toUpperCase() + verb.slice(1);
+  page.append(el("section", { className: "card" }, el("h3", {}, "By Campus"),
+    table([{ title: "Campus" }, { title: "Teachers", numeric: true }, { title: `Not ${Verb}`, numeric: true }, { title: "Coverage", numeric: true }],
+      [...campuses].sort((a, b) => compareValues("campus", a[0], b[0])).map(([name, c]) => {
+        const share = c.teachers ? (c.teachers - c.not) / c.teachers : null;
+        return { cells: [name || "Not Set", c.teachers.toLocaleString(), c.not.toLocaleString(), share == null ? "–" : `${(share * 100).toFixed(1)}%`],
+          sort: [name, c.teachers, c.not, share ?? -1], tints: share != null && share < 0.7 ? { 3: "late" } : {} };
+      }))));
+
+  // Not observed, longest since their last visit first
+  const holidays = holidayDays(settings);
+  const today = new Date();
+  const showsTiers = Object.keys(settings.tierHistory).length > 0;
+  const columns = [{ title: "Teacher" }, { title: "Campus" }];
+  if (showsTiers) columns.push({ title: "Tier" }, { title: "New" });
+  columns.push({ title: `Last ${Verb}` }, { title: "Days Since", numeric: true });
+  page.append(el("section", { className: "card" }, el("h3", {}, `Not ${Verb}`),
+    notObserved.length
+      ? table(columns, notObserved.map((t) => {
+        const since = t.last ? networkDays(t.last, today, holidays) : null;
+        const cells = [t.name, t.campus];
+        const sort = [t.name, t.campus];
+        if (showsTiers) {
+          // Tiers come only with what the district shared (never a single teacher's own).
+          const hasTier = settings.tierHistory[t.key] != null;
+          cells.push(hasTier ? tierFor({ employeeID: t.key, date: today }, settings) : "–", hasTier && settings.newTeacherIDs.has(t.key) ? "Yes" : "");
+          sort.push(cells[2], cells[3]);
+        }
+        cells.push(shortDate(t.last), since == null ? "–" : since.toLocaleString());
+        sort.push(t.last?.getTime() ?? 0, since ?? 99999);
+        return { cells, sort };
+      }).sort((a, b) => b.sort.at(-1) - a.sort.at(-1)))
+      : el("p", { className: "muted" }, `Every teacher has been ${verb} in this window.`)));
+
+  // Visit frequency, over every date in the filters
+  const visitsInFilters = ttess ? filteredTTESS(data) : applyFilters(data.observations, settings);
+  const frequency = new Map();
+  for (const v of visitsInFilters) {
+    const key = v.employeeID || v.teacher;
+    if (!frequency.has(key)) frequency.set(key, []);
+    frequency.get(key).push(v);
+  }
+  const rows = [...frequency.values()].map((list) => {
+    const dates = list.map((v) => v.date).filter(Boolean).sort((a, b) => a - b);
+    const latest = list.reduce((a, b) => ((b.date ?? 0) > (a.date ?? 0) ? b : a));
+    const gaps = dates.slice(1).map((d, i) => networkDays(dates[i], d, holidays));
+    const daysSince = dates.length ? networkDays(dates.at(-1), today, holidays) : 0;
+    return { name: latest.teacher, campus: latest.school, count: list.length, last: dates.at(-1), daysSince, gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null };
+  }).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
+  const gaps = rows.map((r) => r.gap).filter((g) => g != null);
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, ttess ? "Evaluation Frequency" : "Visit Frequency"),
+      info(`How often each teacher is ${verb}, over every date in the filters: how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
+    el("div", { className: "tiles" },
+      tile(`${Verb} Only Once`, rows.filter((r) => r.count === 1).length.toLocaleString(), { caption: "Teachers" }),
+      tile("Average Gap", gaps.length ? `${Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length)} days` : "–", { caption: `School days between ${noun}s` }),
+      tile("Over 20 School Days", rows.filter((r) => r.daysSince > 20).length.toLocaleString(), { caption: "Since their last visit" })),
+    table([{ title: "Teacher" }, { title: "Campus" }, { title: ttess ? "Evaluations" : "Observations", numeric: true }, { title: `Last ${Verb}` },
+      { title: "School Days Since", numeric: true }, { title: "Average Gap", numeric: true }],
+      rows.map((r) => ({
+        cells: [r.name, r.campus, r.count.toLocaleString(), shortDate(r.last), r.daysSince.toLocaleString(), r.gap == null ? "–" : String(Math.round(r.gap))],
+        sort: [r.name, r.campus, r.count, r.last?.getTime() ?? 0, r.daysSince, r.gap ?? -1],
+        tints: r.daysSince > 20 ? { 4: "late" } : {},
+      })))));
+  return page;
+}
+
+function summarize(key, name, campus, list, inWindow) {
+  const dates = list.map((v) => v.date).filter(Boolean);
+  return { key, name, campus, inWindow: list.filter((v) => inWindow(v.date)).length, last: dates.length ? new Date(Math.max(...dates)) : null };
+}
