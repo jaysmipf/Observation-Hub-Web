@@ -14,12 +14,13 @@ const $ = (id) => document.getElementById(id);
 
 // "?env=dev" opens the development data for testing once the site uses production.
 const environment = new URLSearchParams(location.search).get("env") === "dev" ? "development" : config.environment;
+const apiToken = config.apiTokens[environment];
 
 CloudKit.configure({
   containers: [{
     containerIdentifier: config.containerIdentifier,
     apiTokenAuth: {
-      apiToken: config.apiToken,
+      apiToken,
       persist: true,
       signInButton: { id: "apple-sign-in-button", theme: "black" },
       signOutButton: { id: "apple-sign-out-button", theme: "white-with-outline" },
