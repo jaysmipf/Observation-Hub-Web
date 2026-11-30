@@ -208,7 +208,18 @@ function openTeacher(employeeID) {
   openPage("teacherProfile");
 }
 
+function setMenuOpen(open) {
+  $("signed-in").classList.toggle("menu-open", open);
+  $("menu-button").setAttribute("aria-expanded", String(open));
+}
+$("menu-button").addEventListener("click", () => setMenuOpen(true));
+$("sidebar-close").addEventListener("click", () => setMenuOpen(false));
+$("sidebar-backdrop").addEventListener("click", () => setMenuOpen(false));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") setMenuOpen(false); });
+
 function openPage(key) {
+  setMenuOpen(false);
+  window.scrollTo(0, 0);
   state.page = key;
   localStorage.setItem("observationInsightsPage", key);
   render();
