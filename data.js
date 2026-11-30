@@ -211,12 +211,15 @@ export function hasNoScores(observation) {
 function mergeSettings(copies) {
   const merged = {
     nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
-    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [], copies,
+    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
+    observerAliases: {}, copies,
   };
   const leaderKeys = new Set();
   const rosterKeys = new Set();
   for (const copy of copies) {
     Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
+    // Feedback cycle sheet observer names matched to observers (Data Quality in the app).
+    Object.assign(merged.observerAliases, copy.observerAliases ?? {});
     // Each campus's copy holds only its own teachers' tiers and new-teacher status.
     for (const [id, history] of Object.entries(copy.tierHistory?.entries ?? {})) {
       merged.tierHistory[id] ??= history.map((entry) => ({ tier: entry.tier, effectiveDate: new Date(entry.effectiveDate * 1000) }));

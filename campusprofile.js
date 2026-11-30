@@ -11,6 +11,7 @@ import { displayName } from "./names.js";
 import { periodBar } from "./trends.js";
 import { ttessMetrics, filteredTTESS, dimensionList, ratingNames } from "./ttess.js";
 import { documentState } from "./docstatus.js";
+import { followThroughRows } from "./cycles.js";
 
 const minimumOthers = 3;
 const minimumObservations = 10;
@@ -101,6 +102,15 @@ export function campusProfilePage({ data, view, setView }) {
         ? table([{ title: "Action Step" }, { title: "Times Assigned", numeric: true }, { title: "% of Observations", numeric: true }],
           steps.slice(0, 10).map((s) => ({ cells: [s.name, s.count.toLocaleString(), format.percent(s.count / Math.max(mine.length, 1))], sort: [s.name, s.count, s.count] })))
         : el("p", { className: "muted" }, "No action steps assigned in these dates.")));
+
+    // Whether observations reached teachers, and the campus's feedback cycle statuses
+    const followThrough = followThroughRows(mine, data.cycles.filter((c) => c.campus === campus), settings, documentState);
+    if (followThrough.length) {
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Feedback Follow-Through"),
+          info("Whether this campus's observations reached teachers (Document Status), and the status of its feedback cycle records.")),
+        table([{ title: "Status" }, { title: "Count", numeric: true }, { title: "Share", numeric: true }], followThrough)));
+    }
 
     // Roster teachers with no observation in these dates
     const observed = new Set(mine.map((o) => o.employeeID));

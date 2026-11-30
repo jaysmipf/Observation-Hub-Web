@@ -1,0 +1,264 @@
+// Feedback Cycles (the app's TILTrackerView): the district's feedback cycle records with the
+// app's statuses (school days, NETWORKDAYS rules), charts by category, status, weekday, month,
+// subject, and grade, what's waiting, timing by observer and campus, and every record.
+
+import { el, tile, headline, card, info, table, barChart, chartBox, palette } from "./ui.js";
+import { networkDays, holidayDays } from "./metrics.js";
+import { displayName } from "./names.js";
+import { filters, dateBounds } from "./filters.js";
+
+export const statuses = [
+  { key: "In Progress", help: "Observation date listed", color: "#5e9bd0" },
+  { key: "Feedback Delayed", help: "At least 2 school days since the observation date", color: "#e34948" },
+  { key: "Assigned", help: "Within two school days of the feedback date", color: "#1071b6" },
+  { key: "Follow-Up Delayed", help: "2 school days have passed since the feedback date", color: "#eda100" },
+  { key: "Complete", help: "Follow up live date listed", color: "#2e9e50" },
+  { key: "Observation Date Blank", help: "No observation date entered", color: "#8e8e93" },
+];
+
+const toDate = (seconds) => (seconds != null ? new Date(seconds * 1000) : null);
+
+/// A feedback cycle record as the pages use it, with names shown like the app's (observer
+/// names matched to observers in Data Quality).
+export function cycleRecord(raw, settings) {
+  const observerKey = (raw.observer ?? "").trim().toLowerCase();
+  return {
+    campus: raw.campus ?? "",
+    teacher: displayName(raw.teacher ?? ""),
+    observer: settings.observerAliases?.[observerKey] ?? displayName(raw.observer ?? ""),
+    grade: gradeName(raw.gradeLevel ?? ""),
+    subject: raw.subject ?? "",
+    category: raw.actionStepCategory ?? "",
+    actionStep: raw.actionStep ?? "",
+    observationDate: toDate(raw.observationDate),
+    feedbackDate: toDate(raw.feedbackDate),
+    followUpDate: toDate(raw.followUpDate),
+  };
+}
+
+/// The sheet's formula: Complete with a follow-up date; Feedback Delayed when feedback hasn't
+/// happened 2+ school days after the observation; Follow-Up Delayed 2+ school days after
+/// feedback; otherwise Assigned (feedback given) or In Progress.
+export function cycleStatus(record, holidays, today = new Date()) {
+  if (!record.observationDate) return "Observation Date Blank";
+  if (record.followUpDate) return "Complete";
+  if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= 2) return "Feedback Delayed";
+  if (record.feedbackDate && networkDays(record.feedbackDate, today, holidays) - 1 >= 2) return "Follow-Up Delayed";
+  return record.feedbackDate ? "Assigned" : "In Progress";
+}
+
+const gradeWords = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
+
+/// The sheet's grades in the observation system's words: "5" → "Fifth", "K" → "Kindergarten".
+function gradeName(grade) {
+  const trimmed = grade.trim();
+  const name = trimmed.toLowerCase();
+  if (["k", "kg", "kinder", "kindergarten"].includes(name)) return "Kindergarten";
+  if (["pk", "pre-k", "prek", "pre-kindergarten", "prekindergarten"].includes(name)) return "Pre-K";
+  const digits = name.replace(/\D/g, "");
+  const rest = name.replace(/\d/g, "").replace("grade", "").trim();
+  const number = parseInt(digits, 10);
+  if (number >= 1 && number <= 12 && ["", "st", "nd", "rd", "th"].includes(rest)) return gradeWords[number - 1];
+  return trimmed;
+}
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+const notSet = "Not Set";
+
+/// The records the shared filters keep: Campus and the date range (by observation date), plus
+/// this page's own Status and Category choices.
+function filteredRecords(records, settings, view) {
+  const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
+  const bounds = dateBounds(settings);
+  return records.filter((r) => {
+    if (campuses && !campuses.has(r.campus || notSet)) return false;
+    if (bounds && (!r.observationDate || r.observationDate < bounds.start || r.observationDate >= bounds.end)) return false;
+    if (view.cycleStatus && r.status !== view.cycleStatus) return false;
+    if (view.cycleCategory && (r.category || notSet) !== view.cycleCategory) return false;
+    return true;
+  });
+}
+
+function donut(label, slices, onSelect) {
+  const shown = slices.filter((s) => s.count > 0);
+  const total = shown.reduce((a, s) => a + s.count, 0);
+  return chartBox({
+    label,
+    chart: {
+      type: "doughnut",
+      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s, i) => s.color ?? palette[i % palette.length]) }] },
+      options: {
+        maintainAspectRatio: false,
+        onClick: (_, elements) => { if (elements[0] && onSelect) onSelect(shown[elements[0].index].name); },
+        plugins: {
+          legend: { position: "bottom" },
+          tooltip: { callbacks: { label: (item) => `${item.label}: ${item.parsed.toLocaleString()} (${Math.round((item.parsed / total) * 100)}%)` } },
+        },
+      },
+    },
+  });
+}
+
+export function cyclesPage({ data, view, setView }) {
+  const { settings } = data;
+  const holidays = holidayDays(settings);
+  const today = new Date();
+  const all = data.cycles.map((raw) => {
+    const record = cycleRecord(raw, settings);
+    record.status = cycleStatus(record, holidays, today);
+    return record;
+  });
+  if (!all.length) {
+    return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Shared"),
+      el("p", { className: "muted" }, "Feedback cycle records appear here when the district shares them with you."));
+  }
+  const records = filteredRecords(all, settings, view);
+  const counts = Object.fromEntries(statuses.map((s) => [s.key, records.filter((r) => r.status === s.key).length]));
+  const delayed = counts["Feedback Delayed"] + counts["Follow-Up Delayed"];
+
+  // This page's own filters, beside the shared Campus and Dates
+  const categories = [...new Set(all.map((r) => r.category || notSet))].sort();
+  const statusPicker = el("select", { "aria-label": "Status", onChange: (e) => setView({ cycleStatus: e.target.value }) },
+    el("option", { value: "", selected: !view.cycleStatus }, "All Statuses"),
+    statuses.map((s) => el("option", { value: s.key, selected: view.cycleStatus === s.key }, s.key)));
+  const categoryPicker = el("select", { "aria-label": "Action Step Category", onChange: (e) => setView({ cycleCategory: e.target.value }) },
+    el("option", { value: "", selected: !view.cycleCategory }, "All Categories"),
+    categories.map((c) => el("option", { value: c, selected: view.cycleCategory === c }, c)));
+  const page = el("div", {},
+    el("div", { className: "table-toolbar" },
+      el("label", { className: "check" }, "Status", statusPicker),
+      el("label", { className: "check" }, "Action Step Category", categoryPicker),
+      info("The Campus filter and dates above apply here too (by observation date). Status and Action Step Category are this page's own. Statuses count school days, skipping weekends and holidays.")));
+
+  page.append(el("div", { className: "headline-row" },
+    headline("Delayed", delayed.toLocaleString(), { caption: "Feedback or follow-up waiting longer than 2 school days" }),
+    el("div", { className: "tiles" },
+      tile("Feedback Cycles", records.length.toLocaleString()),
+      tile("Complete", records.length ? `${((counts.Complete / records.length) * 100).toFixed(1)}%` : "–"),
+      tile("Feedback Delayed", counts["Feedback Delayed"].toLocaleString()),
+      tile("Follow-Up Delayed", counts["Follow-Up Delayed"].toLocaleString()))));
+
+  // Charts
+  const byKey = (key) => {
+    const map = new Map();
+    for (const r of records) map.set(r[key] || notSet, (map.get(r[key] || notSet) ?? 0) + 1);
+    return map;
+  };
+  const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const weekdayCounts = weekdays.map(() => 0);
+  for (const r of records) if (r.observationDate) weekdayCounts[(r.observationDate.getDay() + 6) % 7] += 1;
+  const shownDays = weekdays.map((d, i) => [d, weekdayCounts[i]]).filter(([, c], i) => c > 0 || i < 5);
+  const subjects = [...byKey("subject")].sort((a, b) => b[1] - a[1]);
+  const grades = [...byKey("grade")];
+  const months = new Map();
+  for (const r of records) {
+    if (!r.observationDate) continue;
+    const start = new Date(r.observationDate.getFullYear(), r.observationDate.getMonth(), 1).getTime();
+    const entry = months.get(start) ?? Object.fromEntries(statuses.map((s) => [s.key, 0]));
+    entry[r.status] += 1;
+    months.set(start, entry);
+  }
+  const monthKeys = [...months.keys()].sort((a, b) => a - b);
+  page.append(el("div", { className: "card-grid" },
+    card("Action Step Category", donut("Action Step Category", [...byKey("category")].sort().map(([name, count]) => ({ name, count })),
+      (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
+    el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
+        info(statuses.map((s) => `${s.key}: ${s.help}.`).join(" "))),
+      donut("Action Step Status", statuses.map((s) => ({ name: s.key, count: counts[s.key], color: s.color })),
+        (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
+    card("By Day of Week", barChart(shownDays.map(([d]) => d.slice(0, 3)), shownDays.map(([, c]) => c), { label: "Feedback Cycles" })),
+    card("Status by Month", chartBox({
+      label: "Status by Month",
+      chart: {
+        type: "bar",
+        data: {
+          labels: monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" })),
+          datasets: statuses.map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: s.color })),
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
+      },
+    })),
+    card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Feedback Cycles" })),
+    grades.some(([g]) => g !== notSet) ? card("By Grade Level", barChart(grades.map(([g]) => g), grades.map(([, c]) => c), { label: "Feedback Cycles" })) : null));
+
+  // Waiting on feedback or follow-up
+  const days = (start, end) => (start && end ? Math.max(networkDays(start, end, holidays) - 1, 0) : null);
+  const waiting = records.filter((r) => r.status === "Feedback Delayed" || r.status === "Follow-Up Delayed")
+    .map((r) => ({ r, waited: days(r.status === "Feedback Delayed" ? r.observationDate : r.feedbackDate, today) }))
+    .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Waiting on Feedback or Follow-Up"),
+      info("Feedback Delayed and Follow-Up Delayed records, longest wait first. School days don't count weekends or holidays.")),
+    waiting.length
+      ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Waiting On" }, { title: "School Days", numeric: true }],
+        waiting.map(({ r, waited }) => ({
+          cells: [r.teacher, r.campus, r.observer, r.status === "Feedback Delayed" ? "Feedback" : "Follow-Up", String(waited ?? "–")],
+          sort: [r.teacher, r.campus, r.observer, r.status, waited ?? -1],
+        })))
+      : el("p", { className: "muted" }, "Nothing is delayed.")));
+
+  // Timing by observer and campus (median school days)
+  const timing = (key, title) => {
+    const groups = new Map();
+    for (const r of records) {
+      const name = r[key] || notSet;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(r);
+    }
+    return table([{ title }, { title: "Feedback Cycles", numeric: true }, { title: "Days to Feedback", numeric: true }, { title: "Days to Follow-Up", numeric: true }],
+      [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
+        const toFeedback = median(list.map((r) => days(r.observationDate, r.feedbackDate)).filter((v) => v != null));
+        const toFollowUp = median(list.map((r) => days(r.feedbackDate, r.followUpDate)).filter((v) => v != null));
+        const text = (v) => (v == null ? "–" : String(Math.round(v * 10) / 10));
+        return { cells: [name, list.length.toLocaleString(), text(toFeedback), text(toFollowUp)], sort: [name, list.length, toFeedback ?? -1, toFollowUp ?? -1] };
+      }));
+  };
+  page.append(el("div", { className: "card-grid two" },
+    el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Timing by Observer"),
+        info("Median school days from the observation to feedback, and from feedback to the follow-up. Half of records took less time and half took more.")),
+      timing("observer", "Observer")),
+    el("section", { className: "card" }, el("h3", {}, "Timing by Campus"), timing("campus", "Campus"))));
+
+  // Every record
+  const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "numeric", day: "numeric", year: "2-digit" }) : "–");
+  const sorted = [...records].sort((a, b) => (b.observationDate?.getTime() ?? 0) - (a.observationDate?.getTime() ?? 0));
+  page.append(el("section", { className: "card" }, el("h3", {}, "Feedback Cycles"),
+    table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, { title: "Observed" }, { title: "Action Step" },
+      { title: "Feedback" }, { title: "Follow-Up" }, { title: "Status" }],
+      sorted.map((r) => ({
+        cells: [r.campus, r.teacher, r.observer, shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
+        sort: [r.campus, r.teacher, r.observer, r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
+        tints: r.status.endsWith("Delayed") ? { 7: "late" } : {},
+      })))));
+  return page;
+}
+
+/// Feedback Follow-Through for a profile: whether its observations reached teachers, and its
+/// feedback cycle records' statuses (ProfileTiles.followThroughTable in the app).
+export function followThroughRows(observations, rawCycles, settings, documentState) {
+  const holidays = holidayDays(settings);
+  const rows = [];
+  if (observations.some((o) => o.documentStatus)) {
+    const total = Math.max(observations.length, 1);
+    for (const [key, name] of [["viewed", "Viewed"], ["released", "Released, Not Viewed"], ["notReleased", "Not Released"]]) {
+      const count = observations.filter((o) => documentState(o) === key).length;
+      rows.push({ cells: [`Observations: ${name}`, count.toLocaleString(), `${((count / total) * 100).toFixed(1)}%`], sort: [name, count, count] });
+    }
+  }
+  const records = rawCycles.map((raw) => cycleRecord(raw, settings));
+  const cycles = Math.max(records.length, 1);
+  for (const s of statuses) {
+    const count = records.filter((r) => cycleStatus(r, holidays) === s.key).length;
+    if (count) rows.push({ cells: [`Feedback Cycles: ${s.key}`, count.toLocaleString(), `${((count / cycles) * 100).toFixed(1)}%`], sort: [s.key, count, count] });
+  }
+  return rows;
+}
+

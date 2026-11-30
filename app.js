@@ -13,6 +13,7 @@ import { leaderBoardPage } from "./leaderboard.js";
 import { campusProfilePage } from "./campusprofile.js";
 import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
 import { documentStatusPage } from "./docstatus.js";
+import { cyclesPage } from "./cycles.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -158,6 +159,7 @@ const pages = [
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
+  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["campus"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
@@ -178,7 +180,7 @@ function render() {
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
-  const hasData = page.ttess ? state.data.ttess.length : state.data.observations.length;
+  const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   $("page").replaceChildren(hasData || !page.usesFilters ? page.render() : emptyState());
 }
 
@@ -286,7 +288,8 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   const bar = $("filter-bar");
   bar.replaceChildren();
   // Profiles use only the dates (and Hide Unscored), so their bar has no other filters.
-  for (const dimension of datesOnly ? [] : dimensions) {
+  const shownDimensions = page?.filterDimensions ? dimensions.filter((d) => page.filterDimensions.includes(d.key)) : dimensions;
+  for (const dimension of datesOnly ? [] : shownDimensions) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;
     const wrap = el("div", { className: "chip-wrap" },
