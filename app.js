@@ -18,6 +18,7 @@ import { atAGlancePage } from "./glance.js";
 import { teacherProfilePage } from "./teacherprofile.js";
 import { observerProfilePage, observerAccess } from "./observerprofile.js";
 import { coveragePage } from "./coverage.js";
+import { actionStepsPage } from "./actionsteps.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -167,6 +168,7 @@ const pages = [
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
+  { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
   { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["campus"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },

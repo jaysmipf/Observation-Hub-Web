@@ -215,7 +215,7 @@ function mergeSettings(copies) {
   const merged = {
     nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
     tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
-    observerAliases: {}, copies,
+    observerAliases: {}, categoryOverrides: {}, copies,
   };
   const leaderKeys = new Set();
   const rosterKeys = new Set();
@@ -223,6 +223,8 @@ function mergeSettings(copies) {
     Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
     // Feedback cycle sheet observer names matched to observers (Data Quality in the app).
     Object.assign(merged.observerAliases, copy.observerAliases ?? {});
+    // Action steps the admin moved to another category (Action Step Mapping in the app).
+    Object.assign(merged.categoryOverrides, copy.categoryMap?.overrides ?? {});
     // Each campus's copy holds only its own teachers' tiers and new-teacher status.
     for (const [id, history] of Object.entries(copy.tierHistory?.entries ?? {})) {
       merged.tierHistory[id] ??= history.map((entry) => ({ tier: entry.tier, effectiveDate: new Date(entry.effectiveDate * 1000) }));

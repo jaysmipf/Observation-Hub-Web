@@ -63,7 +63,7 @@ const columnView = () => (table.mode === "each" ? "eachRow" : table.mode === "al
 // MARK: Times
 
 /// "12:31:17 PM", "8:05 AM", "13:05" → minutes after midnight (ClockTime in the app).
-function clockMinutes(text) {
+export function clockMinutes(text) {
   let clock = (text ?? "").trim().toUpperCase();
   if (!clock) return null;
   let meridiem = null;

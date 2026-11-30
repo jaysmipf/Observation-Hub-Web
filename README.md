@@ -27,8 +27,8 @@ no build step: edit the files and push.
    T-TESS columns, its own settings, a 1–5 heatmap, and T-TESS Compare).
    **Done: Document Status and T-TESS Document Status; Campus Profile's T-TESS section.**
    **Done: Feedback Cycles** and the profile's Feedback Follow-Through.
-7. **Done: At a Glance** (the first page). **Done: Teacher Profile, Observer Profile / My Profile, Coverage.**
-   Next: Action Steps.
+7. **Done: At a Glance** (the first page). **Done: Teacher Profile, Observer Profile / My Profile, Coverage, Action Steps.**
+   Every page a viewer sees in the app is now on the website.
 
 ## Files
 
@@ -37,8 +37,10 @@ no build step: edit the files and push.
 - `filters.js`: the shared filters (the app's ObservationFilter).
 - `metrics.js`: the app's calculations (metrics, periods, school days, tiers, grade bands).
 - `ui.js`: tiles, cards, charts, sortable tables.
-- `trends.js`, `lookfors.js`, `datatable.js`, `leaderboard.js`, `campusprofile.js`, `ttess.js`, `docstatus.js`, `cycles.js`, `glance.js`, `teacherprofile.js`, `observerprofile.js`, `coverage.js`: the pages
+- `trends.js`, `lookfors.js`, `datatable.js`, `leaderboard.js`, `campusprofile.js`, `ttess.js`, `docstatus.js`, `cycles.js`, `glance.js`, `teacherprofile.js`, `observerprofile.js`, `coverage.js`, `actionsteps.js`: the pages
   (`ttess.js` also has the T-TESS calculations).
+- `guides.js`: the Action Step Guides' categories, generated from the app's
+  `ActionStepCategoryMap.swift` (regenerate, don't hand-edit).
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 
