@@ -1,0 +1,266 @@
+// The app's calculations, copied rule for rule: observation metrics (ObservationMetrics),
+// periods (TimeGrain, PMRoutinePeriod), school days (CoachingRecord.networkDays), tiers, new
+// teachers, and grade bands. When a rule changes in the app, change it here too.
+
+import { notSet } from "./filters.js";
+
+// MARK: Look-fors
+
+export const lookFors = [
+  { name: "Routines", category: "Learning Environment" },
+  { name: "Classroom Management", category: "Learning Environment" },
+  { name: "Classroom Culture", category: "Learning Environment" },
+  { name: "Pacing", category: "Instructional Delivery" },
+  { name: "Explicit Model", category: "Instructional Delivery" },
+  { name: "Academic Language", category: "Instructional Delivery" },
+  { name: "Questions & Tasks", category: "Instructional Delivery" },
+  { name: "Frequent Practice", category: "Instructional Delivery" },
+  { name: "Breadth of Practice", category: "Instructional Delivery" },
+  { name: "Depth of Practice", category: "Instructional Delivery" },
+  { name: "Checks for Understanding", category: "Monitoring & Responding to Student Learning" },
+  { name: "Monitoring", category: "Monitoring & Responding to Student Learning" },
+  { name: "Responding", category: "Monitoring & Responding to Student Learning" },
+];
+
+// MARK: Observation metrics
+
+function mean(values) {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+export function hasActionStep(observation) {
+  return observation.actionSteps.length > 0 || observation.nextActionStep.length > 0;
+}
+
+/// Count, unique teachers, average (mean of each observation's average), High Quality rate
+/// (observations averaging 3 or more, out of all observations), % With Action Step,
+/// look-fors per observation, and category and look-for averages.
+export function observationMetrics(observations) {
+  const teachers = new Set();
+  const averages = [];
+  const lookForCounts = [];
+  const categorySums = {};
+  const lookForSums = {};
+  let highQuality = 0;
+  let withActionStep = 0;
+  for (const observation of observations) {
+    teachers.add(observation.employeeID || observation.teacher);
+    let total = 0;
+    let rated = 0;
+    const categories = {};
+    for (const lookFor of lookFors) {
+      const rating = observation.scores[lookFor.name];
+      if (rating == null) continue;
+      total += rating;
+      rated += 1;
+      (categories[lookFor.category] ??= []).push(rating);
+      (lookForSums[lookFor.name] ??= []).push(rating);
+    }
+    if (rated > 0) {
+      const average = total / rated;
+      averages.push(average);
+      if (average >= 3) highQuality += 1;
+    }
+    for (const [category, ratings] of Object.entries(categories)) {
+      (categorySums[category] ??= []).push(mean(ratings));
+    }
+    if (hasActionStep(observation)) withActionStep += 1;
+    lookForCounts.push(rated);
+  }
+  const count = observations.length;
+  return {
+    count,
+    uniqueTeachers: teachers.size,
+    average: mean(averages),
+    highQualityRate: count ? highQuality / count : null,
+    actionStepRate: count ? withActionStep / count : null,
+    lookForsPerObservation: mean(lookForCounts),
+    categoryAverages: Object.fromEntries(Object.entries(categorySums).map(([k, v]) => [k, mean(v)])),
+    lookForAverages: Object.fromEntries(Object.entries(lookForSums).map(([k, v]) => [k, mean(v)])),
+  };
+}
+
+// MARK: Formatting (the app's scoreText, percentText, wholeText)
+
+export const format = {
+  score: (value) => (value == null ? "–" : value.toFixed(2)),
+  percent: (value) => (value == null ? "–" : `${(value * 100).toFixed(1)}%`),
+  whole: (value) => (value == null ? "–" : Math.round(value).toLocaleString()),
+  count: (value) => value.toLocaleString(),
+};
+
+// MARK: Dates and periods
+
+export function startOfDay(date) {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  return day;
+}
+
+export function addDays(date, days) {
+  const day = new Date(date);
+  day.setDate(day.getDate() + days);
+  return day;
+}
+
+const short = (date) => date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+/// "Nov 10 – 16, 2026" for a period's days.
+export function periodDates(period) {
+  const last = addDays(period.end, -1);
+  const sameMonth = period.start.getMonth() === last.getMonth();
+  const end = sameMonth ? last.getDate() : short(last);
+  return `${short(period.start)} – ${end}, ${last.getFullYear()}`;
+}
+
+/// PM Routine periods: the first starts on the first day of school (or July 1), each later one
+/// the day after the previous one ends (PMRoutinePeriod.periods in the app).
+export function routinePeriods(settings) {
+  const routines = [...(settings.routines ?? [])]
+    .map((r) => ({ name: r.name, endDate: new Date(r.endDate * 1000) }))
+    .sort((a, b) => a.endDate - b.endDate);
+  if (routines.length === 0) return [];
+  const first = routines[0].endDate;
+  const julyFirst = new Date(first.getMonth() >= 6 ? first.getFullYear() : first.getFullYear() - 1, 6, 1);
+  const firstDay = settings.schoolYearStart ? startOfDay(settings.schoolYearStart) : null;
+  let start = firstDay && firstDay <= first ? firstDay : julyFirst;
+  return routines.map((routine) => {
+    const end = addDays(startOfDay(routine.endDate), 1);
+    const period = { start, end, label: routine.name };
+    start = end;
+    return period;
+  });
+}
+
+export const grains = [
+  { key: "week", title: "Week", noun: "week" },
+  { key: "month", title: "Month", noun: "month" },
+  { key: "pmRoutine", title: "PM Routine", noun: "PM Routine" },
+];
+
+/// The period a date falls in for the chosen grain, or null.
+export function periodFor(date, grain, routines) {
+  if (!date) return null;
+  if (grain === "week") {
+    const start = startOfDay(date);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return { start, end: addDays(start, 7), label: start.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) };
+  }
+  if (grain === "month") {
+    const start = new Date(date.getFullYear(), date.getMonth(), 1);
+    return { start, end: new Date(date.getFullYear(), date.getMonth() + 1, 1), label: start.toLocaleDateString(undefined, { month: "short", year: "numeric" }) };
+  }
+  return routines.find((p) => date >= p.start && date < p.end) ?? null;
+}
+
+/// Observations grouped into periods, oldest first.
+export function buckets(observations, grain, routines) {
+  const groups = new Map();
+  for (const observation of observations) {
+    const period = periodFor(observation.date, grain, routines);
+    if (!period) continue;
+    const key = period.start.getTime();
+    if (!groups.has(key)) groups.set(key, { period, observations: [] });
+    groups.get(key).observations.push(observation);
+  }
+  return [...groups.values()].sort((a, b) => a.period.start - b.period.start);
+}
+
+/// "the week of Nov 9", "October", or the PM Routine's name, for "compared with…".
+export function shortName(period, grain) {
+  if (grain === "week") return `the week of ${short(period.start)}`;
+  if (grain === "month") return period.start.toLocaleDateString(undefined, { month: "long" });
+  return period.label;
+}
+
+// MARK: School days
+
+/// Each day off from Holidays & Breaks, as start-of-day times.
+export function holidayDays(settings) {
+  const days = new Set();
+  for (const holiday of settings.holidays ?? []) {
+    let day = startOfDay(new Date(holiday.start * 1000));
+    const last = startOfDay(new Date(holiday.end * 1000));
+    while (day <= last) {
+      days.add(day.getTime());
+      day = addDays(day, 1);
+    }
+  }
+  return days;
+}
+
+const isWeekend = (date) => date.getDay() === 0 || date.getDay() === 6;
+
+/// Weekdays from `start` through `end` (both included), minus holidays (NETWORKDAYS).
+export function networkDays(start, end, holidays) {
+  const first = startOfDay(start < end ? start : end);
+  const last = startOfDay(start < end ? end : start);
+  let count = 0;
+  for (let day = first; day <= last; day = addDays(day, 1)) {
+    if (!isWeekend(day) && !holidays.has(day.getTime())) count += 1;
+  }
+  return start <= end ? count : -count;
+}
+
+/// School days in a period, and how many have passed by the latest observation date.
+export function schoolDays(period, dataThrough, holidays) {
+  const lastDay = addDays(period.end, -1);
+  const total = Math.max(networkDays(period.start, lastDay, holidays), 0);
+  if (!dataThrough || dataThrough >= lastDay) return { elapsed: total, total };
+  if (dataThrough < period.start) return { elapsed: 0, total };
+  return { elapsed: Math.max(networkDays(period.start, dataThrough, holidays), 0), total };
+}
+
+// MARK: Teacher groups
+
+/// The tier in effect on the observation's date, or "No Tier".
+export function tierFor(observation, settings) {
+  const history = settings.tierHistory[observation.employeeID];
+  if (!history || !observation.date) return "No Tier";
+  const current = history.filter((entry) => entry.effectiveDate <= observation.date)
+    .sort((a, b) => b.effectiveDate - a.effectiveDate)[0];
+  return current?.tier || "No Tier";
+}
+
+export function newTeacherStatus(observation, settings) {
+  return settings.newTeacherIDs.has(observation.employeeID) ? "New Teacher" : "Not New Teacher";
+}
+
+const gradeBandNames = ["Elementary School", "Intermediate School", "Middle School", "High School", "Other"];
+
+export function gradeBand(campus, settings) {
+  const chosen = settings.gradeBands[campus.toLowerCase()];
+  if (chosen) return chosen;
+  const name = campus.toLowerCase();
+  if (name.includes("elementary")) return "Elementary School";
+  if (name.includes("intermediate")) return "Intermediate School";
+  if (name.includes("middle")) return "Middle School";
+  if (name.includes("high")) return "High School";
+  return "Other";
+}
+
+export const gradeBandRank = (band) => {
+  const index = gradeBandNames.indexOf(band);
+  return index < 0 ? 99 : index;
+};
+
+/// The Group By choices on Trends' table (FilterDimension.groupings in the app).
+export const groupings = [
+  { key: "campus", title: "Campus", plural: "Campuses", value: (o) => o.school },
+  { key: "observer", title: "Observer", plural: "Observers", value: (o) => o.observer },
+  { key: "teacher", title: "Teacher", plural: "Teachers", value: (o) => o.teacher },
+  { key: "grade", title: "Grade", plural: "Grades", value: (o) => o.grade },
+  { key: "subject", title: "Subject", plural: "Subjects", value: (o) => o.subject },
+  { key: "gradeBand", title: "Grade Band", plural: "Grade Bands", value: (o, settings) => gradeBand(o.school, settings) },
+];
+
+export function groupValue(grouping, observation, settings) {
+  return grouping.value(observation, settings) || notSet;
+}
+
+// MARK: School years
+
+export function schoolYearContaining(date) {
+  const startYear = date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1;
+  return { startYear, start: new Date(startYear, 6, 1), name: `${startYear}–${String(startYear + 1).slice(2)}` };
+}

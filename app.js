@@ -4,25 +4,11 @@
 
 import { config } from "./config.js";
 import { cachedZones, refreshZones, buildData, clearCache } from "./data.js";
-import { filters, dimensions, rangeChoices, applyFilters, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
+import { filters, dimensions, rangeChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
+import { el, clearCharts } from "./ui.js";
+import { trendsPage } from "./trends.js";
 
 const $ = (id) => document.getElementById(id);
-
-/// Builds an element: el("p", { className: "muted" }, "Text", child…). Text is always set as
-/// text, never as HTML, since names and campuses come from the data.
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith("on")) node.addEventListener(key.slice(2).toLowerCase(), value);
-    else if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  for (const child of children.flat()) {
-    if (child == null || child === false) continue;
-    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return node;
-}
 
 // MARK: iCloud
 
@@ -45,14 +31,24 @@ CloudKit.configure({
 const container = CloudKit.getDefaultContainer();
 const database = container.sharedCloudDatabase;
 
+const viewKey = "observationInsightsView";
+
 const state = {
   data: buildData(null),
-  page: localStorage.getItem("observationInsightsPage") || "overview",
+  page: localStorage.getItem("observationInsightsPage") || "trends",
   openFilter: null,
+  /// Choices shared by pages and remembered in this browser: Period, Group By, and whether
+  /// Trends' table shows every group.
+  view: { grain: "week", grouping: "campus", tableExpanded: false, ...JSON.parse(localStorage.getItem(viewKey) || "{}") },
 };
 let cacheKey = "";
 let isSignedIn = false;
-let chart;
+
+function setView(changes) {
+  Object.assign(state.view, changes);
+  localStorage.setItem(viewKey, JSON.stringify(state.view));
+  render();
+}
 
 // MARK: Signing in
 
@@ -137,20 +133,19 @@ async function refresh() {
 
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
-  { key: "overview", title: "Overview", section: "Overview", usesFilters: true, render: overviewPage },
+  { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 
 function render() {
-  if (!pages.some((p) => p.key === state.page)) state.page = "overview";
+  if (!pages.some((p) => p.key === state.page)) state.page = "trends";
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(); else $("filter-summary").textContent = "";
-  chart?.destroy();
-  chart = null;
-  $("page").replaceChildren(page.render());
+  clearCharts();
+  $("page").replaceChildren(state.data.observations.length || !page.usesFilters ? page.render() : emptyState());
 }
 
 function openPage(key) {
@@ -174,32 +169,6 @@ function renderSidebar() {
       onClick: () => openPage(page.key),
     }, page.title)));
   }
-}
-
-function overviewPage() {
-  const { observations, settings } = state.data;
-  if (observations.length === 0) return emptyState();
-  const filtered = applyFilters(observations, settings);
-  const teachers = new Set(filtered.map((o) => o.employeeID || o.teacher)).size;
-  const campuses = new Set(filtered.map((o) => o.school)).size;
-  const canvas = el("canvas", { "aria-label": "Observations per week" });
-  requestAnimationFrame(() => drawWeeklyChart(canvas, filtered));
-  return el("div", {},
-    el("div", { className: "tiles" },
-      tile("Observations", filtered.length.toLocaleString(), `of ${observations.length.toLocaleString()} shared`),
-      tile("Teachers Observed", teachers.toLocaleString()),
-      tile("Campuses", campuses.toLocaleString())),
-    el("section", { className: "card" },
-      el("h3", {}, "Observations per Week"),
-      el("p", { className: "muted small" }, "Monday to Sunday weeks, like the app."),
-      el("div", { className: "chart-box" }, canvas)));
-}
-
-function tile(title, value, caption) {
-  return el("div", { className: "tile" },
-    el("div", { className: "title" }, title),
-    el("div", { className: "value" }, value),
-    caption ? el("div", { className: "muted small" }, caption) : null);
 }
 
 function emptyState() {
@@ -366,45 +335,6 @@ document.addEventListener("click", (event) => {
     renderFilterBar();
   }
 });
-
-// MARK: Charts
-
-/// The Monday that starts the week a date falls in.
-function weekStart(date) {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return start;
-}
-
-function drawWeeklyChart(canvas, observations) {
-  const counts = new Map();
-  for (const observation of observations) {
-    if (!observation.date) continue;
-    const key = weekStart(observation.date).getTime();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const observed = [...counts.keys()].sort((a, b) => a - b);
-  if (observed.length === 0) return;
-  // Every week from the first to the last, so a week without observations shows as 0.
-  const weeks = [];
-  for (let week = new Date(observed[0]); week.getTime() <= observed.at(-1); week.setDate(week.getDate() + 7)) {
-    weeks.push(weekStart(week).getTime());
-  }
-  chart?.destroy();
-  chart = new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: weeks.map((time) => new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
-      datasets: [{ label: "Observations", data: weeks.map((time) => counts.get(time) ?? 0), backgroundColor: "#1071b6", borderRadius: 4 }],
-    },
-    options: {
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-    },
-  });
-}
 
 // MARK: Errors
 

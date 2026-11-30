@@ -10,12 +10,14 @@ no build step: edit the files and push.
 ## Plan (view-only; one step at a time)
 
 1. **Done:** proof of concept (sign in, accept invitations, read the app's campus shares).
-2. **Loading and filters (current):** the data is kept in the browser (IndexedDB) and only
+2. **Done: loading and filters:** the data is kept in the browser (IndexedDB) and only
    changes are fetched after the first visit; cleared on sign out. Filters like the app's:
    Campus, Observer, Teacher, Grade, Subject (each narrowed by the others), dates (All Dates,
    This School Year, This Month, Last 30 Days, custom), Hide Unscored (on by default).
-   Overview page: counts and observations per week. Shared With You: accept + what's shared.
-3. At a Glance and Trends (then move to Production; `?env=dev` keeps the development data).
+   Shared With You: accept + what's shared.
+3. **Trends (current):** tiles for the latest period with changes, This School Year vs. Last,
+   Metrics by <Group By> (collapsed to its Grand Total), and the charts. At a Glance comes last,
+   once the pages its cards open exist. Then move to Production (`?env=dev` keeps development).
 4. Look-Fors and the Data Table.
 5. Campus Profile and the Leader Board.
 6. T-TESS pages and Feedback Cycles.
@@ -25,6 +27,9 @@ no build step: edit the files and push.
 - `app.js`: sign-in, pages, filter bar, charts.
 - `data.js`: loading from iCloud, the browser cache, and turning records into data.
 - `filters.js`: the shared filters (the app's ObservationFilter).
+- `metrics.js`: the app's calculations (metrics, periods, school days, tiers, grade bands).
+- `ui.js`: tiles, cards, charts, sortable tables.
+- `trends.js`: the Trends page.
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 

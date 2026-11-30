@@ -1,0 +1,211 @@
+// Trends: the latest period's tiles with their change, This School Year vs. Last, Metrics by
+// <Group By> (collapsed to its Grand Total), and metrics over time. Mirrors the app's
+// SummaryView; uses every filter.
+
+import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
+import {
+  observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
+  tierFor, newTeacherStatus, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
+} from "./metrics.js";
+import { applyFilters, compareValues } from "./filters.js";
+
+const highQualityHelp = "High Quality: an observation whose average look-for score is 3.0 or higher. N/A and blank look-fors are left out of the average. The percentage is the share of observations that are High Quality.";
+const actionStepHelp = "% With Action Step: the share of observations with at least one action step selected.";
+
+export function trendsPage({ data, view, setView }) {
+  const { observations: all, settings } = data;
+  const observations = applyFilters(all, settings);
+  const grain = view.grain;
+  const routines = routinePeriods(settings);
+  const periods = buckets(observations, grain, routines);
+  const holidays = holidayDays(settings);
+  const dataThrough = all.reduce((latest, o) => (o.date && (!latest || o.date > latest) ? o.date : latest), null);
+
+  const latest = periods.at(-1);
+  const previous = periods.length > 1 ? periods.at(-2) : null;
+  const fragment = el("div", {});
+
+  // Period picker and caption
+  fragment.append(periodBar(grain, latest, previous, setView, routines.length > 0));
+
+  // Tiles: the latest period (or everything, when no period has observations)
+  fragment.append(tiles(latest, previous, observations, grain, dataThrough, holidays));
+
+  // This School Year vs. Last (every filter but the dates)
+  const yearCard = yearOverYear(applyFilters(all, settings, null, { ignoreDates: true }));
+  if (yearCard) fragment.append(yearCard);
+
+  // Metrics by Group By
+  fragment.append(metricsTable(observations, settings, view, setView));
+
+  // Over time
+  const labels = periods.map((b) => b.period.label);
+  const metrics = periods.map((b) => observationMetrics(b.observations));
+  const grid = el("div", { className: "card-grid" },
+    card("Observation Count", barChart(labels, metrics.map((m) => m.count), { label: "Observations" })),
+    card("Observation Average", lineChart(labels, [{ name: "Average", values: metrics.map((m) => m.average) }], { label: "Observation Average" })),
+    el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "High Quality & % With Action Step"), info(`${highQualityHelp} ${actionStepHelp}`)),
+      lineChart(labels, [
+        { name: "High Quality", values: metrics.map((m) => m.highQualityRate) },
+        { name: "% With Action Step", values: metrics.map((m) => m.actionStepRate) },
+      ], { kind: "percent", label: "High Quality and % With Action Step" })));
+  if (Object.keys(settings.tierHistory).length > 0) {
+    grid.append(card("Average by Teacher Tier", groupTrend(periods, (o) => tierFor(o, settings), "Average by Teacher Tier")));
+  }
+  if (settings.newTeacherIDs.size > 0) {
+    grid.append(card("New vs. Experienced Teachers",
+      groupTrend(periods, (o) => (newTeacherStatus(o, settings) === "New Teacher" ? "New Teacher" : "Experienced"), "New vs. Experienced Teachers")));
+  }
+  fragment.append(grid);
+  return fragment;
+}
+
+function periodBar(grain, latest, previous, setView, hasRoutines) {
+  const choices = [["week", "Week"], ["month", "Month"]];
+  if (hasRoutines || grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
+  const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Period" },
+    choices.map(([key, title]) => el("button", {
+      type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false",
+      className: key === grain ? "selected" : null,
+      onClick: () => setView({ grain: key }),
+    }, title)));
+  return el("div", { className: "period-bar" },
+    el("span", { className: "muted" }, "Period"),
+    segmented,
+    info(`Tiles show the latest ${grain === "pmRoutine" ? "PM Routine" : grain}; charts and the table cover every date in the filters, one point per ${grain === "pmRoutine" ? "PM Routine" : grain}.`),
+    latest ? el("span", { className: "caption" }, caption(latest.period, previous?.period, grain)) : null);
+}
+
+/// "This Week · Nov 23 – 29, 2026, compared with the week of Nov 16" (tileCaption in the app).
+function caption(latest, previous, grain) {
+  const now = new Date();
+  const current = latest.start <= now && now < latest.end;
+  let text;
+  if (grain === "pmRoutine") text = `${latest.label} · ${periodDates(latest)}`;
+  else if (grain === "week") text = `${current ? "This Week" : "Week"} · ${periodDates(latest)}`;
+  else text = current ? `This Month · ${periodDates(latest)}` : periodDates(latest);
+  if (previous) text += `, compared with ${shortName(previous, grain)}`;
+  return text;
+}
+
+function tiles(latest, previous, observations, grain, dataThrough, holidays) {
+  const m = latest ? observationMetrics(latest.observations) : observationMetrics(observations);
+  const p = previous ? observationMetrics(previous.observations) : null;
+  const since = grain === "week" ? "since last week" : grain === "month" ? "since last month" : previous ? `since ${previous.period.label}` : "";
+  const change = (now, before, text, colored = true) => (p ? { now, before, text, colored, since } : null);
+  const points = (v) => `${(v * 100).toFixed(1)} pts`;
+  const whole = (v) => Math.round(v).toLocaleString();
+  const oneDecimal = (v) => v.toFixed(1);
+
+  const list = [tile("Observations", format.count(m.count), { change: change(m.count, p?.count, whole, false) })];
+  if (latest) {
+    const days = schoolDays(latest.period, dataThrough, holidays);
+    const previousDays = previous ? schoolDays(previous.period, dataThrough, holidays) : null;
+    const perDay = (count, d) => (d > 0 ? count / d : null);
+    list.push(
+      tile("School Days", days.elapsed < days.total ? `${days.elapsed} of ${days.total}` : String(days.total),
+        { change: change(days.total, previousDays?.total, whole, false) }),
+      tile("Observations per School Day", perDay(m.count, days.elapsed)?.toFixed(1) ?? "–",
+        { change: change(perDay(m.count, days.elapsed), previous ? perDay(p.count, previousDays.elapsed) : null, oneDecimal, false) }));
+  }
+  list.push(
+    tile("Unique Teachers", format.count(m.uniqueTeachers), { change: change(m.uniqueTeachers, p?.uniqueTeachers, whole, false) }),
+    tile("High Quality", format.percent(m.highQualityRate), { change: change(m.highQualityRate, p?.highQualityRate, points) }),
+    tile("% With Action Step", format.percent(m.actionStepRate), { change: change(m.actionStepRate, p?.actionStepRate, points) }),
+    tile("Look-Fors per Observation", format.whole(m.lookForsPerObservation), { change: change(m.lookForsPerObservation, p?.lookForsPerObservation, oneDecimal, false) }));
+  return el("div", { className: "headline-row" },
+    headline("Observation Average", format.score(m.average), {
+      caption: "Across every look-for scored, on the 1–4 scale",
+      change: change(m.average, p?.average, (v) => v.toFixed(2)),
+    }),
+    el("div", { className: "tiles" }, list));
+}
+
+function yearOverYear(observations) {
+  const latest = observations.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
+  if (!latest) return null;
+  const year = schoolYearContaining(latest);
+  const end = addDays(startOfDay(latest), 1);
+  const lastYearStart = new Date(year.startYear - 1, 6, 1);
+  const lastYearEnd = new Date(end);
+  lastYearEnd.setFullYear(lastYearEnd.getFullYear() - 1);
+  const now = observationMetrics(observations.filter((o) => o.date && o.date >= year.start && o.date < end));
+  const beforeList = observations.filter((o) => o.date && o.date >= lastYearStart && o.date < lastYearEnd);
+  if (beforeList.length === 0) return null;
+  const before = observationMetrics(beforeList);
+  const lastName = `${year.startYear - 1}–${String(year.startYear).slice(2)}`;
+  const signed = (v, digits) => `${v >= 0 ? "+" : ""}${v.toFixed(digits)}`;
+  const row = (name, key, text, pointsChange) => {
+    const a = before[key], b = now[key];
+    const change = a == null || b == null ? "–" : pointsChange ? `${signed((b - a) * 100, 1)} pts` : signed(b - a, 2);
+    return { cells: [name, text(a), text(b), change] };
+  };
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "This School Year vs. Last"),
+      info(`${year.name} from July 1 through ${latest.toLocaleDateString()}, compared with the same dates in ${lastName}. Every filter applies except the date range.`)),
+    table(
+      [{ title: "Measure" }, { title: lastName, numeric: true }, { title: year.name, numeric: true }, { title: "Change", numeric: true }],
+      [
+        { cells: ["Observations", format.count(before.count), format.count(now.count), `${now.count - before.count >= 0 ? "+" : ""}${(now.count - before.count).toLocaleString()}`] },
+        row("Observation Average", "average", format.score, false),
+        row("High Quality", "highQualityRate", format.percent, true),
+        row("% With Action Step", "actionStepRate", format.percent, true),
+      ]));
+}
+
+function metricsTable(observations, settings, view, setView) {
+  const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
+  const showsTeachers = grouping.key !== "teacher";
+  const groups = new Map();
+  for (const observation of observations) {
+    const name = groupValue(grouping, observation, settings);
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(observation);
+  }
+  const names = [...groups.keys()].sort((a, b) => compareValues(grouping.key, a, b));
+  const row = (name, list, total = false) => {
+    const m = observationMetrics(list);
+    const cells = [name, format.count(m.count)];
+    const sort = [name, m.count];
+    if (showsTeachers) { cells.push(format.count(m.uniqueTeachers)); sort.push(m.uniqueTeachers); }
+    cells.push(format.score(m.average), format.percent(m.highQualityRate), format.percent(m.actionStepRate), format.whole(m.lookForsPerObservation));
+    sort.push(m.average ?? -1, m.highQualityRate ?? -1, m.actionStepRate ?? -1, m.lookForsPerObservation ?? -1);
+    return { cells, sort, total };
+  };
+  const columns = [{ title: grouping.title }, { title: "Observations", numeric: true }];
+  if (showsTeachers) columns.push({ title: "Unique Teachers", numeric: true });
+  columns.push({ title: "Average", numeric: true }, { title: "High Quality", numeric: true },
+    { title: "% With Action Step", numeric: true }, { title: "Look-Fors per Observation", numeric: true });
+  const rows = [...(view.tableExpanded ? names.map((name) => row(name, groups.get(name))) : []), row("Grand Total", observations, true)];
+
+  const picker = el("select", { "aria-label": "Group By", onChange: (event) => setView({ grouping: event.target.value }) },
+    groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" },
+      el("h3", {}, `Metrics by ${grouping.title}`),
+      el("label", { className: "check" }, "Group By", picker),
+      info(`${highQualityHelp} ${actionStepHelp}`)),
+    table(columns, rows),
+    el("button", { type: "button", className: "link", onClick: () => setView({ tableExpanded: !view.tableExpanded }) },
+      view.tableExpanded ? "Show Grand Total Only" : `Show All ${names.length.toLocaleString()} ${names.length === 1 ? grouping.title : grouping.plural}`));
+}
+
+/// Each period's observation average for every value of a group, such as each tier.
+function groupTrend(periods, groupOf, label) {
+  const names = new Set();
+  const byPeriod = periods.map((b) => {
+    const groups = {};
+    for (const o of b.observations) (groups[groupOf(o)] ??= []).push(o);
+    for (const name of Object.keys(groups)) names.add(name);
+    return groups;
+  });
+  // Tier 1, 2, 3, then No Tier; New Teacher before Experienced.
+  const order = [...names].sort((a, b) => {
+    const last = (n) => (n === "No Tier" || n === "Experienced" ? 1 : 0);
+    return last(a) - last(b) || a.localeCompare(b, undefined, { numeric: true });
+  });
+  return lineChart(periods.map((b) => b.period.label),
+    order.map((name) => ({ name, values: byPeriod.map((groups) => (groups[name] ? observationMetrics(groups[name]).average : null)) })),
+    { label });
+}

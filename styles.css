@@ -27,6 +27,8 @@
 }
 
 body { margin: 0; }
+/* Layout rules below set display, which would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
 h1 { font-size: 1.3rem; margin: 0 0 4px; color: var(--navy); }
 h2 { font-size: 1.6rem; margin: 0; }
 h3 { font-size: 1.1rem; margin: 0 0 8px; }
@@ -110,3 +112,40 @@ th { font-weight: 600; color: var(--muted); font-size: 0.9rem; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 
 .chart-box { position: relative; height: 320px; }
+
+/* Trends and other pages */
+.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 16px; }
+.period-bar .caption { color: var(--navy); font-weight: 600; }
+.segmented { display: inline-flex; background: var(--chip); border-radius: 9px; padding: 2px; }
+.segmented button { background: none; color: var(--text); padding: 5px 14px; border-radius: 7px; font-size: 0.9rem; }
+.segmented button.selected { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); font-weight: 600; }
+
+.headline-row { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 12px; margin-bottom: 16px; align-items: stretch; }
+.headline-row .tiles { margin-bottom: 0; }
+@media (max-width: 900px) { .headline-row { grid-template-columns: 1fr; } }
+.tile.headline { background: var(--selected); display: flex; flex-direction: column; justify-content: center; }
+.tile.headline .value { font-size: 3rem; }
+.change { font-size: 0.85rem; margin-top: 4px; }
+.change.up { color: #2e7d32; }
+.change.down { color: #c62828; }
+.change.neutral { color: var(--muted); }
+
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.card-grid .card { margin-bottom: 0; }
+@media (max-width: 520px) { .card-grid { grid-template-columns: 1fr; } }
+.card-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.card-title h3 { margin: 0; flex: 1; }
+
+details.info { position: relative; display: inline-block; }
+details.info summary { list-style: none; cursor: pointer; color: var(--muted); font-size: 1.05rem; }
+details.info summary::-webkit-details-marker { display: none; }
+details.info .info-text {
+  position: absolute; z-index: 20; right: 0; top: 1.6rem; width: 300px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 0.85rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15); font-weight: 400; color: var(--text);
+}
+.period-bar details.info .info-text { left: 0; right: auto; }
+
+.table-wrap { overflow-x: auto; }
+button.sort { background: none; color: var(--muted); padding: 0; font-weight: 600; font-size: 0.9rem; text-align: inherit; }
+tr.total th { color: var(--text); border-top: 1px solid var(--line); }

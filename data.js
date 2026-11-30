@@ -204,9 +204,18 @@ export function hasNoScores(observation) {
 /// Each shared zone carries its own trimmed copy of the settings; together they're the
 /// settings this person sees (SyncedLookups.merged in the app).
 function mergeSettings(copies) {
-  const merged = { nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [], copies };
+  const merged = {
+    nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
+    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, copies,
+  };
   for (const copy of copies) {
     Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
+    // Each campus's copy holds only its own teachers' tiers and new-teacher status.
+    for (const [id, history] of Object.entries(copy.tierHistory?.entries ?? {})) {
+      merged.tierHistory[id] ??= history.map((entry) => ({ tier: entry.tier, effectiveDate: new Date(entry.effectiveDate * 1000) }));
+    }
+    for (const id of copy.newTeacherIDs ?? []) merged.newTeacherIDs.add(id);
+    for (const [campus, band] of Object.entries(copy.gradeBands ?? {})) merged.gradeBands[campus.toLowerCase()] = band;
     if (merged.schoolYearStart == null && copy.schoolYearStart != null) {
       merged.schoolYearStart = new Date(copy.schoolYearStart * 1000);
     }

@@ -1,0 +1,165 @@
+// Building blocks for pages: elements, tiles with changes, cards, charts, and tables.
+
+/// Builds an element: el("p", { className: "muted" }, "Text", child…). Text is always set as
+/// text, never as HTML, since names and campuses come from the data.
+export function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+/// A change from the period before: "▲ 0.06 since last week". Quality measures are green when
+/// up and red when down; counts stay gray (the app's TileChange).
+export function changeLine(change) {
+  if (!change) return null;
+  const { now, before, text, colored = true, since } = change;
+  if (now == null || before == null) return null;
+  const difference = now - before;
+  const flat = Math.abs(difference) < 0.0005;
+  const arrow = flat ? "=" : difference > 0 ? "▲" : "▼";
+  const tone = !colored || flat ? "neutral" : difference > 0 ? "up" : "down";
+  return el("div", { className: `change ${tone}` }, `${arrow} ${text(Math.abs(difference))} ${since}`);
+}
+
+export function tile(title, value, { caption, change } = {}) {
+  return el("div", { className: "tile" },
+    el("div", { className: "title" }, title),
+    el("div", { className: "value" }, value),
+    caption ? el("div", { className: "muted small" }, caption) : null,
+    changeLine(change));
+}
+
+/// The page's headline number, larger and tinted like the app's HeadlineTile.
+export function headline(title, value, { caption, change } = {}) {
+  return el("div", { className: "tile headline" },
+    el("div", { className: "title" }, title),
+    el("div", { className: "value" }, value),
+    caption ? el("div", { className: "muted small" }, caption) : null,
+    changeLine(change));
+}
+
+export function card(title, ...content) {
+  return el("section", { className: "card" }, el("h3", {}, title), ...content);
+}
+
+/// An ⓘ that shows an explanation when clicked (the app's InfoButton).
+export function info(text) {
+  return el("details", { className: "info" },
+    el("summary", { "aria-label": "About this" }, "ⓘ"),
+    el("div", { className: "info-text" }, text));
+}
+
+// MARK: Charts (Chart.js)
+
+const charts = [];
+
+/// Destroys the previous page's charts before drawing a new page.
+export function clearCharts() {
+  while (charts.length) charts.pop().destroy();
+}
+
+export const palette = ["#1071b6", "#2e9e50", "#eda100", "#8e5bd0", "#e34948", "#5e9bd0", "#7a6a3a"];
+
+/// A chart in a fixed-height box; drawn once the box is on the page.
+export function chartBox(config, height = 280) {
+  const canvas = el("canvas", { role: "img", "aria-label": config.label ?? "Chart" });
+  requestAnimationFrame(() => {
+    if (!canvas.isConnected) return;
+    charts.push(new Chart(canvas, config.chart));
+  });
+  return el("div", { className: "chart-box", style: `height:${height}px` }, canvas);
+}
+
+/// Bars, one per period.
+export function barChart(labels, values, { label = "", color = palette[0] } = {}) {
+  return chartBox({
+    label,
+    chart: {
+      type: "bar",
+      data: { labels, datasets: [{ label, data: values, backgroundColor: color, borderRadius: 4 }] },
+      options: {
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      },
+    },
+  });
+}
+
+/// Lines, one per series. `kind` "score" shows 2 decimals; "percent" shows 0–100%.
+export function lineChart(labels, series, { kind = "score", label = "" } = {}) {
+  const percent = kind === "percent";
+  return chartBox({
+    label,
+    chart: {
+      type: "line",
+      data: {
+        labels,
+        datasets: series.map((s, index) => ({
+          label: s.name,
+          data: s.values.map((v) => (v == null ? null : percent ? v * 100 : v)),
+          borderColor: palette[index % palette.length],
+          backgroundColor: palette[index % palette.length],
+          spanGaps: true,
+          tension: 0,
+          pointRadius: 3,
+        })),
+      },
+      options: {
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: series.length > 1, position: "bottom" },
+          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${item.parsed.y.toFixed(1)}%` : item.parsed.y.toFixed(2)}` } },
+        },
+        scales: { y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: 4 } },
+      },
+    },
+  });
+}
+
+// MARK: Tables
+
+/// A table with sortable columns (click a heading; again to reverse). The Grand Total row
+/// stays last. Columns: { title, numeric, sortValue? }; rows: { cells, total? }.
+export function table(columns, rows) {
+  let sortIndex = null;
+  let ascending = true;
+  const tbody = el("tbody");
+  const head = el("tr");
+
+  function fill() {
+    const body = rows.filter((r) => !r.total);
+    if (sortIndex != null) {
+      const key = (row) => row.sort?.[sortIndex] ?? row.cells[sortIndex];
+      body.sort((a, b) => {
+        const x = key(a), y = key(b);
+        const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+        return ascending ? order : -order;
+      });
+    }
+    tbody.replaceChildren(...[...body, ...rows.filter((r) => r.total)].map((row) =>
+      el("tr", { className: row.total ? "total" : null },
+        row.cells.map((cell, index) => el(row.total ? "th" : "td", { className: columns[index].numeric ? "number" : null }, cell)))));
+  }
+
+  columns.forEach((column, index) => {
+    head.append(el("th", { className: column.numeric ? "number" : null },
+      el("button", { type: "button", className: "sort", onClick: () => {
+        ascending = sortIndex === index ? !ascending : !column.numeric;
+        sortIndex = index;
+        fill();
+      } }, column.title)));
+  });
+  fill();
+  return el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), tbody));
+}
