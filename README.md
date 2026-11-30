@@ -7,10 +7,28 @@ the admin shared with their Apple Account. Notes are never shared. Read-only.
 Hosted on GitHub Pages at https://dashboard.r6tsl.org. Plain HTML, CSS, and JavaScript with
 no build step: edit the files and push.
 
-## Phase 1: proof of concept (current)
+## Plan (view-only; one step at a time)
 
-Sign in, accept an invitation, list what's shared with counts, and chart observations per week.
-It answers one question before more is built: can the website read the app's campus shares?
+1. **Done:** proof of concept (sign in, accept invitations, read the app's campus shares).
+2. **Loading and filters (current):** the data is kept in the browser (IndexedDB) and only
+   changes are fetched after the first visit; cleared on sign out. Filters like the app's:
+   Campus, Observer, Teacher, Grade, Subject (each narrowed by the others), dates (All Dates,
+   This School Year, This Month, Last 30 Days, custom), Hide Unscored (on by default).
+   Overview page: counts and observations per week. Shared With You: accept + what's shared.
+3. At a Glance and Trends (then move to Production; `?env=dev` keeps the development data).
+4. Look-Fors and the Data Table.
+5. Campus Profile and the Leader Board.
+6. T-TESS pages and Feedback Cycles.
+
+## Files
+
+- `app.js`: sign-in, pages, filter bar, charts.
+- `data.js`: loading from iCloud, the browser cache, and turning records into data.
+- `filters.js`: the shared filters (the app's ObservationFilter).
+- `names.js`: how names are shown (the app's NameStyle and Name Corrections).
+- `config.js`: container, environment, and web key.
+
+Calculations copy the app's rules; when a rule changes in the app, change it here too.
 
 ## One-time setup
 

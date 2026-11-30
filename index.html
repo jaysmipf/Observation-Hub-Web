@@ -8,57 +8,40 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top-bar">
-    <h1>Observation Insights</h1>
-    <div class="account">
-      <span id="user-name" class="muted"></span>
-      <div id="apple-sign-out-button"></div>
-    </div>
-  </header>
-
-  <main>
-    <section id="signed-out" class="card" hidden>
-      <h2>Sign In</h2>
-      <p>Sign in with the Apple Account the district shared Observation Insights with.</p>
+  <!-- Before sign-in -->
+  <section id="signed-out" class="sign-in-page" hidden>
+    <div class="card sign-in-card">
+      <h1>Observation Insights</h1>
+      <p>Sign in with the Apple Account your district shared Observation Insights with.</p>
       <div id="apple-sign-in-button"></div>
-    </section>
+      <p id="sign-in-error" class="error" role="alert" hidden></p>
+      <p class="muted small">Use the Apple Account the invitation was sent to. If your account uses
+        Advanced Data Protection, turn on iCloud › Access iCloud Data on the Web first.</p>
+    </div>
+  </section>
 
-    <section id="signed-in" hidden>
-      <section class="card">
-        <h2>Accept an Invitation</h2>
-        <p>Paste the invitation message you were sent (it has one or more iCloud links).</p>
-        <textarea id="invitation" rows="4" placeholder="Paste the invitation here…"></textarea>
-        <div class="row">
-          <button id="accept-button" type="button">Accept Invitation</button>
-          <span id="accept-status" class="muted" role="status"></span>
-        </div>
-      </section>
+  <!-- After sign-in -->
+  <div id="signed-in" class="layout" hidden>
+    <nav class="sidebar" aria-label="Pages">
+      <h1>Observation Insights</h1>
+      <p class="view-only">View Only<span id="user-name" class="muted"></span></p>
+      <ul id="page-list"></ul>
+      <div class="sidebar-footer">
+        <div id="apple-sign-out-button"></div>
+      </div>
+    </nav>
 
-      <section class="card">
-        <div class="row space-between">
-          <h2>Shared With You</h2>
-          <button id="refresh-button" type="button" class="secondary">Refresh</button>
-        </div>
-        <p id="load-status" class="muted" role="status">Loading…</p>
-        <table id="zones-table" hidden>
-          <thead>
-            <tr><th>Shared Data</th><th>Kind</th><th class="number">Observations</th><th class="number">T-TESS</th><th class="number">Feedback Cycles</th></tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </section>
-
-      <section class="card" id="chart-card" hidden>
-        <h2>Observations per Week</h2>
-        <p class="muted">Monday to Sunday weeks, like the app.</p>
-        <div class="chart-box"><canvas id="weekly-chart" aria-label="Observations per week"></canvas></div>
-      </section>
-    </section>
-
-    <p id="error" class="error" role="alert" hidden></p>
-  </main>
-
-  <footer class="muted">View only. Notes are never shared.</footer>
+    <main>
+      <header class="page-header">
+        <h2 id="page-title"></h2>
+        <span id="sync-status" class="muted small" role="status"></span>
+      </header>
+      <div id="filter-bar" class="filter-bar" hidden></div>
+      <p id="filter-summary" class="muted small"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <div id="page"></div>
+    </main>
+  </div>
 
   <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

@@ -1,0 +1,238 @@
+// Loading what's shared with the signed-in person from the app's iCloud container, keeping a
+// copy in the browser (IndexedDB) so the site opens quickly, and turning the app's records into
+// plain objects. Mirrors the app's SharedSync: read-only, notes never arrive.
+
+import { rawName, displayName, setNameCorrections } from "./names.js";
+
+// MARK: Browser cache
+
+const cacheName = "observation-insights";
+
+function openCache() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(cacheName, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("zones");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readCache(key) {
+  const db = await openCache();
+  return new Promise((resolve) => {
+    const request = db.transaction("zones").objectStore("zones").get(key);
+    request.onsuccess = () => resolve(request.result ?? null);
+    request.onerror = () => resolve(null);
+  });
+}
+
+async function writeCache(key, value) {
+  const db = await openCache();
+  return new Promise((resolve) => {
+    const transaction = db.transaction("zones", "readwrite");
+    transaction.objectStore("zones").put(value, key);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => resolve();
+  });
+}
+
+/// Removes every cached copy (on sign out, so the next person on this computer starts clean).
+export async function clearCache() {
+  const db = await openCache();
+  return new Promise((resolve) => {
+    const transaction = db.transaction("zones", "readwrite");
+    transaction.objectStore("zones").clear();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => resolve();
+  });
+}
+
+// MARK: Fetching
+
+/// The cached copy for this person and environment, or null.
+export function cachedZones(cacheKey) {
+  return readCache(cacheKey);
+}
+
+/// Brings the cached copy up to date: new zones in full, known zones by their changes since
+/// the last visit, and zones no longer shared removed. Returns the updated copy.
+export async function refreshZones(database, cacheKey, onProgress) {
+  const cached = (await readCache(cacheKey)) ?? { zones: {} };
+  const response = await database.fetchAllRecordZones();
+  throwIfErrors(response);
+  const zones = {};
+  const list = response.zones ?? [];
+  for (const [index, zone] of list.entries()) {
+    onProgress?.(index + 1, list.length);
+    const name = zone.zoneID.zoneName;
+    const known = cached.zones[name];
+    try {
+      zones[name] = await fetchZone(database, zone.zoneID, known);
+    } catch (error) {
+      // An expired change token or similar: start that zone over.
+      console.warn("Reloading zone in full", name, error);
+      zones[name] = await fetchZone(database, zone.zoneID, null);
+    }
+  }
+  const updated = { zones, savedAt: Date.now() };
+  await writeCache(cacheKey, updated);
+  return updated;
+}
+
+async function fetchZone(database, zoneID, known) {
+  const records = { ...(known?.records ?? {}) };
+  let syncToken = known?.syncToken;
+  let moreComing = true;
+  while (moreComing) {
+    const response = await database.fetchRecordZoneChanges({ zoneID, syncToken });
+    throwIfErrors(response);
+    const zone = response.zones[0];
+    for (const record of zone.records ?? []) {
+      if (record.deleted) {
+        delete records[record.recordName];
+      } else {
+        records[record.recordName] = { type: record.recordType, payload: payload(record) };
+      }
+    }
+    syncToken = zone.syncToken;
+    moreComing = zone.moreComing;
+  }
+  return { zoneID, syncToken, records };
+}
+
+/// A record's data: the app stores each item as JSON in its "payload" bytes field.
+function payload(record) {
+  const value = record.fields?.payload?.value;
+  if (!value) return null;
+  try {
+    const text = typeof value === "string"
+      ? new TextDecoder().decode(Uint8Array.from(atob(value), (c) => c.charCodeAt(0)))
+      : new TextDecoder().decode(value);
+    return JSON.parse(text);
+  } catch (error) {
+    console.warn("Couldn't read a record", record.recordName, error);
+    return null;
+  }
+}
+
+export function throwIfErrors(response) {
+  if (response?.hasErrors) throw response.errors[0];
+}
+
+// MARK: Turning records into data
+
+/// Everything the pages use, from the cached zones: observations, T-TESS evaluations, and
+/// feedback cycle records (removed ones left out, like the app), the shared settings combined,
+/// and a summary of each shared zone.
+export function buildData(cache) {
+  const observations = [];
+  const ttess = [];
+  const cycles = [];
+  const settingsCopies = [];
+  const zones = [];
+
+  // Settings first: name corrections decide how every name is shown.
+  for (const zone of Object.values(cache?.zones ?? {})) {
+    for (const [name, record] of Object.entries(zone.records)) {
+      if (name === "campus-lookups" && record.payload) settingsCopies.push(record.payload);
+    }
+  }
+  const settings = mergeSettings(settingsCopies);
+  setNameCorrections(settings.nameCorrections);
+
+  for (const zone of Object.values(cache?.zones ?? {})) {
+    const counts = { observations: 0, ttess: 0, cycles: 0 };
+    let label = "";
+    for (const [name, record] of Object.entries(zone.records)) {
+      const item = record.payload;
+      if (!item) continue;
+      if (name.startsWith("obs-")) {
+        if (item.removedOn != null) continue;
+        observations.push(observation(item));
+        counts.observations += 1;
+        label ||= item.school;
+      } else if (name.startsWith("ttess-")) {
+        if (item.details?.removedOn != null) continue;
+        ttess.push({ ...observation(item.details), ratings: item.ratings ?? {} });
+        counts.ttess += 1;
+        label ||= item.details?.school;
+      } else if (name.startsWith("til-")) {
+        cycles.push(item);
+        counts.cycles += 1;
+        label ||= item.campus;
+      }
+    }
+    const zoneName = zone.zoneID.zoneName;
+    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts });
+  }
+  zones.sort((a, b) => a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
+  return { observations, ttess, cycles, settings, zones };
+}
+
+/// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.
+function observation(item) {
+  const scores = {};
+  for (const [lookFor, score] of Object.entries(item.scores ?? {})) {
+    scores[lookFor] = score?.rating?._0 ?? null;
+  }
+  const teacherRaw = rawName(item.staffLastName, item.staffFirstName);
+  const observerRaw = rawName(item.evaluatorLastName, item.evaluatorFirstName);
+  return {
+    id: item.id,
+    teacher: displayName(teacherRaw),
+    observer: displayName(observerRaw),
+    employeeID: item.employeeID ?? "",
+    school: item.school ?? "",
+    grade: item.gradeLevel ?? "",
+    subject: item.subject ?? "",
+    form: item.form ?? "",
+    date: item.date != null ? new Date(item.date * 1000) : null,
+    documentStatus: item.documentStatus ?? "",
+    beginTime: item.beginTime ?? "",
+    endTime: item.endTime ?? "",
+    scores,
+    actionSteps: item.actionSteps ?? [],
+    nextActionStep: item.nextActionStep ?? "",
+  };
+}
+
+/// The app's "unscored": every look-for blank or N/A.
+export function hasNoScores(observation) {
+  return !Object.values(observation.scores).some((score) => score != null);
+}
+
+/// Each shared zone carries its own trimmed copy of the settings; together they're the
+/// settings this person sees (SyncedLookups.merged in the app).
+function mergeSettings(copies) {
+  const merged = { nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [], copies };
+  for (const copy of copies) {
+    Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
+    if (merged.schoolYearStart == null && copy.schoolYearStart != null) {
+      merged.schoolYearStart = new Date(copy.schoolYearStart * 1000);
+    }
+    if (merged.holidays.length === 0 && copy.holidays?.length) merged.holidays = copy.holidays;
+    if (merged.routines.length === 0 && copy.routines?.length) merged.routines = copy.routines;
+  }
+  return merged;
+}
+
+/// What a shared zone holds, from the markers in its name (see CloudRecords in the app).
+export function zoneKind(zoneName) {
+  if (zoneName.includes("Person-")) return "Your Profile Access";
+  if (zoneName.endsWith("Board-Numbers")) return "Leader Board (Numbers)";
+  if (zoneName.endsWith("Board")) return "Leader Board";
+  if (zoneName.includes("Tier-Teacher-")) return "Teacher Settings";
+  if (zoneName.includes("TTESS-Teacher-")) return "Teacher · T-TESS";
+  if (zoneName.includes("Cycles-Teacher-")) return "Teacher · Feedback Cycles";
+  if (zoneName.includes("Teacher-")) return "Teacher · Observations";
+  if (zoneName.includes("TTESS-Campus-")) return "Campus · T-TESS";
+  if (zoneName.includes("Cycles-Campus-")) return "Campus · Feedback Cycles";
+  if (zoneName.includes("Campus-")) return "Campus · Observations";
+  return "Other";
+}
+
+/// "District-x-TTESS-Campus-North-Elementary" → "North Elementary", for zones with no records.
+function zoneLabel(zoneName) {
+  const marker = zoneName.lastIndexOf("Campus-");
+  return marker >= 0 ? zoneName.slice(marker + "Campus-".length).replaceAll("-", " ") : zoneName;
+}
