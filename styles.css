@@ -250,3 +250,9 @@ td.late { color: #c62828; font-weight: 600; }
 .glance-title { display: flex; justify-content: space-between; color: var(--navy); font-weight: 600; }
 .glance-value { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .glance-value.warning { color: #d95926; }
+
+.badge { border: 1px solid var(--blue); color: var(--blue); border-radius: 12px; padding: 3px 10px; font-size: 0.8rem; font-weight: 600; }
+.alignment { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.alignment:last-child { border-bottom: none; }
+.agree { color: #2e7d32; font-weight: 600; font-size: 0.85rem; }
+.disagree { color: #d95926; font-weight: 600; font-size: 0.85rem; }

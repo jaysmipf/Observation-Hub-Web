@@ -17,7 +17,7 @@ const minimumOthers = 3;
 const minimumObservations = 10;
 
 /// Comparisons only when there are enough other campuses (ProfileComparison.hasEnough).
-function hasEnough(pool, isSubject, person) {
+export function hasEnough(pool, isSubject, person) {
   const people = new Set();
   let count = 0;
   for (const item of pool) {
@@ -28,7 +28,7 @@ function hasEnough(pool, isSubject, person) {
   return people.size >= minimumOthers && count >= minimumObservations;
 }
 
-function scoreCounts(observations) {
+export function scoreCounts(observations) {
   const counts = [0, 0, 0, 0];
   for (const o of observations) for (const v of Object.values(o.scores)) if (v >= 1 && v <= 4) counts[v - 1] += 1;
   return counts;
@@ -193,7 +193,7 @@ function group(list, key) {
   return groups;
 }
 
-const lowerFirst = (text) => text.replace(/^Everyone/, "everyone");
+export const lowerFirst = (text) => text.replace(/^Everyone/, "everyone");
 
 function actionStepCounts(observations) {
   const steps = new Map();
@@ -256,7 +256,7 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
 
 /// Each look-for's bar on the 1–4 scale in category order, colored by band, a tick at 3,
 /// and a small ▼ at the comparison's average with the difference after the value.
-function lookForBars(averages, comparison, comparisonLabel) {
+export function lookForBars(averages, comparison, comparisonLabel) {
   return bars(lookFors.filter((l) => averages[l.name] != null).map((l) => ({ name: l.name, value: averages[l.name], other: comparison?.[l.name] })),
     { scaleMax: 4, comparisonLabel, tickLabel: "High Quality" });
 }
@@ -264,7 +264,7 @@ function lookForBars(averages, comparison, comparisonLabel) {
 /// Bars on a 1–4 or 1–5 scale, colored by band, with a tick at 3 and a small ▼ at the
 /// comparison's value; the difference follows each value (LabeledBarRow in the app).
 export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
-  const rows = items.map(({ name, value, other }) => {
+  const rows = items.map(({ name, value, other, change }) => {
     const difference = other != null ? value - other : null;
     return el("div", { className: "bar-row", title: `${name}: ${value.toFixed(2)}${other != null ? ` · ${comparisonLabel}: ${other.toFixed(2)}` : ""}` },
       el("span", { className: "bar-name" }, name),
@@ -272,7 +272,9 @@ export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
         el("span", { className: "bar-fill", style: `width:${(value / scaleMax) * 100}%;background:${bandColor(value, scaleMax)}` }),
         el("span", { className: "bar-tick", style: `left:${(3 / scaleMax) * 100}%` }),
         other != null ? el("span", { className: "bar-marker", style: `left:${(other / scaleMax) * 100}%`, "aria-hidden": "true" }, "▼") : null),
-      el("span", { className: "bar-value" }, value.toFixed(2),
+      el("span", { className: "bar-value" }, change === undefined ? value.toFixed(2) : String(value),
+        // A teacher's latest rating with ↑/↓ from the rating before it (▼ is the comparison marker).
+        change ? el("span", { className: change > 0 ? "diff up" : "diff below", "aria-label": change > 0 ? "up" : "down" }, change > 0 ? " ↑" : " ↓") : null,
         difference != null ? el("span", { className: difference >= 0.005 ? "diff up" : difference <= -0.005 ? "diff below" : "diff" },
           ` (${difference >= 0 ? "+" : ""}${difference.toFixed(2)})`) : null));
   });
@@ -283,7 +285,7 @@ export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
 /// The profiles' T-TESS section (TTESSProfileSection in the app): tiles with changes and
 /// comparison captions, Average Rating Over Time, Dimensions bars, Rating Mix, T-TESS Document
 /// Status, Not Evaluated (with a roster), and the evaluations list.
-export function ttessSection(evaluations, comparison, subject, view, notEvaluated, routines) {
+export function ttessSection(evaluations, comparison, subject, view, notEvaluated, routines, { latestRatings = false } = {}) {
   const grain = view.grain;
   const periods = buckets(evaluations, grain, routines);
   const metrics = ttessMetrics(evaluations);
@@ -313,7 +315,7 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Dimensions"),
         info(`Each dimension's average rating, 1 (Improvement Needed) to 5 (Distinguished). The tick at 3 is Proficient.${comparison ? ` ▼ marks ${lowerFirst(comparison.label)}.` : ""}`)),
-      bars(dimensionList.filter((d) => metrics.dimensionAverages[d.code] != null).map((d) => ({
+      bars(latestRatings ? latestItems(evaluations, comparison) : dimensionList.filter((d) => metrics.dimensionAverages[d.code] != null).map((d) => ({
         name: d.title, value: metrics.dimensionAverages[d.code], other: comparison?.metrics.dimensionAverages[d.code],
       })), { scaleMax: 5, comparisonLabel: comparison?.label, tickLabel: "Proficient" }))));
   const ratingCounts = (m) => dimensionList.reduce((sum, d) => sum.map((v, k) => v + m.distribution[d.code][k]), [0, 0, 0, 0, 0]);
@@ -348,3 +350,14 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
   return parts;
 }
 
+
+/// A teacher's latest rating in each dimension, with the change from the rating before it
+/// (TTESSTeacherRow in the app).
+function latestItems(evaluations, comparison) {
+  const newest = [...evaluations].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+  return dimensionList.map((d) => {
+    const ratings = newest.map((e) => e.ratings[d.code]).filter((v) => v >= 1 && v <= 5);
+    if (!ratings.length) return null;
+    return { name: d.title, value: ratings[0], change: ratings.length > 1 ? ratings[0] - ratings[1] : 0, other: comparison?.metrics.dimensionAverages[d.code] };
+  }).filter(Boolean);
+}
