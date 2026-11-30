@@ -7,9 +7,9 @@ export const config = {
   containerIdentifier: "iCloud.com.solid.education.observationinsights",
   // The website uses production (TestFlight and App Store data). Adding "?env=dev" to the
   // address opens development instead (builds from Bitrig), for testing.
-  environment: "development",
+  environment: "production",
   apiTokens: {
     development: "4fe855a38377d851ab52983ade313e1b7f231142394342e3b1fc930a34ce300a",
-    production: "",
+    production: "5e6e75f3724a35d7f366a0e1cd8d9ac3bc17bb42672cde30d5860411ecae3c91",
   },
 };

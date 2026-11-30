@@ -58,7 +58,9 @@ Calculations copy the app's rules; when a rule changes in the app, change it her
 3. The campus should be listed with its counts, and the weekly chart should match the app's
    Trends counts by week.
 
-## Moving to real data
+## Environments
 
-Make a Production token with the same settings, put it in `config.js`, and set `environment`
-to `"production"`. Production needs the app's schema deployed there (already done).
+The site uses **Production** (data shared from TestFlight or App Store builds). Add `?env=dev`
+to the address (https://dashboard.r6tsl.org/?env=dev) for **Development** (data shared from
+builds run in Bitrig). Invitations only work in the environment they were made in. Each
+environment has its own web key in `config.js` (`apiTokens`).
