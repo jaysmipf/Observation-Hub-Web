@@ -14,6 +14,7 @@ import { campusProfilePage } from "./campusprofile.js";
 import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
 import { documentStatusPage } from "./docstatus.js";
 import { cyclesPage } from "./cycles.js";
+import { atAGlancePage } from "./glance.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,7 +44,7 @@ const viewKey = "observationInsightsView";
 
 const state = {
   data: buildData(null),
-  page: localStorage.getItem("observationInsightsPage") || "trends",
+  page: localStorage.getItem("observationInsightsPage") || "glance",
   openFilter: null,
   /// Choices shared by pages and remembered in this browser: Period, Group By, and whether
   /// Trends' table shows every group.
@@ -153,6 +154,7 @@ async function refresh() {
 
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
+  { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
   { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView }) },
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
@@ -173,7 +175,7 @@ function visiblePages() {
 }
 
 function render() {
-  if (!visiblePages().some((p) => p.key === state.page)) state.page = "trends";
+  if (!visiblePages().some((p) => p.key === state.page)) state.page = "glance";
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;

@@ -239,3 +239,14 @@ td.below, th.below { color: #d95926; font-weight: 600; }
 .data-grid td.heat-5 { background-color: rgba(22, 62, 115, 0.35) !important; }
 .swatch.heat-5 { background: rgba(22, 62, 115, 0.35); }
 td.late { color: #c62828; font-weight: 600; }
+
+/* At a Glance */
+.glance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.glance-card {
+  background: var(--card); color: var(--text); text-align: left; border-radius: 12px; padding: 16px;
+  display: flex; flex-direction: column; gap: 4px; border: 1px solid transparent;
+}
+.glance-card:hover { border-color: var(--blue); }
+.glance-title { display: flex; justify-content: space-between; color: var(--navy); font-weight: 600; }
+.glance-value { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.glance-value.warning { color: #d95926; }
