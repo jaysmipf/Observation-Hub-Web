@@ -4,7 +4,7 @@
 // observers. Only the date filter applies (plus Hide Unscored), like the app's profiles.
 // The T-TESS section comes with the T-TESS pages.
 
-import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
+import { el, tile, headline, info, table, lineChart, ratingMixChart, ratingColors } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName, grainNames } from "./metrics.js";
 import { applyFilters, compareValues } from "./filters.js";
 import { displayName } from "./names.js";
@@ -37,10 +37,10 @@ export function scoreCounts(observations) {
 /// The profile bars' color: below 2 red, 2s orange, then blues: 3–3.49 and 3.5+ on the 1–4
 /// scale; 3s, 4–4.49, and 4.5+ (navy) on the T-TESS 1–5 scale.
 function bandColor(value, scaleMax = 4) {
-  if (value < 2) return "#e34948";
-  if (value < 3) return "#eda100";
-  if (scaleMax >= 5) return value < 4 ? "#7fb3e0" : value < 4.5 ? "#1071b6" : "#163e73";
-  return value < 3.5 ? "#7fb3e0" : "#1071b6";
+  if (value < 2) return ratingColors[0];
+  if (value < 3) return ratingColors[1];
+  if (scaleMax >= 5) return value < 4 ? ratingColors[2] : value < 4.5 ? ratingColors[3] : ratingColors[4];
+  return value < 3.5 ? ratingColors[2] : ratingColors[3];
 }
 
 export function campusProfilePage({ data, view, setView, openTeacher }) {

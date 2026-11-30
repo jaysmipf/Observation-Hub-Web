@@ -233,7 +233,7 @@ td.below, th.below { color: #d95926; font-weight: 600; }
 .leader-card { display: flex; gap: 10px; align-items: center; background: var(--page); border-radius: 10px; padding: 10px; }
 .ring {
   --progress: 0; width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: conic-gradient(#2e9e50 calc(var(--progress) * 360deg), var(--chip) 0);
+  background: conic-gradient(var(--green, #2e7d46) calc(var(--progress) * 360deg), var(--chip) 0);
 }
 .ring span { width: 36px; height: 36px; border-radius: 50%; background: var(--page); display: grid; place-items: center; font-size: 0.75rem; font-weight: 600; }
 .data-grid td.heat-5 { background-color: rgba(22, 62, 115, 0.35) !important; }
@@ -260,3 +260,21 @@ td.good { color: #2e7d32; font-weight: 600; }
 .headline-row.single { grid-template-columns: minmax(260px, 520px); }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--selected); }
+
+/* Settings, Help, welcome, weekly goal */
+.settings .setting { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.settings .setting:last-of-type { border-bottom: none; }
+.settings .setting p { margin: 4px 0 0; }
+.campus-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; margin-top: 8px; }
+.help-article p, .help-article li { line-height: 1.5; }
+dialog.welcome { border: none; border-radius: 16px; max-width: 460px; padding: 28px; background: var(--card); color: var(--text); }
+dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
+.welcome-row p { margin: 2px 0 12px; }
+.goal-card { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 20px; align-items: center; }
+@media (max-width: 760px) { .goal-card { grid-template-columns: 1fr; } }
+.goal-summary { display: flex; gap: 16px; align-items: center; }
+.goal-summary h3 { margin: 0 0 4px; }
+.goal-count { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.goal-met { display: inline-block; background: var(--green); color: white; border-radius: 10px; padding: 2px 10px; font-size: 0.85rem; font-weight: 600; }
+.ring.big { width: 76px; height: 76px; background: conic-gradient(var(--ring, #2a6fcb) calc(var(--progress) * 360deg), var(--chip) 0); }
+.ring.big span { width: 62px; height: 62px; font-size: 1rem; }

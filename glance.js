@@ -4,17 +4,18 @@
 
 import { el } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, groupValue, networkDays, holidayDays, grainNames } from "./metrics.js";
-import { applyFilters, filters, rangeChoices } from "./filters.js";
+import { applyFilters, filters, rangeTitle } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { cycleRecord, cycleStatus } from "./cycles.js";
 import { periodBar } from "./trends.js";
+import { weeklyGoalCard } from "./settings.js";
 
 /// What the cards cover: the filters' date range when one is chosen, otherwise the latest
 /// period with observations (GlanceScope in the app).
 function scope(observations, settings, grain) {
   if (filters.range.kind !== "all") {
-    const title = rangeChoices.find((c) => c.key === filters.range.kind)?.title ?? "These dates";
+    const title = rangeTitle(settings, observations);
     return { observations, contains: () => true, name: "these dates", caption: `${title} · the date range in the filters` };
   }
   const periods = buckets(observations, grain, routinePeriods(settings));
@@ -154,6 +155,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     ["T-TESS", [["ttessTrends", "T-TESS Trends"], ["ttessDimensions", "T-TESS Dimensions"], ["ttessDataTable", "T-TESS Data Table"], ["ttessDocumentStatus", "T-TESS Document Status"]]],
   ];
   const page = el("div", {},
+    weeklyGoalCard(data),
     periodBar(grain, null, null, setView, routinePeriods(settings).length > 0,
       "Each card covers the latest week, month, or PM Routine with observations. Choose a date range in the filters to cover those dates instead."),
     el("p", { className: "caption-line" }, s.caption));

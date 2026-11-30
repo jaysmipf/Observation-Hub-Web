@@ -3,7 +3,7 @@
 // weekday, month, subject, and time of day, and Did the Action Step Work? (the category
 // average from the assigning observation to the teacher's next one).
 
-import { el, headline, card, info, table, barChart, chartBox, palette } from "./ui.js";
+import { el, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { lookFors } from "./metrics.js";
 import { applyFilters, dateBounds } from "./filters.js";
 import { clockMinutes } from "./datatable.js";
@@ -94,13 +94,13 @@ export function actionStepsPage({ data, view, setView }) {
   const monthKey = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   const months = [...new Set(assignments.filter((a) => a.date).map((a) => monthKey(a.date)))].sort((a, b) => a - b);
   const monthLabels = months.map((m) => new Date(m).toLocaleDateString(undefined, { month: "short", year: "numeric" }));
-  const stacked = (label, groups, groupOf, colors) => chartBox({
+  const stacked = (label, groups, groupOf) => chartBox({
     label,
     chart: {
       type: "bar",
       data: {
         labels: monthLabels,
-        datasets: groups.map((g, i) => ({ label: shortCategory(g), backgroundColor: colors[i % colors.length],
+        datasets: groups.map((g, i) => ({ label: shortCategory(g), backgroundColor: seriesColor(i),
           data: months.map((m) => assignments.filter((a) => a.date && monthKey(a.date) === m && groupOf(a) === g).length) })),
       },
       options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
@@ -109,8 +109,8 @@ export function actionStepsPage({ data, view, setView }) {
   const subjects = [...assignments.reduce((m, a) => m.set(a.subject, (m.get(a.subject) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const grid = el("div", { className: "card-grid" },
     card("By Day of Week", barChart(weekdays, byWeekday, { label: "Action Steps" })),
-    card("By Month and Phase", stacked("By Month and Phase", phases, (a) => a.phase, [palette[0], palette[1], palette[2]])),
-    card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category, ["#2e9e50", "#1071b6", "#8e5bd0"])),
+    card("By Month and Phase", stacked("By Month and Phase", phases, (a) => a.phase)),
+    card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category)),
     card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps" })));
   const hours = assignments.map((a) => a.hour).filter((h) => h != null);
   if (hours.length) {

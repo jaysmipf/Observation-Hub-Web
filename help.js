@@ -1,0 +1,125 @@
+// Help for people using the website (the app's Help, for viewers), and the welcome shown the
+// first time someone signs in (the app's viewer welcome).
+
+import { el } from "./ui.js";
+
+const articles = [
+  {
+    title: "Getting Around",
+    body: [
+      "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page.",
+      "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
+      "Click a period on a chart (a week, month, or PM Routine) to filter to those dates; click it again to clear. Click a row in a Metrics by… table to filter to that campus, observer, or teacher.",
+    ],
+  },
+  {
+    title: "Periods and Dates",
+    body: [
+      "**Period** (Week, Month, PM Routine) decides how charts group dates. Tiles show the latest period with its change from the one before.",
+      "The **date menu** in the filters narrows every page to a range: This School Year, This Month, Last 30 Days, a whole school year, a PM Routine, or your own dates.",
+      "Weeks run Monday to Sunday. School days skip weekends and the district's holidays.",
+    ],
+  },
+  {
+    title: "Observations",
+    body: [
+      "Look-fors are scored 1 to 4; N/A and blanks are left out of averages. **High Quality** is an observation whose average is 3 or higher.",
+      "- **Trends:** counts, averages, High Quality, and % With Action Step over time.",
+      "- **Look-Fors:** each look-for and category over time, and the mix of 1s to 4s.",
+      "- **Data Table:** every number by group and period. Choose columns, a heatmap, formatting rules, or Compare with Previous Period; Export CSV saves what's shown.",
+      "- **Document Status:** whether observations reached teachers. **Action Steps** and **Feedback Cycles** follow coaching.",
+    ],
+  },
+  {
+    title: "T-TESS",
+    body: [
+      "T-TESS ratings run 1 (Improvement Needed) to 5 (Distinguished). **% Proficient or Above** is the share of evaluations averaging 3 or higher.",
+      "T-TESS Trends, Dimensions, Data Table, and Document Status work like their observation pages.",
+    ],
+  },
+  {
+    title: "Profiles and Comparisons",
+    body: [
+      "Campus, Observer (or My Profile), and Teacher Profiles show one campus or person. Only the dates in the filters apply to them.",
+      "A profile compares with everyone else only when there are at least 3 others with 10 observations between them, so small groups aren't singled out. The ▼ on a bar marks the comparison.",
+    ],
+  },
+  {
+    title: "Coverage and the Leader Board",
+    body: [
+      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited.",
+      "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal.",
+    ],
+  },
+  {
+    title: "Settings",
+    body: [
+      "**Display:** Hide Unscored, Hide Unreleased, the campuses shown, and the district colors. When something is hidden, **Some Data Hidden** appears beside the filters.",
+      "**Your Name and Goal:** choose yourself if you observe, to see your weekly goal on At a Glance.",
+      "Settings and filters are kept in this browser only.",
+    ],
+  },
+  {
+    title: "What's Shared and Privacy",
+    body: [
+      "You see only what your district shared with your Apple Account, view only. Notes are never shared, and nothing you do changes the district's data.",
+      "**Shared With You** lists everything shared with you and accepts new invitations: paste the invitation message and choose Accept Invitation.",
+      "Signing out removes the copy kept in this browser. On a shared computer, sign out when you're done.",
+    ],
+  },
+  {
+    title: "Signing In",
+    body: [
+      "Use the Apple Account the district's invitation was sent to. You don't need an Apple device; an Apple Account made with any email works.",
+      "If sign-in says \"Authentication Error\", your account may use Advanced Data Protection: turn on iCloud › Access iCloud Data on the Web on one of your Apple devices, then try again.",
+    ],
+  },
+];
+
+/// "**bold**" in help text, without using HTML.
+function richText(text) {
+  return text.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) => (part.startsWith("**") ? el("strong", {}, part.slice(2, -2)) : part));
+}
+
+function paragraph(text) {
+  return text.startsWith("- ") ? el("li", {}, richText(text.slice(2))) : el("p", {}, richText(text));
+}
+
+export function helpPage({ view, setView }) {
+  const query = (view.helpSearch ?? "").trim().toLowerCase();
+  const search = el("input", { type: "search", placeholder: "Search Help", "aria-label": "Search Help", value: view.helpSearch ?? "",
+    onChange: (e) => setView({ helpSearch: e.target.value }) });
+  const shown = articles.filter((a) => !query || a.title.toLowerCase().includes(query) || a.body.some((p) => p.toLowerCase().includes(query)));
+  return el("div", { className: "help" },
+    el("div", { className: "row", style: "margin-top:0;margin-bottom:12px" }, search),
+    shown.length ? shown.map((article) => {
+      const parts = [];
+      let list = null;
+      for (const text of article.body) {
+        const node = paragraph(text);
+        if (node.tagName === "LI") { list ??= el("ul"); list.append(node); if (!parts.includes(list)) parts.push(list); }
+        else { list = null; parts.push(node); }
+      }
+      return el("section", { className: "card help-article" }, el("h3", {}, article.title), parts);
+    }) : el("p", { className: "muted" }, "No help matches that search."));
+}
+
+const welcomeKey = "observationInsightsWelcomeShown";
+
+/// The first time someone signs in: what they can do and what stays private.
+export function showWelcomeIfNeeded(sharedBy) {
+  if (localStorage.getItem(welcomeKey)) return;
+  const close = () => { localStorage.setItem(welcomeKey, "1"); dialog.close(); dialog.remove(); };
+  const row = (title, text) => el("div", { className: "welcome-row" }, el("strong", {}, title), el("p", { className: "muted" }, text));
+  const dialog = el("dialog", { className: "welcome", "aria-labelledby": "welcome-title" },
+    el("h2", { id: "welcome-title" }, "Welcome"),
+    el("p", {}, sharedBy ? `${sharedBy} shared Observation Insights with you.` : "Your district shared Observation Insights with you."),
+    row("View Only", "You can explore, filter, and export what's shared, but nothing you do changes the district's data."),
+    row("Always Current", "New observations appear as the district imports them."),
+    row("Private Details Stay Private", "You see only the campuses, teachers, or Leader Board chosen for you."),
+    row("Help Is in the Sidebar", "Help explains each page. Shared With You lists what's shared with you."),
+    el("button", { type: "button", onClick: close }, "Get Started"));
+  dialog.addEventListener("cancel", close);
+  document.body.append(dialog);
+  dialog.showModal();
+}

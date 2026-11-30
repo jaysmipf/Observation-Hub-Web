@@ -73,6 +73,7 @@ export function coveragePage({ data, view, setView }) {
       if (!names.has(key) || (o.date && o.date > names.get(key).date)) names.set(key, { name: o.teacher, date: o.date ?? new Date(0) });
     }
     const keep = (entry) => {
+      if (filters.hiddenCampuses.includes(entry.campus)) return false;
       const campuses = filters.selections.campus;
       if (campuses && !campuses.includes(entry.campus)) return false;
       const bands = filters.selections.gradeBand;

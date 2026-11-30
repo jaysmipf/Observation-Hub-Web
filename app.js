@@ -4,7 +4,7 @@
 
 import { config } from "./config.js";
 import { cachedZones, refreshZones, buildData, clearCache } from "./data.js";
-import { filters, dimensions, rangeChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
+import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
@@ -19,6 +19,9 @@ import { teacherProfilePage } from "./teacherprofile.js";
 import { observerProfilePage, observerAccess } from "./observerprofile.js";
 import { coveragePage } from "./coverage.js";
 import { actionStepsPage } from "./actionsteps.js";
+import { settingsPage } from "./settings.js";
+import { helpPage, showWelcomeIfNeeded } from "./help.js";
+import { applyTheme } from "./theme.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -120,6 +123,7 @@ async function signedIn(user) {
     state.data = buildData(null);
     signedOut();
   });
+  showWelcomeIfNeeded();
   cacheKey = `${environment}:${user.userRecordName}`;
   const cached = await cachedZones(cacheKey);
   if (cached) {
@@ -176,6 +180,8 @@ const pages = [
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render }) },
+  { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
@@ -306,7 +312,8 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   const bar = $("filter-bar");
   bar.replaceChildren();
   // Profiles use only the dates (and Hide Unscored), so their bar has no other filters.
-  const shownDimensions = page?.filterDimensions ? dimensions.filter((d) => page.filterDimensions.includes(d.key)) : dimensions;
+  const shownDimensions = (page?.filterDimensions ? dimensions.filter((d) => page.filterDimensions.includes(d.key)) : dimensions)
+    .filter((d) => !d.shown || d.shown(state.data));
   for (const dimension of datesOnly ? [] : shownDimensions) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;
@@ -323,12 +330,14 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
     if (state.openFilter === dimension.key) wrap.append(filterPopover(dimension, options(dimension, observations, settings, extra)));
     bar.append(wrap);
   }
-  bar.append(dateFilter(), el("label", { className: "check" },
-    el("input", { type: "checkbox", checked: filters.hideUnscored, onChange: (event) => {
-      filters.hideUnscored = event.target.checked;
-      save();
-      render();
-    } }), "Hide Unscored"));
+  bar.append(dateFilter(settings, observations));
+  // Like the app's Some Data Hidden chip: what the Display settings leave out, with a way there.
+  const hidden = [filters.hideUnscored && "Unscored", filters.hideUnreleased && "Unreleased",
+    filters.hiddenCampuses.length && `${filters.hiddenCampuses.length} ${filters.hiddenCampuses.length === 1 ? "campus" : "campuses"}`].filter(Boolean);
+  if (hidden.length) {
+    bar.append(el("button", { type: "button", className: "chip", title: `Hidden: ${hidden.join(", ")}. Change in Settings.`,
+      onClick: () => openPage("settings") }, "Some Data Hidden"));
+  }
   if (activeCount() > 0) {
     bar.append(el("button", { type: "button", className: "link", onClick: () => {
       clearFilters();
@@ -370,12 +379,12 @@ function filterPopover(dimension, values) {
       } }, "Done")));
 }
 
-function dateFilter() {
+function dateFilter(settings, items) {
   const select = el("select", { "aria-label": "Dates", onChange: (event) => {
     filters.range = { ...filters.range, kind: event.target.value };
     save();
     render();
-  } }, rangeChoices.map((choice) => el("option", { value: choice.key, selected: filters.range.kind === choice.key }, choice.title)));
+  } }, dateChoices(settings, items).map((choice) => el("option", { value: choice.key, selected: filters.range.kind === choice.key }, choice.title)));
   if (filters.range.kind !== "custom") return select;
   const dateInput = (key) => el("input", {
     type: "date", value: filters.range[key] ?? "", "aria-label": key === "start" ? "From" : "Through",
@@ -407,6 +416,14 @@ function showError(message, error) {
 
 function hideError() {
   $("error").hidden = true;
+}
+
+// Light and dark mode change the chart colors, like the app's.
+if (typeof matchMedia === "function") {
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    applyTheme();
+    if (isSignedIn) render();
+  });
 }
 
 start();

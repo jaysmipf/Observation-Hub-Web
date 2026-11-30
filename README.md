@@ -29,6 +29,10 @@ no build step: edit the files and push.
    **Done: Feedback Cycles** and the profile's Feedback Follow-Through.
 7. **Done: At a Glance** (the first page). **Done: Teacher Profile, Observer Profile / My Profile, Coverage, Action Steps.**
    Every page a viewer sees in the app is now on the website.
+8. **Done:** the app's other filters (Teacher Tier, New Teacher, Grade Band, Day of Week,
+   Document Status, school years and PM Routines in the date menu), Settings (Display: Hide
+   Unscored, Hide Unreleased, Shown Campuses, District Colors; Your Name and Goal), Help and the
+   first-visit welcome, the weekly goal card, and the app's chart colors (`theme.js`).
 
 ## Files
 
@@ -41,6 +45,8 @@ no build step: edit the files and push.
   (`ttess.js` also has the T-TESS calculations).
 - `guides.js`: the Action Step Guides' categories, generated from the app's
   `ActionStepCategoryMap.swift` (regenerate, don't hand-edit).
+- `theme.js`: district colors and the chart palette (the app's ThemeColors and ChartPalette).
+- `settings.js`, `help.js`: Settings, the weekly goal card, Help, and the welcome.
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 

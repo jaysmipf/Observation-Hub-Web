@@ -1,5 +1,8 @@
 // Building blocks for pages: elements, tiles with changes, cards, charts, and tables.
 
+import { palette, seriesColor, ratingColors } from "./theme.js";
+export { palette, seriesColor, ratingColors };
+
 /// Builds an element: el("p", { className: "muted" }, "Text", child…). Text is always set as
 /// text, never as HTML, since names and campuses come from the data.
 export function el(tag, props = {}, ...children) {
@@ -67,7 +70,6 @@ export function clearCharts() {
   while (charts.length) charts.pop().destroy();
 }
 
-export const palette = ["#1071b6", "#2e9e50", "#eda100", "#8e5bd0", "#e34948", "#5e9bd0", "#7a6a3a"];
 
 /// A chart in a fixed-height box; drawn once the box is on the page.
 export function chartBox(config, height = 280) {
@@ -90,6 +92,7 @@ function clickable(onSelect) {
   };
 }
 
+/// Bars in the district's accent color, like the app's count charts.
 export function barChart(labels, values, { label = "", color = palette[0], onSelect } = {}) {
   return chartBox({
     label,
@@ -118,8 +121,8 @@ export function lineChart(labels, series, { kind = "score", label = "", onSelect
         datasets: series.map((s, index) => ({
           label: s.name,
           data: s.values.map((v) => (v == null ? null : percent ? v * 100 : v)),
-          borderColor: palette[index % palette.length],
-          backgroundColor: palette[index % palette.length],
+          borderColor: seriesColor(index),
+          backgroundColor: seriesColor(index),
           spanGaps: true,
           tension: 0,
           pointRadius: 3,
@@ -139,8 +142,6 @@ export function lineChart(labels, series, { kind = "score", label = "", onSelect
   });
 }
 
-/// The rating colors of the app's mix charts: 1 red, 2 orange, 3 light blue, 4 blue (5 navy).
-export const ratingColors = ["#e34948", "#eda100", "#7fb3e0", "#1071b6", "#163e73"];
 
 /// Bars split by rating, each bar adding to 100%. `rows`: { name, counts: [count of 1s, 2s…] }.
 /// Horizontal (one bar per look-for) or vertical (one bar per period).

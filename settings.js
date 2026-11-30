@@ -1,0 +1,146 @@
+// Settings (the app's Display and You panes, for viewers): Hide Unscored, Hide Unreleased,
+// Shown Campuses, District Colors; Your Name and the weekly observation goal. Everything here
+// is kept in this browser only. Also the weekly goal card for At a Glance (WeeklyGoalCard).
+
+import { el, chartBox } from "./ui.js";
+import { filters, save as saveFilters, documentStatusName, compareValues } from "./filters.js";
+import { presets, currentPreset, setPreset, themeColors } from "./theme.js";
+import { displayName, firstLast } from "./names.js";
+import { hasNoScores } from "./data.js";
+
+// MARK: You
+
+const youKey = "observationInsightsYou";
+
+/// Your Name (an observer, "Last, First"), whether the weekly goal shows, and the goal.
+export function you() {
+  try {
+    return { name: "", showGoal: true, goal: 8, ...JSON.parse(localStorage.getItem(youKey)) };
+  } catch {
+    return { name: "", showGoal: true, goal: 8 };
+  }
+}
+
+function saveYou(changes) {
+  localStorage.setItem(youKey, JSON.stringify({ ...you(), ...changes }));
+}
+
+const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+
+/// A campus leader's goal follows the Leader Board: Goal per Leader × their share (half time
+/// is half), rounded up. Anyone else uses the goal they set (WeeklyGoal.effectiveGoal).
+export function effectiveGoal(settings) {
+  const me = you();
+  const listings = settings.leaders.filter((l) => same(displayName(l.name), me.name));
+  if (!listings.length) return { goal: me.goal, followsLeaderGoal: false };
+  const share = Math.min(listings.reduce((sum, l) => sum + (l.timeShare ?? 1), 0), 1);
+  return { goal: Math.ceil((settings.leaderWeeklyGoal ?? 8) * share), followsLeaderGoal: true };
+}
+
+// MARK: Settings page
+
+export function settingsPage({ data, rerender }) {
+  const { settings } = data;
+  const me = you();
+  const update = () => { saveFilters(); rerender(); };
+  const toggle = (label, checked, onChange, help) => el("div", { className: "setting" },
+    el("label", { className: "check" }, el("input", { type: "checkbox", checked, onChange: (e) => onChange(e.target.checked) }), label),
+    help ? el("p", { className: "muted small" }, help) : null);
+
+  // Display
+  const campuses = [...new Set([...data.observations, ...data.ttess].map((o) => o.school).filter(Boolean))].sort((a, b) => compareValues("campus", a, b));
+  const hasStatuses = [...data.observations, ...data.ttess].some((o) => documentStatusName(o));
+  const display = el("section", { className: "card" },
+    el("h3", {}, "Display"),
+    toggle("Hide Unscored", filters.hideUnscored, (v) => { filters.hideUnscored = v; update(); },
+      "Leaves out observations where every look-for is blank or N/A, and T-TESS evaluations with no ratings."),
+    hasStatuses ? toggle("Hide Unreleased", filters.hideUnreleased, (v) => { filters.hideUnreleased = v; update(); },
+      "Leaves out observations and evaluations not yet released to the teacher. Document Status pages still count them.") : null,
+    campuses.length > 1 ? el("div", { className: "setting" },
+      el("strong", {}, "Shown Campuses"),
+      el("p", { className: "muted small" }, "Campuses you turn off are left out of every page. Clear Filters doesn't change this."),
+      el("div", { className: "campus-list" }, campuses.map((c) => el("label", { className: "check" },
+        el("input", { type: "checkbox", checked: !filters.hiddenCampuses.includes(c), onChange: (e) => {
+          filters.hiddenCampuses = e.target.checked ? filters.hiddenCampuses.filter((x) => x !== c) : [...filters.hiddenCampuses, c];
+          update();
+        } }), c)))) : null,
+    el("div", { className: "setting" },
+      el("label", { className: "check" }, "District Colors",
+        el("select", { onChange: (e) => { setPreset(e.target.value); rerender(); } },
+          presets.map((p) => el("option", { value: p.name, selected: p.name === currentPreset().name }, p.name)))),
+      el("p", { className: "muted small" }, "The accent color for charts and buttons, like the app's District Colors.")),
+    el("p", { className: "muted small" }, "These apply to this browser only."));
+
+  // You
+  const observers = [...new Set([...data.observations, ...data.ttess].map((o) => o.observer).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const goal = effectiveGoal(settings);
+  const youCard = el("section", { className: "card" },
+    el("h3", {}, "Your Name and Goal"),
+    el("div", { className: "setting" },
+      el("label", { className: "check" }, "Your Name",
+        el("select", { onChange: (e) => { saveYou({ name: e.target.value }); rerender(); } },
+          el("option", { value: "", selected: !me.name }, "Not Set"),
+          observers.map((o) => el("option", { value: o, selected: same(o, me.name) }, o)))),
+      el("p", { className: "muted small" }, "Choose yourself if you observe, to see your weekly goal on At a Glance.")),
+    me.name ? toggle("Show Weekly Observation Goal", me.showGoal, (v) => { saveYou({ showGoal: v }); rerender(); }) : null,
+    me.name && me.showGoal ? el("div", { className: "setting" },
+      goal.followsLeaderGoal
+        ? el("p", {}, `Goal: ${goal.goal} observations per week, the Leader Board's goal for your role.`)
+        : el("label", { className: "check" }, "Observations per Week",
+          el("input", { type: "number", min: 1, max: 50, value: me.goal, style: "width:5em",
+            onChange: (e) => { const v = parseInt(e.target.value, 10); if (v > 0) { saveYou({ goal: v }); rerender(); } } }))) : null);
+  return el("div", { className: "settings" }, display, youCard);
+}
+
+// MARK: Weekly goal card
+
+const mondayOf = (date) => {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day;
+};
+
+/// Your scored observations this Monday–Sunday week against your goal, and the last 6 weeks.
+/// The dashboard's filters don't apply (WeeklyGoalCard in the app).
+export function weeklyGoalCard(data) {
+  const me = you();
+  if (!me.name || !me.showGoal) return null;
+  const { goal } = effectiveGoal(data.settings);
+  const mine = data.observations.filter((o) => same(o.observer, me.name) && o.date && !hasNoScores(o));
+  const thisWeek = mondayOf(new Date());
+  const weeks = Array.from({ length: 6 }, (_, i) => { const d = new Date(thisWeek); d.setDate(d.getDate() - 7 * (5 - i)); return d; });
+  const counts = weeks.map((start) => {
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    return mine.filter((o) => o.date >= start && o.date < end).length;
+  });
+  const done = counts.at(-1);
+  const progress = goal ? Math.min(done / goal, 1) : 0;
+  const met = done >= goal;
+  return el("section", { className: "card goal-card" },
+    el("div", { className: "goal-summary" },
+      el("div", { className: "ring big", style: `--progress:${progress};--ring:${themeColors.accent}`, role: "img", "aria-label": `${done} of ${goal}` },
+        el("span", {}, met ? "✓" : `${Math.round(progress * 100)}%`)),
+      el("div", {},
+        el("h3", {}, "Weekly Observation Goal"),
+        el("div", { className: "goal-count" }, `${done} of ${goal}`),
+        met ? el("span", { className: "goal-met" }, "Goal met") : el("div", { className: "muted" }, `${goal - done} to go this week`),
+        el("div", { className: "muted small" }, firstLast(me.name)))),
+    el("div", { className: "goal-chart" },
+      chartBox({
+        label: "Last 6 weeks",
+        chart: {
+          data: {
+            labels: weeks.map((w) => w.toLocaleDateString(undefined, { month: "short", day: "numeric" })),
+            datasets: [
+              { type: "bar", label: "Observations", data: counts, backgroundColor: counts.map((c) => (c >= goal ? themeColors.success : themeColors.accent)), borderRadius: 4 },
+              { type: "line", label: "Goal", data: weeks.map(() => goal), borderColor: "#8e8e93", borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 },
+            ],
+          },
+          options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+        },
+      }, 180),
+      el("p", { className: "muted small" }, "Your scored observations each week; the dashed line is your goal. Filters don't apply.")));
+}
+

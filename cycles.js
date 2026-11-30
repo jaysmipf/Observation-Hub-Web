@@ -2,18 +2,18 @@
 // app's statuses (school days, NETWORKDAYS rules), charts by category, status, weekday, month,
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
-import { el, tile, headline, card, info, table, barChart, chartBox, palette } from "./ui.js";
+import { el, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { networkDays, holidayDays, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 
 export const statuses = [
-  { key: "In Progress", help: "Observation date listed", color: "#5e9bd0" },
-  { key: "Feedback Delayed", help: "At least 2 school days since the observation date", color: "#e34948" },
-  { key: "Assigned", help: "Within two school days of the feedback date", color: "#1071b6" },
-  { key: "Follow-Up Delayed", help: "2 school days have passed since the feedback date", color: "#eda100" },
-  { key: "Complete", help: "Follow up live date listed", color: "#2e9e50" },
-  { key: "Observation Date Blank", help: "No observation date entered", color: "#8e8e93" },
+  { key: "In Progress", help: "Observation date listed" },
+  { key: "Feedback Delayed", help: "At least 2 school days since the observation date" },
+  { key: "Assigned", help: "Within two school days of the feedback date" },
+  { key: "Follow-Up Delayed", help: "2 school days have passed since the feedback date" },
+  { key: "Complete", help: "Follow up live date listed" },
+  { key: "Observation Date Blank", help: "No observation date entered" },
 ];
 
 const toDate = (seconds) => (seconds != null ? new Date(seconds * 1000) : null);
@@ -99,7 +99,9 @@ function filteredRecords(records, settings, view, choices, except = null) {
   const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
   const grades = filters.selections.grade ? new Set(filters.selections.grade) : null;
   const bounds = dateBounds(settings);
+  const hidden = new Set(filters.hiddenCampuses);
   return records.filter((r) => {
+    if (hidden.has(r.campus)) return false;
     if (campuses && !campuses.has(r.campus || notSet)) return false;
     if (grades && !grades.has(r.grade || notSet)) return false;
     if (bounds && (!r.observationDate || r.observationDate < bounds.start || r.observationDate >= bounds.end)) return false;
@@ -114,7 +116,7 @@ function donut(label, slices, onSelect) {
     label,
     chart: {
       type: "doughnut",
-      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s, i) => s.color ?? palette[i % palette.length]) }] },
+      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s) => seriesColor(s.order)) }] },
       options: {
         maintainAspectRatio: false,
         onClick: (_, elements) => { if (elements[0] && onSelect) onSelect(shown[elements[0].index].name); },
@@ -199,12 +201,12 @@ export function cyclesPage({ data, view, setView }) {
   }
   const monthKeys = [...months.keys()].sort((a, b) => a - b);
   page.append(el("div", { className: "card-grid" },
-    card("Action Step Category", donut("Action Step Category", [...byKey("category")].sort().map(([name, count]) => ({ name, count })),
+    card("Action Step Category", donut("Action Step Category", [...byKey("category")].sort().map(([name, count], order) => ({ name, count, order })),
       (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
         info(statuses.map((s) => `${s.key}: ${s.help}.`).join(" "))),
-      donut("Action Step Status", statuses.map((s) => ({ name: s.key, count: counts[s.key], color: s.color })),
+      donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("By Day of Week", barChart(shownDays.map(([d]) => d.slice(0, 3)), shownDays.map(([, c]) => c), { label: "Feedback Cycles" })),
     card("Status by Month", chartBox({
@@ -213,7 +215,7 @@ export function cyclesPage({ data, view, setView }) {
         type: "bar",
         data: {
           labels: monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" })),
-          datasets: statuses.map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: s.color })),
+          datasets: statuses.map((s, order) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: seriesColor(order) })),
         },
         options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
       },
