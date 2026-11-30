@@ -158,6 +158,7 @@ const pages = [
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
+  { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
 ];
 

@@ -23,8 +23,9 @@ no build step: edit the files and push.
    Compare with Previous Period (Selected vs. Previous, Three-Period Trend).
 5. **Done: Campus Profile** (observations part; its T-TESS section comes with step 6) and the
    **Leader Board** (viewer version: ranks for all, leaders and goals for your campuses).
-6. **Done: T-TESS Trends and T-TESS Dimensions.** Next: T-TESS Data Table, T-TESS Document
-   Status, Campus Profile's T-TESS section, and Feedback Cycles.
+6. **Done: T-TESS Trends, T-TESS Dimensions, T-TESS Data Table** (the Data Table's code with
+   T-TESS columns, its own settings, a 1–5 heatmap, and T-TESS Compare). Next: Document Status
+   (both kinds), Campus Profile's T-TESS section, and Feedback Cycles.
 7. At a Glance, then Teacher and Observer Profiles, Coverage, Document Status, Action Steps.
 
 ## Files

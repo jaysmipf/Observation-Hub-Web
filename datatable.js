@@ -1,11 +1,13 @@
-// Data Table: one row per group and period (Week, Month, PM Routine), per group for All Dates,
-// or per observation, with a pinned Grand Total, sortable columns, column choices remembered
-// for each view, a heatmap, and CSV export. Mirrors the app's DataTableView (part 1: formatting
-// rules and Compare come next).
+// Data Table and T-TESS Data Table: one row per group and period (Week, Month, PM Routine), per
+// group for All Dates, or per observation or evaluation, with a pinned Grand Total, sortable
+// columns, column choices remembered for each view, a heatmap, formatting rules, Compare with
+// Previous Period, and CSV export. Mirrors the app's DataTableView and TTESSDataTableView; each
+// table keeps its own settings.
 
 import { el, info } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, groupValue, tierFor } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
+import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
 
 const categories = [
   { name: "Learning Environment", short: "Learning Environment" },
@@ -15,10 +17,30 @@ const categories = [
 
 // MARK: Settings remembered in this browser
 
-const storageKey = "observationInsightsDataTable";
-const table = load();
+/// What differs between the observation table and the T-TESS table.
+const kinds = {
+  observations: {
+    storageKey: "observationInsightsDataTable", noun: "Observation", scaleMax: 4, metrics: observationMetrics,
+    sections: ["Basics", "Category Averages", "Look-Fors"],
+    presets: [["Category Averages Only", (c) => c.section !== "Look-Fors"], ["Look-Fors Only", (c) => c.section !== "Category Averages"]],
+  },
+  ttess: {
+    storageKey: "observationInsightsTTESSDataTable", noun: "Evaluation", scaleMax: 5, metrics: ttessMetrics,
+    sections: ["Basics", "Domain Averages", "Dimensions"],
+    presets: [["Domain Averages Only", (c) => c.section !== "Dimensions"], ["Dimensions Only", (c) => c.section !== "Domain Averages"]],
+  },
+};
+const tables = {};
+let kind = kinds.observations;
+let table;
 
-function load() {
+/// Switches to one table's settings (each table remembers its own).
+function use(key) {
+  kind = kinds[key];
+  table = tables[key] ??= load(kind.storageKey);
+}
+
+function load(storageKey) {
   const defaults = {
     mode: "periods", hidden: { periods: [], allDates: [], eachRow: [] }, heatmap: "off", compact: false,
     rules: [], compare: false, compareMode: "selected", compareMetric: "count",
@@ -32,7 +54,7 @@ function load() {
 }
 
 function save() {
-  localStorage.setItem(storageKey, JSON.stringify(table));
+  localStorage.setItem(kind.storageKey, JSON.stringify(table));
 }
 
 /// Which column set the current view uses: periods, All Dates, or Each Observation.
@@ -85,11 +107,22 @@ function availableColumns(grouping, grainTitle, settings) {
     columns.push({ id: "period", title: "Date", kind: "text", section: "Basics", value: (r) => r.period, sortValue: (r) => r.start });
     if (grouping.key !== "teacher") columns.push({ id: "teacher", title: "Teacher", kind: "text", section: "Basics", value: (r) => r.teacher });
     if (grouping.key !== "observer") columns.push({ id: "observer", title: "Observer", kind: "text", section: "Basics", value: (r) => r.observer });
-    columns.push({ id: "minutes", title: "Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
+    if (kind === kinds.observations) columns.push({ id: "minutes", title: "Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
   } else {
     columns.push({ id: "period", title: table.mode === "allDates" ? "Dates" : grainTitle, kind: "text", section: "Basics", value: (r) => r.period, sortValue: (r) => r.start });
-    columns.push({ id: "count", title: "Count", kind: "count", section: "Basics", value: (r) => r.metrics.count });
-    columns.push({ id: "minutes", title: "Avg Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
+    columns.push({ id: "count", title: kind === kinds.ttess ? "Evaluations" : "Count", kind: "count", section: "Basics", value: (r) => r.metrics.count });
+    if (kind === kinds.observations) columns.push({ id: "minutes", title: "Avg Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
+  }
+  if (kind === kinds.ttess) {
+    columns.push({ id: "average", title: "Average Rating", kind: "score", section: "Basics", value: (r) => r.metrics.average });
+    columns.push({ id: "proficient", title: "% Proficient or Above", kind: "percent", section: "Basics", value: (r) => r.metrics.proficientShare });
+    for (const d of domains) {
+      columns.push({ id: `domain:${d.key}`, title: `${d.key} Avg`, kind: "score", section: "Domain Averages", value: (r) => r.metrics.domainAverages[d.key] ?? null });
+    }
+    for (const d of dimensionList) {
+      columns.push({ id: `dimension:${d.code}`, title: d.title, kind: "score", section: "Dimensions", value: (r) => r.metrics.dimensionAverages[d.code] ?? null });
+    }
+    return columns;
   }
   columns.push({ id: "average", title: "Observation Average", kind: "score", section: "Basics", value: (r) => r.metrics.average });
   for (const c of categories) {
@@ -129,7 +162,7 @@ function makeRows(observations, grouping, grain, settings) {
       teacher: o.teacher,
       observer: o.observer,
       minutes: lengthMinutes(o),
-      metrics: observationMetrics([o]),
+      metrics: kind.metrics([o]),
     })).sort((a, b) => byGroup(a, b) || b.start - a.start);
   }
   const groupsOf = (list) => {
@@ -143,7 +176,7 @@ function makeRows(observations, grouping, grain, settings) {
   };
   if (table.mode === "allDates") {
     return [...groupsOf(observations)].map(([key, list]) => ({
-      name: key, tier: currentTier(list[0]), period: "All", start: 0, minutes: averageMinutes(list), metrics: observationMetrics(list),
+      name: key, tier: currentTier(list[0]), period: "All", start: 0, minutes: averageMinutes(list), metrics: kind.metrics(list),
     })).sort(byGroup);
   }
   const rows = [];
@@ -151,7 +184,7 @@ function makeRows(observations, grouping, grain, settings) {
     for (const [key, list] of groupsOf(bucket.observations)) {
       rows.push({
         name: key, tier: currentTier(list[0]), period: bucket.period.label, start: bucket.period.start.getTime(),
-        minutes: averageMinutes(list), metrics: observationMetrics(list),
+        minutes: averageMinutes(list), metrics: kind.metrics(list),
       });
     }
   }
@@ -166,12 +199,13 @@ const heatmaps = [
   { key: "average", title: "Compared to Average" },
 ];
 
-/// The profile bars' band colors: below 2 red, 2s orange, 3–3.49 light blue, 3.5 and up blue.
+/// The profile bars' band colors: below 2 red, 2s orange, then blues: 3–3.49 and 3.5+ for
+/// look-fors (1–4); 3s, 4–4.49, and 4.5+ (navy) for T-TESS ratings (1–5).
 function bandClass(value) {
   if (value < 2) return "heat-1";
   if (value < 3) return "heat-2";
-  if (value < 3.5) return "heat-3";
-  return "heat-4";
+  if (kind.scaleMax >= 5) return value < 4 ? "heat-3" : value < 4.5 ? "heat-4" : "heat-5";
+  return value < 3.5 ? "heat-3" : "heat-4";
 }
 
 function heatClass(value, average) {
@@ -183,8 +217,11 @@ function heatClass(value, average) {
 }
 
 function heatKey() {
+  const scoreEntries = kind.scaleMax >= 5
+    ? [["heat-1", "Below 2"], ["heat-2", "2s"], ["heat-3", "3s"], ["heat-4", "4 to 4.49"], ["heat-5", "4.5 and up"]]
+    : [["heat-1", "Below 2"], ["heat-2", "2s"], ["heat-3", "3 to 3.49"], ["heat-4", "3.5 and up"]];
   const entries = table.heatmap === "score"
-    ? [["heat-1", "Below 2"], ["heat-2", "2s"], ["heat-3", "3 to 3.49"], ["heat-4", "3.5 and up"]]
+    ? scoreEntries
     : [["heat-below", "Below the Grand Total"], ["heat-fair", "At or above it, below 3"], ["heat-good", "At or above it, 3 and up"]];
   return el("div", { className: "heat-key" },
     entries.map(([className, label]) => el("span", { className: "heat-entry" }, el("span", { className: `swatch ${className}` }), label)),
@@ -193,9 +230,11 @@ function heatKey() {
 
 // MARK: Page
 
-export function dataTablePage({ data, view, setView, rerender }) {
-  const { observations: all, settings } = data;
-  const observations = applyFilters(all, settings);
+export function dataTablePage({ data, view, setView, rerender, ttess = false }) {
+  use(ttess ? "ttess" : "observations");
+  const { settings } = data;
+  const all = ttess ? data.ttess : data.observations;
+  const observations = ttess ? filteredTTESS(data) : applyFilters(all, settings);
   const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
   const grainTitle = { week: "Week", month: "Month", pmRoutine: "PM Routine" }[view.grain];
   const columns = availableColumns(grouping, grainTitle, settings);
@@ -203,7 +242,7 @@ export function dataTablePage({ data, view, setView, rerender }) {
   hidden.delete("group");
   const visible = columns.filter((c) => !hidden.has(c.id));
   const rows = makeRows(observations, grouping, view.grain, settings);
-  const total = { name: "Grand Total", tier: "", period: "", minutes: averageMinutes(observations), metrics: observationMetrics(observations), isTotal: true };
+  const total = { name: "Grand Total", tier: "", period: "", minutes: averageMinutes(observations), metrics: kind.metrics(observations), isTotal: true };
   const update = () => { save(); rerender(); };
 
   // Toolbar: Group By, view, columns, heatmap, compact, export
@@ -221,12 +260,12 @@ export function dataTablePage({ data, view, setView, rerender }) {
   // Comparing picks its own periods, so All Dates and Each Observation aren't offered.
   table.compare ? null : el("option", { disabled: true }, "──────"),
   table.compare ? null : el("option", { value: "allDates", selected: modeValue === "allDates" }, "All Dates"),
-  table.compare ? null : el("option", { value: "each", selected: modeValue === "each" }, "Each Observation"));
+  table.compare ? null : el("option", { value: "each", selected: modeValue === "each" }, `Each ${kind.noun}`));
   const compareToggle = el("label", { className: "check" },
     el("input", { type: "checkbox", checked: table.compare, onChange: (e) => { table.compare = e.target.checked; update(); } }),
     "Compare with Previous Period");
   const heatPicker = el("select", { "aria-label": "Heatmap", onChange: (e) => { table.heatmap = e.target.value; update(); } },
-    heatmaps.map((h) => el("option", { value: h.key, selected: table.heatmap === h.key }, h.title)));
+    heatmaps.map((h) => el("option", { value: h.key, selected: table.heatmap === h.key }, h.key === "score" && kind.scaleMax >= 5 ? "Rating (1–5)" : h.title)));
   const columnsButton = el("button", { type: "button", className: "secondary", "aria-expanded": view.columnsOpen ? "true" : "false",
     onClick: () => setView({ columnsOpen: !view.columnsOpen }) }, "Columns…");
 
@@ -236,7 +275,7 @@ export function dataTablePage({ data, view, setView, rerender }) {
         el("label", { className: "check" }, "Group By", groupPicker),
         el("label", { className: "check" }, "Period", viewPicker),
         compareToggle),
-      compareView(applyFilters(all, settings, null, { ignoreDates: true }), grouping, view.grain, settings, update, rerender));
+      compareView(ttess ? filteredTTESS(data, { ignoreDates: true }) : applyFilters(all, settings, null, { ignoreDates: true }), grouping, view.grain, settings, update, rerender));
   }
   const formattingButton = el("button", { type: "button", className: "secondary", "aria-expanded": view.formattingOpen ? "true" : "false",
     onClick: () => setView({ formattingOpen: !view.formattingOpen }) }, table.rules.length ? `Formatting (${table.rules.length})…` : "Formatting…");
@@ -249,8 +288,8 @@ export function dataTablePage({ data, view, setView, rerender }) {
     formattingButton,
     el("label", { className: "check" }, "Heatmap", heatPicker),
     el("label", { className: "check" }, el("input", { type: "checkbox", checked: table.compact, onChange: (e) => { table.compact = e.target.checked; update(); } }), "Compact Columns"),
-    el("button", { type: "button", className: "secondary", onClick: () => exportCSV(visible, rows, total, grouping) }, "Export CSV"),
-    info("Click a column heading to sort; again to reverse. Click a row to filter to that " + grouping.title.toLowerCase() + " (again to clear). Each view (periods, All Dates, Each Observation) remembers its own columns."));
+    el("button", { type: "button", className: "secondary", onClick: () => exportCSV(visible, rows, total, grouping, ttess) }, "Export CSV"),
+    info("Click a column heading to sort; again to reverse. Click a row to filter to that " + grouping.title.toLowerCase() + ` (again to clear). Each view (periods, All Dates, Each ${kind.noun}) remembers its own columns.`));
 
   const page = el("div", {}, toolbar);
   if (view.columnsOpen) page.append(columnsPanel(columns, hidden, update));
@@ -271,13 +310,12 @@ export function dataTablePage({ data, view, setView, rerender }) {
 function columnsPanel(columns, hidden, update) {
   const setHidden = (ids) => { table.hidden[columnView()] = [...ids]; update(); };
   const quick = (keep) => setHidden(columns.filter((c) => !keep(c)).map((c) => c.id));
-  const sections = ["Basics", "Category Averages", "Look-Fors"];
+  const sections = kind.sections;
   return el("section", { className: "card columns-panel" },
     el("div", { className: "row", style: "margin-top:0" },
       el("strong", {}, "Quick Choices"),
       el("button", { type: "button", className: "link", onClick: () => setHidden([]) }, "Show Default Columns"),
-      el("button", { type: "button", className: "link", onClick: () => quick((c) => c.section !== "Look-Fors") }, "Category Averages Only"),
-      el("button", { type: "button", className: "link", onClick: () => quick((c) => c.section !== "Category Averages") }, "Look-Fors Only")),
+      kind.presets.map(([title, keep]) => el("button", { type: "button", className: "link", onClick: () => quick(keep) }, title))),
     el("div", { className: "columns-sections" }, sections.map((section) => {
       const list = columns.filter((c) => c.section === section && c.id !== "group");
       if (!list.length) return null;
@@ -356,14 +394,14 @@ function toggleFilter(key, value, rerender) {
   rerender();
 }
 
-function exportCSV(columns, rows, total, grouping) {
+function exportCSV(columns, rows, total, grouping, ttess) {
   const quote = (text) => (/[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
   const line = (row) => columns.map((c) => {
     const text = cellText(c, row);
     return quote(text === "–" ? "" : text);
   }).join(",");
   const csv = [columns.map((c) => quote(c.title)).join(","), ...rows.map(line), line(total)].join("\n");
-  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `Data Table by ${grouping.title}.csv` });
+  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `${ttess ? "T-TESS " : ""}Data Table by ${grouping.title}.csv` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -454,6 +492,13 @@ function formattingPanel(columns, update) {
 
 // MARK: Compare with Previous Period (CompareTable in the app)
 
+const ttessCompareMetrics = [
+  { key: "evaluationCount", title: "Evaluation Count", value: (m) => m.count, kind: "count" },
+  { key: "uniqueTeachers", title: "Unique Teachers", value: (m) => m.teachers, kind: "count" },
+  { key: "averageRating", title: "Average Rating (1–5)", value: (m) => m.average, kind: "score" },
+  { key: "proficient", title: "% Proficient or Above", value: (m) => m.proficientShare, kind: "percent" },
+];
+
 const compareMetrics = [
   { key: "count", title: "Observation Count", value: (m) => m.count, kind: "count" },
   { key: "uniqueTeachers", title: "Unique Teachers", value: (m) => m.uniqueTeachers, kind: "count" },
@@ -483,7 +528,8 @@ function changeArrow(before, now) {
 }
 
 function compareView(observations, grouping, grain, settings, update, rerender) {
-  const metrics = grouping.key === "teacher" ? compareMetrics.filter((m) => m.key !== "uniqueTeachers") : compareMetrics;
+  const list = kind === kinds.ttess ? ttessCompareMetrics : compareMetrics;
+  const metrics = grouping.key === "teacher" ? list.filter((m) => m.key !== "uniqueTeachers") : list;
   const trendMetric = metrics.find((m) => m.key === table.compareMetric) ?? metrics[0];
   const all = buckets(observations, grain, routinePeriods(settings));
   // The chosen period, or the latest.
@@ -505,7 +551,7 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
     : null;
 
   if (window.length === 0) {
-    return el("section", { className: "card" }, el("p", { className: "muted" }, "No observations for these filters."));
+    return el("section", { className: "card" }, el("p", { className: "muted" }, `No ${kind.noun.toLowerCase()}s for these filters.`));
   }
   const selected = window.at(-1);
   const previous = window.length > 1 ? window.at(-2) : null;
@@ -519,12 +565,12 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
     const groups = {};
     for (const o of b.observations) (groups[groupValue(grouping, o, settings)] ??= []).push(o);
     Object.keys(groups).forEach((n) => names.add(n));
-    return Object.fromEntries(Object.entries(groups).map(([n, list]) => [n, observationMetrics(list)]));
+    return Object.fromEntries(Object.entries(groups).map(([n, list]) => [n, kind.metrics(list)]));
   });
-  const empty = observationMetrics([]);
+  const empty = kind.metrics([]);
   const rows = [...names].sort((a, b) => compareValues(grouping.key, a, b))
     .map((name) => ({ name, metrics: groupsByPeriod.map((g) => g[name] ?? empty) }));
-  rows.push({ name: "Grand Total", metrics: window.map((b) => observationMetrics(b.observations)), isTotal: true });
+  rows.push({ name: "Grand Total", metrics: window.map((b) => kind.metrics(b.observations)), isTotal: true });
 
   const canFilter = dimensions.some((d) => d.key === grouping.key);
   const rowElement = (row, cells) => el("tr", {
@@ -556,7 +602,7 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
 
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, title),
-      info("High Quality: an observation whose average look-for score is 3.0 or higher. % With Action Step: the share of observations with at least one action step selected. Comparing picks its own periods, so the date filter doesn't apply here. Click a row to filter to it.")),
+      info(`${kind === kinds.ttess ? "Average Rating: every dimension rated, from 1 (Improvement Needed) to 5 (Distinguished). % Proficient or Above: the share of evaluations averaging 3 or higher." : "High Quality: an observation whose average look-for score is 3.0 or higher. % With Action Step: the share of observations with at least one action step selected."} Comparing picks its own periods, so the date filter doesn't apply here. Click a row to filter to it.`)),
     el("div", { className: "table-toolbar" }, modeButtons, metricPicker, el("label", { className: "check" }, `Selected ${grain === "pmRoutine" ? "PM Routine" : grain[0].toUpperCase() + grain.slice(1)}`, periodPicker)),
     el("div", { className: "data-grid" }, el("table", {}, el("thead", {}, head), el("tbody", {}, body))));
 }
