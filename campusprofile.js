@@ -9,6 +9,8 @@ import { observationMetrics, format, buckets, routinePeriods, lookFors, shortNam
 import { applyFilters, compareValues } from "./filters.js";
 import { displayName } from "./names.js";
 import { periodBar } from "./trends.js";
+import { ttessMetrics, filteredTTESS, dimensionList, ratingNames } from "./ttess.js";
+import { documentState } from "./docstatus.js";
 
 const minimumOthers = 3;
 const minimumObservations = 10;
@@ -31,19 +33,20 @@ function scoreCounts(observations) {
   return counts;
 }
 
-/// The profile bars' color for a 1–4 average: below 2 red, 2s orange, 3–3.49 light blue, 3.5+ blue.
-function bandColor(value) {
+/// The profile bars' color: below 2 red, 2s orange, then blues: 3–3.49 and 3.5+ on the 1–4
+/// scale; 3s, 4–4.49, and 4.5+ (navy) on the T-TESS 1–5 scale.
+function bandColor(value, scaleMax = 4) {
   if (value < 2) return "#e34948";
   if (value < 3) return "#eda100";
-  if (value < 3.5) return "#7fb3e0";
-  return "#1071b6";
+  if (scaleMax >= 5) return value < 4 ? "#7fb3e0" : value < 4.5 ? "#1071b6" : "#163e73";
+  return value < 3.5 ? "#7fb3e0" : "#1071b6";
 }
 
 export function campusProfilePage({ data, view, setView }) {
   const { observations: all, settings } = data;
   // Profiles use only the date range (and Hide Unscored), not the other filters.
   const pool = applyFilters(all, settings, null, { datesOnly: true });
-  const campuses = [...new Set(all.map((o) => o.school))].sort((a, b) => compareValues("campus", a, b));
+  const campuses = [...new Set([...all, ...data.ttess].map((o) => o.school))].sort((a, b) => compareValues("campus", a, b));
   const campus = campuses.includes(view.profileCampus) ? view.profileCampus : campuses[0];
   if (!campus) return el("p", { className: "muted" }, "No campuses shared yet.");
 
@@ -72,66 +75,102 @@ export function campusProfilePage({ data, view, setView }) {
 
   if (mine.length === 0) {
     page.append(el("p", { className: "muted" }, "No observations at this campus in these dates."));
-    return page;
-  }
+  } else {
 
-  page.append(el("div", { className: "card-grid two" },
-    el("section", { className: "card" },
-      el("div", { className: "card-title" }, el("h3", {}, "Average Over Time"),
-        info(`The campus's observation average in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}, on the 1–4 scale.`)),
-      lineChart(periods.map((b) => b.period.label), [{ name: "Average", values: periods.map((b) => observationMetrics(b.observations).average) }], { label: "Average Over Time" })),
-    el("section", { className: "card" },
-      el("div", { className: "card-title" }, el("h3", {}, "Look-Fors"),
-        info(`Each look-for's average, in the usual order by category. Red and orange bars are below 3, the High Quality line.${comparison ? ` ▼ marks the average for ${lowerFirst(comparison.label)}, and the number after each average is the difference.` : ""}`)),
-      lookForBars(metrics.lookForAverages, comparison?.metrics.lookForAverages, comparison?.label))));
+    page.append(el("div", { className: "card-grid two" },
+      el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Average Over Time"),
+          info(`The campus's observation average in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}, on the 1–4 scale.`)),
+        lineChart(periods.map((b) => b.period.label), [{ name: "Average", values: periods.map((b) => observationMetrics(b.observations).average) }], { label: "Average Over Time" })),
+      el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Look-Fors"),
+          info(`Each look-for's average, in the usual order by category. Red and orange bars are below 3, the High Quality line.${comparison ? ` ▼ marks the average for ${lowerFirst(comparison.label)}, and the number after each average is the difference.` : ""}`)),
+        lookForBars(metrics.lookForAverages, comparison?.metrics.lookForAverages, comparison?.label))));
 
-  page.append(el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Score Mix"),
-      info(`The share of 1s, 2s, 3s, and 4s across every look-for scored at this campus${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
-    ratingMixChart([{ name: "This Campus", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
-
-  // Action steps, most assigned first
-  const steps = actionStepCounts(mine);
-  page.append(el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Action Steps"),
-      info("The action steps assigned in this campus's observations, most assigned first (top 10).")),
-    steps.length
-      ? table([{ title: "Action Step" }, { title: "Times Assigned", numeric: true }, { title: "% of Observations", numeric: true }],
-        steps.slice(0, 10).map((s) => ({ cells: [s.name, s.count.toLocaleString(), format.percent(s.count / Math.max(mine.length, 1))], sort: [s.name, s.count, s.count] })))
-      : el("p", { className: "muted" }, "No action steps assigned in these dates.")));
-
-  // Roster teachers with no observation in these dates
-  const observed = new Set(mine.map((o) => o.employeeID));
-  const unobserved = settings.roster.filter((r) => r.campus === campus && !observed.has(r.employeeID))
-    .map((r) => (r.name ? displayName(r.name) : `Employee ${r.employeeID}`)).sort((a, b) => a.localeCompare(b));
-  if (unobserved.length) {
     page.append(el("section", { className: "card" },
-      el("div", { className: "card-title" }, el("h3", {}, "Not Observed"),
-        info("Teachers on the Teacher Roster at this campus with no observation in these dates.")),
-      el("p", {}, new Intl.ListFormat(undefined, { type: "conjunction" }).format(unobserved))));
+      el("div", { className: "card-title" }, el("h3", {}, "Score Mix"),
+        info(`The share of 1s, 2s, 3s, and 4s across every look-for scored at this campus${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
+      ratingMixChart([{ name: "This Campus", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
+
+    // Action steps, most assigned first
+    const steps = actionStepCounts(mine);
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Action Steps"),
+        info("The action steps assigned in this campus's observations, most assigned first (top 10).")),
+      steps.length
+        ? table([{ title: "Action Step" }, { title: "Times Assigned", numeric: true }, { title: "% of Observations", numeric: true }],
+          steps.slice(0, 10).map((s) => ({ cells: [s.name, s.count.toLocaleString(), format.percent(s.count / Math.max(mine.length, 1))], sort: [s.name, s.count, s.count] })))
+        : el("p", { className: "muted" }, "No action steps assigned in these dates.")));
+
+    // Roster teachers with no observation in these dates
+    const observed = new Set(mine.map((o) => o.employeeID));
+    const unobserved = settings.roster.filter((r) => r.campus === campus && !observed.has(r.employeeID))
+      .map((r) => (r.name ? displayName(r.name) : `Employee ${r.employeeID}`)).sort((a, b) => a.localeCompare(b));
+    if (unobserved.length) {
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Not Observed"),
+          info("Teachers on the Teacher Roster at this campus with no observation in these dates.")),
+        el("p", {}, new Intl.ListFormat(undefined, { type: "conjunction" }).format(unobserved))));
+    }
   }
 
-  // Campus Details: teachers and observers
-  page.append(el("h2", { className: "section-heading" }, "Campus Details"));
-  const byTeacher = group(mine, (o) => o.employeeID || o.teacher);
-  page.append(el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Teachers"), info("Each teacher observed at the campus in these dates.")),
-    table([{ title: "Teacher" }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }, { title: "Last Observed", numeric: true }],
-      [...byTeacher.values()].map((list) => {
-        const last = list.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
-        const m = observationMetrics(list);
-        return { cells: [list[0].teacher, list.length.toLocaleString(), format.score(m.average), last ? last.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "–"],
-          sort: [list[0].teacher, list.length, m.average ?? -1, last?.getTime() ?? 0] };
-      }).sort((a, b) => a.cells[0].localeCompare(b.cells[0])))));
-  const byObserver = group(mine, (o) => o.observer);
-  page.append(el("section", { className: "card" },
-    el("h3", {}, "Observers"),
-    table([{ title: "Observer" }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }],
-      [...byObserver.entries()].map(([name, list]) => {
-        const m = observationMetrics(list);
-        return { cells: [name, list.length.toLocaleString(), format.score(m.average)], sort: [name, list.length, m.average ?? -1] };
-      }).sort((a, b) => b.sort[1] - a.sort[1] || a.cells[0].localeCompare(b.cells[0])))));
+  // T-TESS: the campus's evaluations, compared with everyone's when there are enough
+  const ttessPool = filteredTTESS(data, { datesOnly: true });
+  const evaluations = ttessPool.filter((e) => e.school === campus);
+  if (evaluations.length) {
+    const ttessComparison = hasEnough(ttessPool, (e) => e.school === campus, (e) => e.school)
+      ? { label, shortLabel, metrics: ttessMetrics(ttessPool) } : null;
+    const evaluated = new Set(evaluations.map((e) => e.employeeID));
+    const notEvaluated = settings.roster.filter((r) => r.campus === campus && !evaluated.has(r.employeeID))
+      .map((r) => (r.name ? displayName(r.name) : `Employee ${r.employeeID}`)).sort((a, b) => a.localeCompare(b));
+    page.append(...ttessSection(evaluations, ttessComparison, "This Campus", view, settings.roster.length ? notEvaluated : null, routines));
+  }
+
+  // Campus Details: teachers and observers, with their observations and T-TESS evaluations
+  const campusEvaluations = filteredTTESS(data, { datesOnly: true }).filter((e) => e.school === campus);
+  if (mine.length || campusEvaluations.length) {
+    page.append(el("h2", { className: "section-heading" }, "Campus Details"));
+    page.append(peopleTable("Teachers", "Teacher", mine, campusEvaluations, (o) => o.employeeID || o.teacher, (o) => o.teacher, true,
+      "Each teacher observed or evaluated at the campus in these dates."));
+    page.append(peopleTable("Observers", "Observer", mine, campusEvaluations, (o) => o.observer, (o) => o.observer, false,
+      "Each observer at the campus in these dates."));
+  }
   return page;
+}
+
+const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "–");
+const latest = (list) => list.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
+
+/// People with observations, T-TESS evaluations, or both, in one sortable table.
+function peopleTable(title, column, observations, evaluations, key, name, showsLast, help) {
+  const people = new Map();
+  for (const o of observations) (people.get(key(o)) ?? people.set(key(o), { name: name(o), observations: [], evaluations: [] }).get(key(o))).observations.push(o);
+  for (const e of evaluations) (people.get(key(e)) ?? people.set(key(e), { name: name(e), observations: [], evaluations: [] }).get(key(e))).evaluations.push(e);
+  const withTTESS = evaluations.length > 0;
+  const columns = [{ title: column }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }];
+  if (showsLast) columns.push({ title: "Last Observed", numeric: true });
+  if (withTTESS) {
+    columns.push({ title: "T-TESS", numeric: true }, { title: "Average Rating", numeric: true });
+    if (showsLast) columns.push({ title: "Last Evaluated", numeric: true });
+  }
+  const rows = [...people.values()].map((p) => {
+    const m = observationMetrics(p.observations);
+    const t = ttessMetrics(p.evaluations);
+    const cells = [p.name, p.observations.length.toLocaleString(), format.score(m.average)];
+    const sort = [p.name, p.observations.length, m.average ?? -1];
+    if (showsLast) { cells.push(shortDate(latest(p.observations))); sort.push(latest(p.observations)?.getTime() ?? 0); }
+    if (withTTESS) {
+      cells.push(p.evaluations.length.toLocaleString(), format.score(t.average));
+      sort.push(p.evaluations.length, t.average ?? -1);
+      if (showsLast) { cells.push(shortDate(latest(p.evaluations))); sort.push(latest(p.evaluations)?.getTime() ?? 0); }
+    }
+    return { cells, sort };
+  });
+  rows.sort(showsLast ? (a, b) => a.cells[0].localeCompare(b.cells[0])
+    : (a, b) => (b.sort[1] + (withTTESS ? b.sort[3] : 0)) - (a.sort[1] + (withTTESS ? a.sort[3] : 0)) || a.cells[0].localeCompare(b.cells[0]));
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, title), info(help)),
+    table(columns, rows));
 }
 
 function group(list, key) {
@@ -208,21 +247,94 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
 /// Each look-for's bar on the 1–4 scale in category order, colored by band, a tick at 3,
 /// and a small ▼ at the comparison's average with the difference after the value.
 function lookForBars(averages, comparison, comparisonLabel) {
-  const rows = lookFors.filter((l) => averages[l.name] != null).map((l) => {
-    const value = averages[l.name];
-    const other = comparison?.[l.name];
+  return bars(lookFors.filter((l) => averages[l.name] != null).map((l) => ({ name: l.name, value: averages[l.name], other: comparison?.[l.name] })),
+    { scaleMax: 4, comparisonLabel, tickLabel: "High Quality" });
+}
+
+/// Bars on a 1–4 or 1–5 scale, colored by band, with a tick at 3 and a small ▼ at the
+/// comparison's value; the difference follows each value (LabeledBarRow in the app).
+export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
+  const rows = items.map(({ name, value, other }) => {
     const difference = other != null ? value - other : null;
-    return el("div", { className: "bar-row", title: `${l.name}: ${value.toFixed(2)}${other != null ? ` · ${comparisonLabel}: ${other.toFixed(2)}` : ""}` },
-      el("span", { className: "bar-name" }, l.name),
+    return el("div", { className: "bar-row", title: `${name}: ${value.toFixed(2)}${other != null ? ` · ${comparisonLabel}: ${other.toFixed(2)}` : ""}` },
+      el("span", { className: "bar-name" }, name),
       el("span", { className: "bar-track" },
-        el("span", { className: "bar-fill", style: `width:${((value - 0) / 4) * 100}%;background:${bandColor(value)}` }),
-        el("span", { className: "bar-tick", style: "left:75%" }),
-        other != null ? el("span", { className: "bar-marker", style: `left:${(other / 4) * 100}%`, "aria-hidden": "true" }, "▼") : null),
+        el("span", { className: "bar-fill", style: `width:${(value / scaleMax) * 100}%;background:${bandColor(value, scaleMax)}` }),
+        el("span", { className: "bar-tick", style: `left:${(3 / scaleMax) * 100}%` }),
+        other != null ? el("span", { className: "bar-marker", style: `left:${(other / scaleMax) * 100}%`, "aria-hidden": "true" }, "▼") : null),
       el("span", { className: "bar-value" }, value.toFixed(2),
         difference != null ? el("span", { className: difference >= 0.005 ? "diff up" : difference <= -0.005 ? "diff below" : "diff" },
           ` (${difference >= 0 ? "+" : ""}${difference.toFixed(2)})`) : null));
   });
   return el("div", { className: "bars" }, rows,
-    el("div", { className: "muted small bar-legend" }, `Tick at 3 = High Quality${comparisonLabel ? ` · ▼ ${comparisonLabel}` : ""}`));
+    el("div", { className: "muted small bar-legend" }, `Tick at 3 = ${tickLabel}${comparisonLabel ? ` · ▼ ${comparisonLabel}` : ""}`));
+}
+
+/// The profiles' T-TESS section (TTESSProfileSection in the app): tiles with changes and
+/// comparison captions, Average Rating Over Time, Dimensions bars, Rating Mix, T-TESS Document
+/// Status, Not Evaluated (with a roster), and the evaluations list.
+export function ttessSection(evaluations, comparison, subject, view, notEvaluated, routines) {
+  const grain = view.grain;
+  const periods = buckets(evaluations, grain, routines);
+  const metrics = ttessMetrics(evaluations);
+  const now = periods.length ? ttessMetrics(periods.at(-1).observations) : null;
+  const before = periods.length > 1 ? ttessMetrics(periods.at(-2).observations) : null;
+  const since = periods.length > 1 ? `since ${shortName(periods.at(-2).period, grain)}` : "";
+  const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
+  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+  const parts = [el("h2", { className: "section-heading" }, "T-TESS")];
+  parts.push(el("div", { className: "headline-row" },
+    headline("Average Rating (1–5)", format.score(metrics.average), {
+      caption: comparison && metrics.average != null && comparison.metrics.average != null
+        ? `${signed(metrics.average - comparison.metrics.average)} vs. ${comparison.shortLabel}` : "Across every dimension rated, on the 1–5 scale",
+      change: change("average", (v) => v.toFixed(2)),
+    }),
+    el("div", { className: "tiles" },
+      tile("Evaluations", metrics.count.toLocaleString(), { change: change("count", (v) => Math.round(v).toLocaleString(), false) }),
+      tile("% Proficient or Above", format.percent(metrics.proficientShare), {
+        caption: comparison ? `${comparison.shortLabel}: ${format.percent(comparison.metrics.proficientShare)}` : null,
+        change: change("proficientShare", (v) => `${(v * 100).toFixed(1)} pts`) }),
+      tile("Dimensions per Evaluation", metrics.dimensionsPerEvaluation?.toFixed(1) ?? "–",
+        { change: change("dimensionsPerEvaluation", (v) => v.toFixed(1), false) }))));
+  parts.push(el("div", { className: "card-grid two" },
+    el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Average Rating Over Time"), info(`The average rating in each ${grain === "pmRoutine" ? "PM Routine" : grain}, from 1 to 5.`)),
+      lineChart(periods.map((b) => b.period.label), [{ name: subject, values: periods.map((b) => ttessMetrics(b.observations).average) }], { kind: "rating", label: "Average Rating Over Time" })),
+    el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Dimensions"),
+        info(`Each dimension's average rating, 1 (Improvement Needed) to 5 (Distinguished). The tick at 3 is Proficient.${comparison ? ` ▼ marks ${lowerFirst(comparison.label)}.` : ""}`)),
+      bars(dimensionList.filter((d) => metrics.dimensionAverages[d.code] != null).map((d) => ({
+        name: d.title, value: metrics.dimensionAverages[d.code], other: comparison?.metrics.dimensionAverages[d.code],
+      })), { scaleMax: 5, comparisonLabel: comparison?.label, tickLabel: "Proficient" }))));
+  const ratingCounts = (m) => dimensionList.reduce((sum, d) => sum.map((v, k) => v + m.distribution[d.code][k]), [0, 0, 0, 0, 0]);
+  parts.push(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Rating Mix"), info(`The share of each rating across every dimension${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
+    ratingMixChart([{ name: subject, counts: ratingCounts(metrics) }, ...(comparison ? [{ name: comparison.label, counts: ratingCounts(comparison.metrics) }] : [])],
+      { label: "Rating Mix", ratingNames })));
+  if (evaluations.some((e) => e.documentStatus)) {
+    const counts = { viewed: 0, released: 0, notReleased: 0 };
+    evaluations.forEach((e) => { const st = documentState(e); if (st in counts) counts[st] += 1; });
+    const share = (n) => format.percent(n / Math.max(evaluations.length, 1));
+    parts.push(el("section", { className: "card" }, el("h3", {}, "T-TESS Document Status"),
+      table([{ title: "Status" }, { title: "Evaluations", numeric: true }, { title: "Share", numeric: true }], [
+        { cells: ["Viewed", counts.viewed.toLocaleString(), share(counts.viewed)] },
+        { cells: ["Released, Not Viewed", counts.released.toLocaleString(), share(counts.released)] },
+        { cells: ["Not Released", counts.notReleased.toLocaleString(), share(counts.notReleased)] },
+      ])));
+  }
+  if (notEvaluated?.length) {
+    parts.push(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Not Evaluated"), info("Teachers on the Teacher Roster here with no T-TESS evaluation in these dates.")),
+      el("p", {}, new Intl.ListFormat(undefined, { type: "conjunction" }).format(notEvaluated))));
+  }
+  const sorted = [...evaluations].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+  parts.push(el("section", { className: "card" }, el("h3", {}, "T-TESS Evaluations"),
+    table([{ title: "Date" }, { title: "Teacher" }, { title: "Observer" }, { title: "Average Rating", numeric: true }, { title: "Dimensions Rated", numeric: true }],
+      sorted.map((e) => {
+        const m = ttessMetrics([e]);
+        return { cells: [e.date ? e.date.toLocaleDateString() : "–", e.teacher, e.observer, format.score(m.average), String(Math.round(m.dimensionsPerEvaluation ?? 0))],
+          sort: [e.date?.getTime() ?? 0, e.teacher, e.observer, m.average ?? -1, m.dimensionsPerEvaluation ?? 0] };
+      }))));
+  return parts;
 }
 
