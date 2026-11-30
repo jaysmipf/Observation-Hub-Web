@@ -5,7 +5,7 @@
 // The T-TESS section comes with the T-TESS pages.
 
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName, grainNames } from "./metrics.js";
 import { applyFilters, compareValues } from "./filters.js";
 import { displayName } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -104,7 +104,7 @@ export function campusProfilePage({ data, view, setView }) {
         : el("p", { className: "muted" }, "No action steps assigned in these dates.")));
 
     // Whether observations reached teachers, and the campus's feedback cycle statuses
-    const followThrough = followThroughRows(mine, data.cycles.filter((c) => c.campus === campus), settings, documentState);
+    const followThrough = followThroughRows(mine, (data.cycles ?? []).filter((c) => c.campus === campus), settings, documentState);
     if (followThrough.length) {
       page.append(el("section", { className: "card" },
         el("div", { className: "card-title" }, el("h3", {}, "Feedback Follow-Through"),
@@ -207,7 +207,7 @@ function actionStepCounts(observations) {
 /// "Number 2 of 8 on the Leader Board, Week of Nov 16", when the Leader Board was shared.
 function boardStanding(data, view, campus) {
   const rankBy = view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader";
-  const board = data.ranking?.boards?.find((b) => b.grain === view.grain && b.ranking === rankBy && b.counts === "walkthroughs");
+  const board = data.ranking?.boards?.find((b) => b.grain === grainNames[view.grain] && b.ranking === rankBy && b.counts === "walkthroughs");
   const entry = board?.campuses.find((c) => c.campus === campus);
   return entry ? `Number ${entry.rank} of ${board.campuses.length} on the Leader Board, ${board.label}` : null;
 }

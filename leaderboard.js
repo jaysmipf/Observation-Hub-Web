@@ -4,7 +4,7 @@
 // numbers only when the district chose Include Numbers, and never their leaders' names.
 
 import { el, info } from "./ui.js";
-import { networkDays, holidayDays, addDays } from "./metrics.js";
+import { networkDays, holidayDays, addDays, grainNames } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { displayName, firstLast } from "./names.js";
 
@@ -18,10 +18,11 @@ export function leaderBoardPage({ data, view, setView }) {
   const grain = view.grain;
   const rankBy = rankings.some((r) => r.key === view.boardRanking) ? view.boardRanking : "perLeader";
   // Observations rank and count toward the goal (T-TESS is shown beside it).
-  const board = ranking?.boards?.find((b) => b.grain === grain && b.ranking === rankBy && b.counts === "walkthroughs");
+  // The ranks are stored under the app's period names ("Week", "Month", "PM Routine").
+  const board = ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === rankBy && b.counts === "walkthroughs");
 
   const choices = [["week", "Week"], ["month", "Month"], ["pmRoutine", "PM Routine"]]
-    .filter(([key]) => ranking?.boards?.some((b) => b.grain === key));
+    .filter(([key]) => ranking?.boards?.some((b) => b.grain === grainNames[key]));
   const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Showing" },
     choices.map(([key, title]) => el("button", {
       type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false",

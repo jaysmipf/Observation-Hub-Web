@@ -262,6 +262,8 @@ export function zoneKind(zoneName) {
 
 /// "District-x-TTESS-Campus-North-Elementary" → "North Elementary", for zones with no records.
 function zoneLabel(zoneName) {
+  if (zoneName.endsWith("Board") || zoneName.endsWith("Board-Numbers")) return "District Leader Board";
+  if (zoneName.includes("Person-")) return "Your Profile";
   const marker = zoneName.lastIndexOf("Campus-");
   return marker >= 0 ? zoneName.slice(marker + "Campus-".length).replaceAll("-", " ") : zoneName;
 }

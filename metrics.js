@@ -135,6 +135,10 @@ export function routinePeriods(settings) {
   });
 }
 
+/// The app's names for periods (TimeGrain raw values), as stored in shared data like the
+/// Leader Board's ranks.
+export const grainNames = { week: "Week", month: "Month", pmRoutine: "PM Routine" };
+
 export const grains = [
   { key: "week", title: "Week", noun: "week" },
   { key: "month", title: "Month", noun: "month" },
