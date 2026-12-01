@@ -196,11 +196,20 @@ const pages = [
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
 function visiblePages() {
-  return pages.filter((p) => !p.shown || p.shown());
+  return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
+}
+
+/// The app's rule (ContentView.isAvailable): campus pages need a campus share; Teacher Profile
+/// needs a teacher or campus share; with nothing shared yet, every page shows its empty state.
+function allowedByShares(key) {
+  const { zones, hasCampusShares, hasTeacherShares } = state.data;
+  if (!zones.length || ["shared", "settings", "help", "leaderBoard"].includes(key)) return true;
+  if (key === "teacherProfile") return hasCampusShares || hasTeacherShares;
+  return hasCampusShares;
 }
 
 function render() {
-  if (!visiblePages().some((p) => p.key === state.page)) state.page = "glance";
+  if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;

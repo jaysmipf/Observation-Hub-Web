@@ -173,8 +173,23 @@ export function buildData(cache) {
     const zoneName = zone.zoneID.zoneName;
     zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts });
   }
+  // Teacher shares are named by the teacher (a feedback cycles zone may have no records, and
+  // the others would show the campus). Zone names hold the Employee ID as the app's slug.
+  const teacherNames = new Map();
+  for (const item of [...observations, ...ttess]) {
+    if (item.employeeID && item.teacher) teacherNames.set(slug(item.employeeID), item.teacher);
+  }
+  for (const zone of zones) {
+    const marker = zone.zoneName.lastIndexOf("Teacher-");
+    if (marker < 0) continue;
+    const id = zone.zoneName.slice(marker + "Teacher-".length);
+    zone.label = teacherNames.get(id) ?? `Employee ${id}`;
+  }
   zones.sort((a, b) => a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
-  return { observations, ttess, cycles, settings, zones, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess };
+  // Like the app: with only teachers shared (no campus), just Teacher Profile (and the board).
+  const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
+  const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));
+  return { observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess };
 }
 
 /// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.
@@ -266,6 +281,11 @@ export function zoneKind(zoneName) {
 }
 
 /// "District-x-TTESS-Campus-North-Elementary" → "North Elementary", for zones with no records.
+/// The app's zone-name slug (CloudRecords.slug): anything but letters and digits becomes "-".
+function slug(text) {
+  return text.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 170) || "Unknown";
+}
+
 function zoneLabel(zoneName) {
   if (zoneName.endsWith("Board") || zoneName.endsWith("Board-Numbers")) return "District Leader Board";
   if (zoneName.includes("Person-")) return "Your Profile";
