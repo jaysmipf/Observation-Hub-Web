@@ -101,9 +101,18 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       const board = data.ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
       if (!board) return empty;
       const mine = new Set(data.observations.map((o) => o.school));
-      const best = board.campuses.filter((c) => mine.has(c.campus)).sort((a, b) => a.rank - b.rank)[0];
-      return best ? { value: `#${best.rank}`, caption: `${best.campus}, of ${board.campuses.length} campuses`, detail: board.label }
-        : { value: "–", caption: "Your campuses aren't on the board", detail: board.label };
+      // Best first; ties by name, so a redraw can't swap them.
+      const list = board.campuses.filter((c) => mine.has(c.campus)).sort((a, b) => a.rank - b.rank || a.campus.localeCompare(b.campus));
+      const total = board.campuses.length;
+      if (!list.length) return { value: "–", caption: "Your campuses aren't on the board", detail: board.label };
+      if (list.length === 1) return { value: `#${list[0].rank}`, caption: `${list[0].campus}, of ${total} campuses`, detail: board.label };
+      const listed = list.slice(0, 3).map((c) => `${c.campus} #${c.rank}`).join(", ");
+      if (list.length <= 3) {
+        return { value: list.map((c) => `#${c.rank}`).join(" · "), caption: `Your ${list.length} campuses, of ${total} campuses`, detail: listed };
+      }
+      // Many campuses: how many are in the top half, then the best three.
+      const topHalf = list.filter((c) => c.rank <= Math.floor((total + 1) / 2)).length;
+      return { value: `${topHalf} of ${list.length}`, caption: `Your campuses in the top half, of ${total} campuses`, detail: `Best: ${listed} · + ${list.length - 3} more` };
     },
     trends: () => {
       const m = observationMetrics(s.observations);

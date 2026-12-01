@@ -29,6 +29,8 @@ const $ = (id) => document.getElementById(id);
 
 // "?env=dev" opens the development data for testing once the site uses production.
 const environment = new URLSearchParams(location.search).get("env") === "dev" ? "development" : config.environment;
+// "?code=K7Q4MP2X" (from an invitation) opens Shared With You with the code filled in.
+let linkCode = normalizedCode(new URLSearchParams(location.search).get("code") ?? "");
 const apiToken = config.apiTokens[environment];
 
 CloudKit.configure({
@@ -80,6 +82,9 @@ async function start() {
 
 function signedOut() {
   isSignedIn = false;
+  const note = $("sign-in-code");
+  note.hidden = !linkCode;
+  if (linkCode) note.textContent = `Sign in to accept invitation code ${formattedCode(linkCode)}.`;
   $("signed-in").hidden = true;
   $("signed-out").hidden = false;
   container.whenUserSignsIn().then(signedIn).catch((error) => {
@@ -124,6 +129,7 @@ async function signedIn(user) {
     signedOut();
   });
   showWelcomeIfNeeded();
+  if (linkCode) state.page = "shared";
   cacheKey = `${environment}:${user.userRecordName}`;
   const cached = await cachedZones(cacheKey);
   if (cached) {
@@ -250,7 +256,8 @@ function emptyState() {
 }
 
 function sharedPage() {
-  const textarea = el("textarea", { rows: 4, placeholder: "Paste the invitation here…", "aria-label": "Invitation" });
+  const textarea = el("textarea", { rows: 4, placeholder: "Enter the invitation code (like K7Q4-MP2X) or paste the invitation…", "aria-label": "Invitation code or message" });
+  if (linkCode) textarea.value = formattedCode(linkCode);
   const status = el("span", { className: "muted", role: "status" });
   const accept = el("button", { type: "button", onClick: () => acceptInvitation(textarea, status, accept) }, "Accept Invitation");
 
@@ -269,7 +276,9 @@ function sharedPage() {
   return el("div", {},
     el("section", { className: "card" },
       el("h3", {}, "Accept an Invitation"),
-      el("p", {}, "Paste the invitation message you were sent (it has one or more iCloud links)."),
+      el("p", {}, linkCode
+        ? "Your invitation code is filled in. Choose Accept Invitation."
+        : "Enter the invitation code you were sent, or paste the whole invitation message."),
       textarea,
       el("div", { className: "row" }, accept, status)),
     el("section", { className: "card" },
@@ -290,11 +299,57 @@ function shareIDs(text) {
   return [...new Set([...decoded.matchAll(/icloud\.com\/share\/([A-Za-z0-9_-]+)/g)].map((match) => match[1]))];
 }
 
+// Invitation codes (the app's InvitationCode): 8 characters with no 0/O or 1/I, shown as
+// "K7Q4-MP2X". The code's record in the public database holds the invitation's iCloud links.
+function normalizedCode(text) {
+  // Written out here (not a constant) because the address's code is read before constants are set.
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const code = text.toUpperCase().replace(/[-\s]/g, "");
+  return code.length === 8 && [...code].every((c) => alphabet.includes(c)) ? code : null;
+}
+
+function findCode(text) {
+  const trimmed = text.trim();
+  const param = /[?&]code=([A-Za-z0-9-]+)/.exec(trimmed);
+  if (param && normalizedCode(param[1])) return normalizedCode(param[1]);
+  const dashed = /\b[A-Za-z0-9]{4}-[A-Za-z0-9]{4}\b/.exec(trimmed);
+  if (dashed && normalizedCode(dashed[0])) return normalizedCode(dashed[0]);
+  return trimmed.length <= 10 ? normalizedCode(trimmed) : null;
+}
+
+function formattedCode(code) { return `${code.slice(0, 4)}-${code.slice(4)}`; }
+
+/// The share IDs saved under a code; throws a readable message when it's wrong or expired.
+async function codeShareIDs(code) {
+  const response = await container.publicCloudDatabase.fetchRecords([`invite-${code}`]);
+  const record = response.records?.[0];
+  if (response.hasErrors || !record || record.serverErrorCode) {
+    throw new Error("That invitation code wasn't found. Check the code, or ask for a new invitation.");
+  }
+  const expires = record.fields.expires?.value;
+  if (expires && expires < Date.now()) throw new Error("That invitation code has expired. Ask for a new invitation.");
+  return shareIDs((record.fields.links?.value ?? []).join("\n"));
+}
+
 async function acceptInvitation(textarea, status, button) {
-  const ids = shareIDs(textarea.value);
+  let ids = shareIDs(textarea.value);
   if (ids.length === 0) {
-    status.textContent = "No invitation links were found.";
-    return;
+    const code = findCode(textarea.value);
+    if (!code) {
+      status.textContent = "No invitation code or links were found.";
+      return;
+    }
+    status.textContent = `Looking up ${formattedCode(code)}…`;
+    try {
+      ids = await codeShareIDs(code);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    if (!ids.length) {
+      status.textContent = "That invitation code has no links. Ask for a new invitation.";
+      return;
+    }
   }
   button.disabled = true;
   // A small batch at a time, so one bad link or a large invitation doesn't stop the rest.
@@ -318,7 +373,16 @@ async function acceptInvitation(textarea, status, button) {
     status.textContent = problems.length
       ? `${accepted} of ${ids.length} accepted. The rest couldn't be${firstProblem ? ` (${firstProblem})` : ""}; ask for a new invitation if they're missing.`
       : `Accepted ${ids.length}.`;
-    if (accepted) await refresh();
+    if (accepted) {
+      // The code has done its job; don't fill it in again on the next visit.
+      if (linkCode) {
+        linkCode = null;
+        const url = new URL(location.href);
+        url.searchParams.delete("code");
+        history.replaceState(null, "", url);
+      }
+      await refresh();
+    }
   } catch (error) {
     status.textContent = "";
     showError("Couldn't accept the invitation", error);

@@ -10,34 +10,34 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="styles.css?v=26">
   <script type="importmap">
     {
       "imports": {
-        "./actionsteps.js": "./actionsteps.js?v=25",
-        "./app.js": "./app.js?v=25",
-        "./campusprofile.js": "./campusprofile.js?v=25",
-        "./config.js": "./config.js?v=25",
-        "./coverage.js": "./coverage.js?v=25",
-        "./cycles.js": "./cycles.js?v=25",
-        "./data.js": "./data.js?v=25",
-        "./datatable.js": "./datatable.js?v=25",
-        "./docstatus.js": "./docstatus.js?v=25",
-        "./filters.js": "./filters.js?v=25",
-        "./glance.js": "./glance.js?v=25",
-        "./help.js": "./help.js?v=25",
-        "./guides.js": "./guides.js?v=25",
-        "./leaderboard.js": "./leaderboard.js?v=25",
-        "./lookfors.js": "./lookfors.js?v=25",
-        "./metrics.js": "./metrics.js?v=25",
-        "./names.js": "./names.js?v=25",
-        "./observerprofile.js": "./observerprofile.js?v=25",
-        "./settings.js": "./settings.js?v=25",
-        "./teacherprofile.js": "./teacherprofile.js?v=25",
-        "./theme.js": "./theme.js?v=25",
-        "./trends.js": "./trends.js?v=25",
-        "./ttess.js": "./ttess.js?v=25",
-        "./ui.js": "./ui.js?v=25"
+        "./actionsteps.js": "./actionsteps.js?v=26",
+        "./app.js": "./app.js?v=26",
+        "./campusprofile.js": "./campusprofile.js?v=26",
+        "./config.js": "./config.js?v=26",
+        "./coverage.js": "./coverage.js?v=26",
+        "./cycles.js": "./cycles.js?v=26",
+        "./data.js": "./data.js?v=26",
+        "./datatable.js": "./datatable.js?v=26",
+        "./docstatus.js": "./docstatus.js?v=26",
+        "./filters.js": "./filters.js?v=26",
+        "./glance.js": "./glance.js?v=26",
+        "./help.js": "./help.js?v=26",
+        "./guides.js": "./guides.js?v=26",
+        "./leaderboard.js": "./leaderboard.js?v=26",
+        "./lookfors.js": "./lookfors.js?v=26",
+        "./metrics.js": "./metrics.js?v=26",
+        "./names.js": "./names.js?v=26",
+        "./observerprofile.js": "./observerprofile.js?v=26",
+        "./settings.js": "./settings.js?v=26",
+        "./teacherprofile.js": "./teacherprofile.js?v=26",
+        "./theme.js": "./theme.js?v=26",
+        "./trends.js": "./trends.js?v=26",
+        "./ttess.js": "./ttess.js?v=26",
+        "./ui.js": "./ui.js?v=26"
       }
     }
   </script>
@@ -48,6 +48,7 @@
     <div class="card sign-in-card">
       <h1>Observation Insights</h1>
       <p>Sign in with the Apple Account your district shared Observation Insights with.</p>
+      <p id="sign-in-code" class="code-note" hidden></p>
       <button id="sign-in" type="button" class="apple-button">Sign In with Apple Account</button>
       <!-- Apple's own button, drawn by CloudKit JS; hidden and pressed by the button above. -->
       <div id="apple-sign-in-button" class="ck-button" aria-hidden="true"></div>
@@ -86,6 +87,6 @@
 
   <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>

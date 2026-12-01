@@ -309,3 +309,5 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .goal-met { display: inline-block; background: var(--green); color: white; border-radius: 10px; padding: 2px 10px; font-size: 0.85rem; font-weight: 600; }
 .ring.big { width: 76px; height: 76px; background: conic-gradient(var(--ring, #2a6fcb) calc(var(--progress) * 360deg), var(--chip) 0); }
 .ring.big span { width: 62px; height: 62px; font-size: 1rem; }
+
+.code-note { font-weight: 600; color: var(--blue); }
