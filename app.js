@@ -297,13 +297,28 @@ async function acceptInvitation(textarea, status, button) {
     return;
   }
   button.disabled = true;
-  status.textContent = `Accepting ${ids.length}…`;
+  // A small batch at a time, so one bad link or a large invitation doesn't stop the rest.
+  let accepted = 0;
+  const problems = [];
   try {
-    const response = await container.acceptShares(ids);
-    const failed = response?.hasErrors ? response.errors.length : 0;
-    if (failed) console.warn("acceptShares errors", response.errors);
-    status.textContent = failed ? `${ids.length - failed} accepted, ${failed} couldn't be.` : `Accepted ${ids.length}.`;
-    await refresh();
+    for (let start = 0; start < ids.length; start += 10) {
+      status.textContent = `Accepting ${Math.min(start + 10, ids.length)} of ${ids.length}…`;
+      const batch = ids.slice(start, start + 10);
+      try {
+        const response = await container.acceptShares(batch);
+        const failed = response?.hasErrors ? response.errors : [];
+        failed.forEach((e) => problems.push(e));
+        accepted += batch.length - failed.length;
+      } catch (error) {
+        problems.push(error);
+      }
+    }
+    if (problems.length) console.warn("acceptShares problems", problems);
+    const firstProblem = problems[0]?.reason ?? problems[0]?.ckErrorCode ?? problems[0]?.message ?? "";
+    status.textContent = problems.length
+      ? `${accepted} of ${ids.length} accepted. The rest couldn't be${firstProblem ? ` (${firstProblem})` : ""}; ask for a new invitation if they're missing.`
+      : `Accepted ${ids.length}.`;
+    if (accepted) await refresh();
   } catch (error) {
     status.textContent = "";
     showError("Couldn't accept the invitation", error);
