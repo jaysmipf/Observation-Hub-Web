@@ -161,7 +161,7 @@ th { font-weight: 600; color: var(--muted); font-size: 0.9rem; }
 .change.down { color: #c62828; }
 .change.neutral { color: var(--muted); }
 
-.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
 .card-grid .card { margin-bottom: 0; }
 @media (max-width: 520px) { .card-grid { grid-template-columns: 1fr; } }
 .card-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
