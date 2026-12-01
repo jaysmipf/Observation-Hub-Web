@@ -114,6 +114,9 @@ window.addEventListener("focus", async () => {
   } catch { /* still signed out */ }
 });
 
+/// The signed-in person's name, for messages about the wrong Apple Account.
+let signedInName = "";
+
 async function signedIn(user) {
   if (isSignedIn) return;
   isSignedIn = true;
@@ -121,6 +124,7 @@ async function signedIn(user) {
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   const name = [user.nameParts?.givenName, user.nameParts?.familyName].filter(Boolean).join(" ");
+  signedInName = name;
   $("user-name").textContent = name ? ` · ${name}` : "";
   container.whenUserSignsOut().then(async () => {
     // A shared computer shouldn't keep the last person's data.
@@ -331,6 +335,17 @@ async function codeShareIDs(code) {
   return shareIDs((record.fields.links?.value ?? []).join("\n"));
 }
 
+/// Plain words for invitations that couldn't be accepted. CloudKit says "share not found"
+/// when a share wasn't made for this Apple Account (or was removed), so say that.
+function acceptProblemMessage(accepted, total) {
+  const account = signedInName ? `the Apple Account you're signed in with (${signedInName})` : "the Apple Account you're signed in with";
+  if (accepted === 0) {
+    return `This invitation wasn't sent to ${account}, or it was taken back. Sign out and sign in with the Apple Account the invitation was sent to, or ask the person who shared it for a new invitation.`;
+  }
+  const missing = total - accepted;
+  return `Accepted ${accepted} of ${total}. ${missing === 1 ? "1 item wasn't" : `${missing} items weren't`} shared with ${account}, or ${missing === 1 ? "was" : "were"} taken back; ask the person who shared them for a new invitation if something's missing.`;
+}
+
 async function acceptInvitation(textarea, status, button) {
   let ids = shareIDs(textarea.value);
   if (ids.length === 0) {
@@ -369,10 +384,7 @@ async function acceptInvitation(textarea, status, button) {
       }
     }
     if (problems.length) console.warn("acceptShares problems", problems);
-    const firstProblem = problems[0]?.reason ?? problems[0]?.ckErrorCode ?? problems[0]?.message ?? "";
-    status.textContent = problems.length
-      ? `${accepted} of ${ids.length} accepted. The rest couldn't be${firstProblem ? ` (${firstProblem})` : ""}; ask for a new invitation if they're missing.`
-      : `Accepted ${ids.length}.`;
+    status.textContent = problems.length ? acceptProblemMessage(accepted, ids.length) : `Accepted ${ids.length}.`;
     if (accepted) {
       // The code has done its job; don't fill it in again on the next visit.
       if (linkCode) {
