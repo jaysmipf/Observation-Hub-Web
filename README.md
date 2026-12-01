@@ -14,7 +14,7 @@ no build step: edit the files and push.
    changes are fetched after the first visit; cleared on sign out. Filters like the app's:
    Campus, Observer, Teacher, Grade, Subject (each narrowed by the others), dates (All Dates,
    This School Year, This Month, Last 30 Days, custom), Hide Unscored (on by default).
-   Shared With You: accept + what's shared.
+   Shared With You: accept (an invitation code or the pasted message) + what's shared.
 3. **Done: Trends:** tiles for the latest period with changes, This School Year vs. Last,
    Metrics by <Group By> (collapsed to its Grand Total), and the charts. At a Glance comes last,
    once the pages its cards open exist. Then move to Production (`?env=dev` keeps development).
@@ -33,6 +33,15 @@ no build step: edit the files and push.
    Document Status, school years and PM Routines in the date menu), Settings (Display: Hide
    Unscored, Hide Unreleased, Shown Campuses, District Colors; Your Name and Goal), Help and the
    first-visit welcome, the weekly goal card, and the app's chart colors (`theme.js`).
+9. **Done:** phone layout (☰ Menu drawer, swipeable filter row, two tiles across, cards fit the
+   screen); bolder sidebar section headings; invitations accepted 10 at a time with plain
+   wording for the wrong Apple Account; **invitation codes** (`?code=K7Q4MP2X` links fill the
+   code in after sign-in; the code's `InvitationCode` record in the **public database** holds
+   the share links); Leader Board card for several campuses; teacher-only shares match the app
+   (named by teacher, only Teacher Profile, no Observations and T-TESS card for one teacher).
+
+**Not on the website yet:** PDF export, Copy as Image, Saved Views, Data Table column dragging,
+full-screen cards, and the richer chart callouts.
 
 ## Files
 
@@ -72,8 +81,9 @@ Calculations copy the app's rules; when a rule changes in the app, change it her
 
 1. In a build of the app from Bitrig (iCloud Development), share a test district's campus with
    the second Apple Account and copy the invitation.
-2. Open https://dashboard.r6tsl.org, sign in with the second Apple Account, paste the
-   invitation, and choose Accept Invitation.
+2. Open the website link in the invitation (or https://dashboard.r6tsl.org/?env=dev), sign in
+   with the second Apple Account, and choose Accept Invitation (the code is filled in; or paste
+   the invitation).
 3. The campus should be listed with its counts, and the weekly chart should match the app's
    Trends counts by week.
 
@@ -81,5 +91,7 @@ Calculations copy the app's rules; when a rule changes in the app, change it her
 
 The site uses **Production** (data shared from TestFlight or App Store builds). Add `?env=dev`
 to the address (https://dashboard.r6tsl.org/?env=dev) for **Development** (data shared from
-builds run in Bitrig). Invitations only work in the environment they were made in. Each
+builds run in Bitrig). Invitations and codes only work in the environment they were made in
+(the app adds `env=dev` to the website link in builds from Bitrig). The `InvitationCode`
+record type must be deployed to Production for codes from TestFlight builds. Each
 environment has its own web key in `config.js` (`apiTokens`).

@@ -7,7 +7,8 @@ const articles = [
   {
     title: "Getting Around",
     body: [
-      "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page.",
+      "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a phone, open the pages with **☰ Menu** beside the page title.",
+      "If only certain teachers were shared with you (no campus), you see their **Teacher Profile**, plus the Leader Board if it was shared.",
       "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
       "Click a period on a chart (a week, month, or PM Routine) to filter to those dates; click it again to clear. Click a row in a Metrics by… table to filter to that campus, observer, or teacher.",
     ],
@@ -48,7 +49,7 @@ const articles = [
     title: "Coverage and the Leader Board",
     body: [
       "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited.",
-      "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal.",
+      "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal. With several campuses, At a Glance lists each one's rank, or with four or more, how many are in the top half.",
     ],
   },
   {
@@ -71,6 +72,7 @@ const articles = [
     title: "Signing In",
     body: [
       "Use the Apple Account the district's invitation was sent to. You don't need an Apple device; an Apple Account made with any email works.",
+      "If accepting says the invitation wasn't sent to your Apple Account, sign out and sign in with the account it was sent to, or ask for a new invitation.",
       "If sign-in says \"Authentication Error\", your account may use Advanced Data Protection: turn on iCloud › Access iCloud Data on the Web on one of your Apple devices, then try again.",
     ],
   },
