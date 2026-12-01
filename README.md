@@ -63,30 +63,6 @@ full-screen cards, and the richer chart callouts.
 
 Calculations copy the app's rules; when a rule changes in the app, change it here too.
 
-## One-time setup
-
-1. **CloudKit web token** (CloudKit Console › the Observation Insights container ›
-   Development › Tokens & Keys › API Tokens › +):
-   - Name: Website
-   - Sign In Callback: Post Message
-   - Allowed Origins: `https://dashboard.r6tsl.org`
-   - Copy the token into `config.js` (`apiToken`).
-2. **GitHub repository**: a new public repository (for example `observation-insights-web`),
-   with this folder pushed to its `main` branch.
-3. **GitHub Pages**: repository Settings › Pages › Deploy from a branch › `main` / root.
-   Custom domain: `dashboard.r6tsl.org`, then Enforce HTTPS once it's offered.
-4. **DNS** (where r6tsl.org is managed): a CNAME record `dashboard` → `<github-user>.github.io`.
-
-## Testing phase 1
-
-1. In a build of the app from Bitrig (iCloud Development), share a test district's campus with
-   the second Apple Account and copy the invitation.
-2. Open the website link in the invitation (or https://dashboard.r6tsl.org/?env=dev), sign in
-   with the second Apple Account, and choose Accept Invitation (the code is filled in; or paste
-   the invitation).
-3. The campus should be listed with its counts, and the weekly chart should match the app's
-   Trends counts by week.
-
 ## Environments
 
 The site uses **Production** (data shared from TestFlight or App Store builds). Add `?env=dev`
