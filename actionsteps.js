@@ -51,7 +51,8 @@ export function actionStepsPage({ data, view, setView }) {
   const overrides = settings.categoryOverrides ?? {};
   const observations = applyFilters(data.observations, settings);
   const assignments = observations.flatMap((o) => o.actionSteps.map((step) => ({
-    step: step.name, phase: step.phase, category: categoryFor(step.name, overrides), campus: o.school, date: o.date,
+    // The phase set in the app's Action Step Mapping, if the district changed it.
+    step: step.name, phase: settings.phaseOverrides?.[normalize(step.name)] ?? step.phase, category: categoryFor(step.name, overrides), campus: o.school, date: o.date,
     subject: o.subject || "Not Set", hour: clockMinutes(o.beginTime) != null ? Math.floor(clockMinutes(o.beginTime) / 60) : null,
   })));
 
