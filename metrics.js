@@ -248,7 +248,7 @@ export function compareGrades(a, b) {
   return rank(a) - rank(b) || a.localeCompare(b);
 }
 
-const gradeBandNames = ["Elementary School", "Intermediate School", "Middle School", "High School", "Other"];
+const gradeBandNames = ["Elementary School", "Intermediate School", "Middle School", "Junior High School", "High School", "Other"];
 
 export function gradeBand(campus, settings) {
   const chosen = settings.gradeBands[campus.toLowerCase()];
@@ -257,6 +257,7 @@ export function gradeBand(campus, settings) {
   if (name.includes("elementary")) return "Elementary School";
   if (name.includes("intermediate")) return "Intermediate School";
   if (name.includes("middle")) return "Middle School";
+  if (name.includes("junior high") || name.includes("jr. high") || name.includes("jr high")) return "Junior High School";
   if (name.includes("high")) return "High School";
   return "Other";
 }
