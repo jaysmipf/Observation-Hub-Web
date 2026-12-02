@@ -3,7 +3,7 @@
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
 import { el, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
-import { networkDays, holidayDays, routinePeriods, compareGrades } from "./metrics.js";
+import { networkDays, holidayDays, holidaysFor, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 
@@ -39,7 +39,8 @@ export function cycleRecord(raw, settings) {
 /// The sheet's formula: Complete with a follow-up date; Feedback Delayed when feedback hasn't
 /// happened 2+ school days after the observation; Follow-Up Delayed 2+ school days after
 /// feedback; otherwise Assigned (feedback given) or In Progress.
-export function cycleStatus(record, holidays, today = new Date()) {
+export function cycleStatus(record, allHolidays, today = new Date()) {
+  const holidays = holidaysFor(record.campus, allHolidays);
   if (!record.observationDate) return "Observation Date Blank";
   if (record.followUpDate) return "Complete";
   if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= 2) return "Feedback Delayed";

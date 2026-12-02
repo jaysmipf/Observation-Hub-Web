@@ -4,7 +4,7 @@
 // Not Released by Observer, and Document Status by <Group By>.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, seriesColor } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, groupings, groupValue } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, holidaysFor, groupings, availableGroupings, groupValue } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { periodBar } from "./trends.js";
@@ -31,9 +31,10 @@ function statusDate(item) {
 }
 
 /// School days from the observation to the teacher viewing it.
-function daysToView(item, holidays) {
+function daysToView(item, allHolidays) {
   if (documentState(item) !== "viewed" || !item.date) return null;
   const viewed = statusDate(item);
+  const holidays = holidaysFor(item.school, allHolidays);
   return viewed ? Math.max(networkDays(item.date, viewed, holidays) - 1, 0) : null;
 }
 
@@ -61,7 +62,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const viewDays = items.map((item) => daysToView(item, holidays)).filter((d) => d != null);
   const histogram = dayBuckets.map(() => 0);
   viewDays.forEach((d) => { histogram[bucketFor(d)] += 1; });
-  const waited = (date) => (date ? Math.max(networkDays(date, today, holidays) - 1, 0) : null);
+  const waited = (date, campus) => (date ? Math.max(networkDays(date, today, holidaysFor(campus, holidays)) - 1, 0) : null);
 
   // Tiles
   const total = Math.max(items.length, 1);
@@ -128,7 +129,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const lateTint = (waitedDays, index) => (waitedDays != null && waitedDays > 5 ? { [index]: "late" } : {});
   const dateTitle = ttess ? "Evaluated" : "Observed";
 
-  const notReleased = items.filter((i) => documentState(i) === "notReleased").map((i) => ({ item: i, waited: waited(i.date) }))
+  const notReleased = items.filter((i) => documentState(i) === "notReleased").map((i) => ({ item: i, waited: waited(i.date, i.school) }))
     .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Not Released"),
@@ -159,7 +160,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
           .map(([name, e]) => ({ cells: [name, e.count.toLocaleString(), String(e.oldest)], sort: [name, e.count, e.oldest], tints: lateTint(e.oldest, 2) })))));
   }
 
-  const released = items.filter((i) => documentState(i) === "released").map((i) => ({ item: i, released: statusDate(i), waited: waited(statusDate(i)) }))
+  const released = items.filter((i) => documentState(i) === "released").map((i) => ({ item: i, released: statusDate(i), waited: waited(statusDate(i), i.school) }))
     .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Released, Not Viewed"),
@@ -179,7 +180,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
 
 /// Document Status by <Group By>, with a Grand Total.
 function groupTable(items, settings, view, setView, nouns, holidays) {
-  const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
+  const grouping = availableGroupings(settings).find((g) => g.key === view.grouping) ?? groupings[0];
   const groups = new Map();
   for (const item of items) {
     const name = groupValue(grouping, item, settings);
@@ -201,7 +202,7 @@ function groupTable(items, settings, view, setView, nouns, holidays) {
   };
   const names = [...groups.keys()].sort((a, b) => compareValues(grouping.key, a, b));
   const picker = el("select", { "aria-label": "Group By", onChange: (e) => setView({ grouping: e.target.value }) },
-    groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
+    availableGroupings(settings).map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, `Document Status by ${grouping.title}`), el("label", { className: "check" }, "Group By", picker)),
     table([{ title: grouping.title }, { title: nouns[0].toUpperCase() + nouns.slice(1), numeric: true }, { title: "Viewed", numeric: true },

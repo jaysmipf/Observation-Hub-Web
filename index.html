@@ -10,36 +10,36 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=34">
+  <link rel="stylesheet" href="styles.css?v=35">
   <script type="importmap">
     {
       "imports": {
-        "./actionsteps.js": "./actionsteps.js?v=34",
-        "./app.js": "./app.js?v=34",
-        "./campusprofile.js": "./campusprofile.js?v=34",
-        "./config.js": "./config.js?v=34",
-        "./coverage.js": "./coverage.js?v=34",
-        "./cycles.js": "./cycles.js?v=34",
-        "./data.js": "./data.js?v=34",
-        "./datatable.js": "./datatable.js?v=34",
-        "./docstatus.js": "./docstatus.js?v=34",
-        "./filters.js": "./filters.js?v=34",
-        "./glance.js": "./glance.js?v=34",
-        "./help.js": "./help.js?v=34",
-        "./guides.js": "./guides.js?v=34",
-        "./leaderboard.js": "./leaderboard.js?v=34",
-        "./lookfors.js": "./lookfors.js?v=34",
-        "./metrics.js": "./metrics.js?v=34",
-        "./names.js": "./names.js?v=34",
-        "./observerprofile.js": "./observerprofile.js?v=34",
-        "./sample.js": "./sample.js?v=34",
-        "./settings.js": "./settings.js?v=34",
-        "./storage.js": "./storage.js?v=34",
-        "./teacherprofile.js": "./teacherprofile.js?v=34",
-        "./theme.js": "./theme.js?v=34",
-        "./trends.js": "./trends.js?v=34",
-        "./ttess.js": "./ttess.js?v=34",
-        "./ui.js": "./ui.js?v=34"
+        "./actionsteps.js": "./actionsteps.js?v=35",
+        "./app.js": "./app.js?v=35",
+        "./campusprofile.js": "./campusprofile.js?v=35",
+        "./config.js": "./config.js?v=35",
+        "./coverage.js": "./coverage.js?v=35",
+        "./cycles.js": "./cycles.js?v=35",
+        "./data.js": "./data.js?v=35",
+        "./datatable.js": "./datatable.js?v=35",
+        "./docstatus.js": "./docstatus.js?v=35",
+        "./filters.js": "./filters.js?v=35",
+        "./glance.js": "./glance.js?v=35",
+        "./help.js": "./help.js?v=35",
+        "./guides.js": "./guides.js?v=35",
+        "./leaderboard.js": "./leaderboard.js?v=35",
+        "./lookfors.js": "./lookfors.js?v=35",
+        "./metrics.js": "./metrics.js?v=35",
+        "./names.js": "./names.js?v=35",
+        "./observerprofile.js": "./observerprofile.js?v=35",
+        "./sample.js": "./sample.js?v=35",
+        "./settings.js": "./settings.js?v=35",
+        "./storage.js": "./storage.js?v=35",
+        "./teacherprofile.js": "./teacherprofile.js?v=35",
+        "./theme.js": "./theme.js?v=35",
+        "./trends.js": "./trends.js?v=35",
+        "./ttess.js": "./ttess.js?v=35",
+        "./ui.js": "./ui.js?v=35"
       }
     }
   </script>
@@ -67,6 +67,9 @@
       <button id="sidebar-close" type="button" class="sidebar-close" aria-label="Close Menu">Done</button>
       <h1>Observation Insights</h1>
       <p class="view-only">View Only<span id="user-name" class="muted"></span></p>
+      <label id="district-picker" class="district-picker" hidden>District
+        <select id="district-select" aria-label="District"></select>
+      </label>
       <ul id="page-list"></ul>
       <div class="sidebar-footer">
         <button id="sign-out" type="button" class="secondary">Sign Out</button>
@@ -90,6 +93,6 @@
 
   <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=34"></script>
+  <script type="module" src="app.js?v=35"></script>
 </body>
 </html>

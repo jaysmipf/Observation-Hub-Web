@@ -5,7 +5,7 @@
 // table keeps its own settings.
 
 import { el, info } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, groupValue, tierFor } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
 import { storage } from "./storage.js";
@@ -236,7 +236,7 @@ export function dataTablePage({ data, view, setView, rerender, ttess = false }) 
   const { settings } = data;
   const all = ttess ? data.ttess : data.observations;
   const observations = ttess ? filteredTTESS(data) : applyFilters(all, settings);
-  const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
+  const grouping = availableGroupings(settings).find((g) => g.key === view.grouping) ?? groupings[0];
   const grainTitle = { week: "Week", month: "Month", pmRoutine: "PM Routine" }[view.grain];
   const columns = availableColumns(grouping, grainTitle, settings);
   const hidden = new Set(table.hidden[columnView()]);
@@ -248,7 +248,7 @@ export function dataTablePage({ data, view, setView, rerender, ttess = false }) 
 
   // Toolbar: Group By, view, columns, heatmap, compact, export
   const groupPicker = el("select", { "aria-label": "Group By", onChange: (e) => setView({ grouping: e.target.value }) },
-    groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
+    availableGroupings(settings).map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
   const modeValue = table.mode === "periods" || table.compare ? view.grain : table.mode;
   const viewPicker = el("select", { "aria-label": "Period", onChange: (e) => {
     const value = e.target.value;

@@ -4,7 +4,7 @@
 // Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
 
 import { el, tile, headline, info, table } from "./ui.js";
-import { routinePeriods, networkDays, holidayDays, addDays, startOfDay, tierFor, gradeBand } from "./metrics.js";
+import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
 import { displayName } from "./names.js";
@@ -143,7 +143,7 @@ export function coveragePage({ data, view, setView }) {
   page.append(el("section", { className: "card" }, el("h3", {}, `Not ${Verb}`),
     notObserved.length
       ? table(columns, notObserved.map((t) => {
-        const since = t.last ? networkDays(t.last, today, holidays) : null;
+        const since = t.last ? networkDays(t.last, today, holidaysFor(t.campus, holidays)) : null;
         const cells = [t.name, t.campus];
         const sort = [t.name, t.campus];
         if (showsTiers) {

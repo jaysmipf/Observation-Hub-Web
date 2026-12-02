@@ -182,8 +182,20 @@ export function shortName(period, grain) {
 
 // MARK: School days
 
-/// Each day off from Holidays & Breaks, as start-of-day times.
+/// All Districts: each campus's own district's days off (set by buildData), so an observation's
+/// or feedback cycle record's school days follow its district, like the app's SchoolCalendar.
+let campusHolidays = new Map();
+export function setCampusHolidays(map) { campusHolidays = map; }
+
+/// The days off for something at this campus: its district's in All Districts, otherwise `fallback`.
+export function holidaysFor(campus, fallback) {
+  return campusHolidays.get(campus) ?? fallback;
+}
+
+/// Each day off from Holidays & Breaks, as start-of-day times. In All Districts, the days every
+/// district is off (for counts that span districts, like a week's school days).
 export function holidayDays(settings) {
+  if (settings.holidaySet) return settings.holidaySet;
   const days = new Set();
   for (const holiday of settings.holidays ?? []) {
     let day = startOfDay(new Date(holiday.start * 1000));
@@ -266,6 +278,14 @@ export const gradeBandRank = (band) => {
   const index = gradeBandNames.indexOf(band);
   return index < 0 ? 99 : index;
 };
+
+/// All Districts groups by District first (FilterDimension.district in the app).
+export const districtGrouping = { key: "district", title: "District", plural: "Districts", value: (o, settings) => settings.districtByCampus?.[o.school] ?? "" };
+
+/// The Group By choices offered: District first in All Districts.
+export function availableGroupings(settings) {
+  return settings?.isAllDistricts ? [districtGrouping, ...groupings] : groupings;
+}
 
 /// The Group By choices on Trends' table (FilterDimension.groupings in the app).
 export const groupings = [

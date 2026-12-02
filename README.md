@@ -44,6 +44,13 @@ no build step: edit the files and push.
     fictional Sample District as a district leader would see it (every campus, the Leader Board
     with numbers, Observer Profiles). See "The public sample" below.
 
+11. **Done: All Districts** (like the app): with campuses from two or more of the owner's
+    districts, a District menu in the sidebar shows one district on its own (its own settings,
+    calendar, PM Routines, Leader Board, profiles) or All Districts (grouped by District, a
+    District filter, same-named campuses labeled with their district, each item's own district
+    holidays, Week and Month only, no profiles or Leader Board). `districtOfZone` in `data.js`
+    reads the district from the zone name; copies from newer app builds carry `districtName`.
+
 **Not on the website yet:** PDF export, Copy as Image, Saved Views, Data Table column dragging,
 full-screen cards, and the richer chart callouts.
 

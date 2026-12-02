@@ -318,3 +318,7 @@ a.button-link { display: inline-block; background: var(--blue); color: #fff; pad
   .data-grid { max-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* The district menu for people with campuses from two or more districts. */
+.district-picker { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 12px; font-size: 0.8rem; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: 0.06em; }
+.district-picker select { font-size: 0.95rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }

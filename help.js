@@ -10,6 +10,7 @@ const articles = [
     body: [
       "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a phone, open the pages with **☰ Menu** beside the page title.",
       "If only certain teachers were shared with you (no campus), you see their **Teacher Profile**, plus the Leader Board if it was shared.",
+      "If campuses from more than one district are shared with you, a **District** menu appears in the sidebar. Choose a district to see it on its own, with its own calendar and PM Routines, or **All Districts** to see them together, grouped by District. Profiles and the Leader Board are in each district.",
       "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
       "Click a period on a chart (a week, month, or PM Routine) to filter to those dates; click it again to clear. Click a row in a Metrics by… table to filter to that campus, observer, or teacher.",
     ],

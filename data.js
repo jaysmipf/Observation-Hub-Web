@@ -3,6 +3,7 @@
 // plain objects. Mirrors the app's SharedSync: read-only, notes never arrive.
 
 import { rawName, displayName, setNameCorrections } from "./names.js";
+import { holidayDays, setCampusHolidays } from "./metrics.js";
 
 // MARK: Browser cache
 
@@ -124,11 +125,44 @@ export function throwIfErrors(response) {
 /// Everything the pages use, from the cached zones: observations, T-TESS evaluations, and
 /// feedback cycle records (removed ones left out, like the app), the shared settings combined,
 /// and a summary of each shared zone.
-export function buildData(cache) {
+export function buildData(cache, districtChoice = "all") {
+  const allZones = Object.values(cache?.zones ?? {});
+  // Each of the owner's districts (from the zone names), named from its settings copies.
+  const names = new Map();
+  for (const zone of allZones) {
+    const id = districtOfZone(zone.zoneID.zoneName);
+    const name = zone.records["campus-lookups"]?.payload?.districtName;
+    if (!names.has(id) || (name && !names.get(id))) names.set(id, name ?? "");
+  }
+  const districts = [...names].map(([id, name]) => ({ id, name: name || displayNameFromID(id) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  // With two or more districts: one district on its own, or All Districts (the default).
+  const multiple = districts.length >= 2;
+  const choice = multiple && districts.some((d) => d.id === districtChoice) ? districtChoice : "all";
+  const isAllDistricts = multiple && choice === "all";
+  const included = (zone) => !multiple || isAllDistricts || districtOfZone(zone.zoneID.zoneName) === choice;
+  const districtName = (id) => districts.find((d) => d.id === id)?.name ?? displayNameFromID(id);
+
+  // All Districts: a campus name used in more than one district gets its district's name.
+  const owners = new Map();
+  if (isAllDistricts) {
+    for (const zone of allZones) {
+      const id = districtOfZone(zone.zoneID.zoneName);
+      for (const record of Object.values(zone.records)) {
+        const item = record.payload;
+        const campus = item?.school ?? item?.details?.school ?? item?.campus;
+        if (!campus || typeof campus !== "string") continue;
+        if (!owners.has(campus)) owners.set(campus, new Set());
+        owners.get(campus).add(id);
+      }
+    }
+  }
+  const named = (campus, id) => (isAllDistricts && campus && (owners.get(campus)?.size ?? 0) > 1 ? `${campus} (${districtName(id)})` : campus);
+
   const observations = [];
   const ttess = [];
   const cycles = [];
-  const settingsCopies = [];
+  const copiesByDistrict = new Map();
   const zones = [];
   // The Leader Board's ranks, and with "Include Numbers" each campus's counts too.
   let ranking = null;
@@ -137,42 +171,61 @@ export function buildData(cache) {
   let myAccess = null;
 
   // Settings first: name corrections decide how every name is shown.
-  for (const zone of Object.values(cache?.zones ?? {})) {
+  for (const zone of allZones.filter(included)) {
+    const id = districtOfZone(zone.zoneID.zoneName);
     for (const [name, record] of Object.entries(zone.records)) {
-      if (name === "campus-lookups" && record.payload) settingsCopies.push(record.payload);
+      if (name === "campus-lookups" && record.payload) {
+        if (!copiesByDistrict.has(id)) copiesByDistrict.set(id, []);
+        copiesByDistrict.get(id).push(record.payload);
+      }
+      // The Leader Board and profiles belong to one district; All Districts doesn't show them.
+      if (isAllDistricts) continue;
       if (name === "leadership-ranking" && record.payload) ranking = record.payload;
       if (name === "leadership-ranking-numbers" && record.payload) rankingNumbers = record.payload;
       if (name === "viewer-access" && record.payload) myAccess = record.payload;
     }
   }
-  const settings = mergeSettings(settingsCopies);
+  const settings = isAllDistricts ? combinedSettings(copiesByDistrict, named) : mergeSettings([...copiesByDistrict.values()].flat());
   setNameCorrections(settings.nameCorrections);
+  const campusHolidays = new Map();
+  const districtByCampus = {};
 
-  for (const zone of Object.values(cache?.zones ?? {})) {
+  for (const zone of allZones) {
     const counts = { observations: 0, ttess: 0, cycles: 0 };
     let label = "";
+    const id = districtOfZone(zone.zoneID.zoneName);
+    const keep = included(zone);
+    const note = (campus) => {
+      if (!isAllDistricts || !campus) return campus;
+      const shown = named(campus, id);
+      districtByCampus[shown] = districtName(id);
+      if (settings.holidaysByDistrict?.has(id)) campusHolidays.set(shown, settings.holidaysByDistrict.get(id));
+      return shown;
+    };
     for (const [name, record] of Object.entries(zone.records)) {
       const item = record.payload;
       if (!item) continue;
       if (name.startsWith("obs-")) {
         if (item.removedOn != null) continue;
-        observations.push(observation(item));
         counts.observations += 1;
         label ||= item.school;
+        if (keep) observations.push({ ...observation(item), school: note(item.school) });
       } else if (name.startsWith("ttess-")) {
         if (item.details?.removedOn != null) continue;
-        ttess.push({ ...observation(item.details), ratings: item.ratings ?? {} });
         counts.ttess += 1;
         label ||= item.details?.school;
+        if (keep) ttess.push({ ...observation(item.details), school: note(item.details?.school), ratings: item.ratings ?? {} });
       } else if (name.startsWith("til-")) {
-        cycles.push(item);
         counts.cycles += 1;
         label ||= item.campus;
+        if (keep) cycles.push({ ...item, campus: note(item.campus) });
       }
     }
     const zoneName = zone.zoneID.zoneName;
-    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts });
+    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts, district: multiple ? districtName(id) : "" });
   }
+  setCampusHolidays(campusHolidays);
+  if (isAllDistricts) settings.districtByCampus = districtByCampus;
   // Teacher shares are named by the teacher (a feedback cycles zone may have no records, and
   // the others would show the campus). Zone names hold the Employee ID as the app's slug.
   const teacherNames = new Map();
@@ -185,11 +238,61 @@ export function buildData(cache) {
     const id = zone.zoneName.slice(marker + "Teacher-".length);
     zone.label = teacherNames.get(id) ?? `Employee ${id}`;
   }
-  zones.sort((a, b) => a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
+  zones.sort((a, b) => a.district.localeCompare(b.district) || a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
   // Like the app: with only teachers shared (no campus), just Teacher Profile (and the board).
   const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
   const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));
-  return { observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares, ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess };
+  return {
+    observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
+    ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
+    districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts,
+  };
+}
+
+/// The district a zone belongs to (District.id(fromZone:) in the app):
+/// "District-texas-school-isd-Campus-North-Elementary" → "texas-school-isd".
+export function districtOfZone(zoneName) {
+  if (!zoneName.startsWith("District-")) return "";
+  const rest = zoneName.slice("District-".length);
+  const markers = ["-TTESS-Campus-", "-Cycles-Campus-", "-Campus-", "-TTESS-Teacher-", "-Cycles-Teacher-", "-Tier-Teacher-",
+    "-Teacher-", "-Board-Numbers", "-Board", "-Person-", "-Lookups", "-Notes"];
+  let best = -1;
+  for (const marker of markers) {
+    const index = rest.indexOf(marker);
+    if (index > 0 && (best < 0 || index < best)) best = index;
+  }
+  return best > 0 ? rest.slice(0, best) : rest;
+}
+
+/// "texas-school-isd" → "Texas School ISD", when a district's copies don't carry its name.
+function displayNameFromID(id) {
+  return id.split("-").map((word) => (["isd", "cisd", "msd"].includes(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
+}
+
+/// All Districts' settings (the app's loadCombined): each district's copies merged on their own,
+/// then combined. Campus names follow `named`; holidays stay per district (`holidaysByDistrict`),
+/// with the days every district is off for counts that span them; no PM Routines.
+function combinedSettings(copiesByDistrict, named) {
+  const all = mergeSettings([...copiesByDistrict.values()].flat());
+  all.isAllDistricts = true;
+  all.routines = [];
+  all.roster = [];
+  all.gradeBands = {};
+  all.holidaysByDistrict = new Map();
+  let everyoneOff = null;
+  let starts = [];
+  for (const [id, copies] of copiesByDistrict) {
+    const own = mergeSettings(copies);
+    const days = holidayDays(own);
+    all.holidaysByDistrict.set(id, days);
+    everyoneOff = everyoneOff == null ? new Set(days) : new Set([...everyoneOff].filter((day) => days.has(day)));
+    for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id) });
+    for (const [campus, band] of Object.entries(own.gradeBands)) all.gradeBands[named(campus, id).toLowerCase()] = band;
+    if (own.schoolYearStart) starts.push(own.schoolYearStart);
+  }
+  all.holidaySet = everyoneOff ?? new Set();
+  all.schoolYearStart = starts.length ? new Date(Math.min(...starts)) : null;
+  return all;
 }
 
 /// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.

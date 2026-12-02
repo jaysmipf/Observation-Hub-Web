@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
-  tierFor, newTeacherStatus, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  tierFor, newTeacherStatus, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
@@ -157,7 +157,7 @@ function yearOverYear(observations) {
 }
 
 function metricsTable(observations, settings, view, setView) {
-  const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
+  const grouping = availableGroupings(settings).find((g) => g.key === view.grouping) ?? groupings[0];
   const showsTeachers = grouping.key !== "teacher";
   const groups = new Map();
   for (const observation of observations) {
@@ -188,7 +188,7 @@ function metricsTable(observations, settings, view, setView) {
   })) : []), row("Grand Total", observations, true)];
 
   const picker = el("select", { "aria-label": "Group By", onChange: (event) => setView({ grouping: event.target.value }) },
-    groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
+    availableGroupings(settings).map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
   return el("section", { className: "card" },
     el("div", { className: "card-title" },
       el("h3", {}, `Metrics by ${grouping.title}`),

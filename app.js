@@ -64,6 +64,30 @@ const state = {
 };
 let cacheKey = "";
 let isSignedIn = false;
+/// The shared zones as last loaded, so choosing another district rebuilds without fetching.
+let lastCache = null;
+const districtKey = "observationInsightsDistrict";
+
+/// Builds the pages' data for the chosen district (or All Districts). All Districts groups by
+/// District and has no PM Routines; one district groups by Campus.
+function rebuild(cache) {
+  lastCache = cache;
+  state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
+  if (state.data.isAllDistricts) {
+    if (state.view.grouping === "campus") state.view.grouping = "district";
+    if (state.view.grain === "pmRoutine") state.view.grain = "week";
+  } else if (state.view.grouping === "district") {
+    state.view.grouping = "campus";
+  }
+}
+
+function chooseDistrict(choice) {
+  storage.setItem(districtKey, choice);
+  filters.selections = {};
+  save();
+  rebuild(lastCache);
+  render();
+}
 
 function setView(changes) {
   Object.assign(state.view, changes);
@@ -132,7 +156,7 @@ async function signedIn(user) {
   container.whenUserSignsOut().then(async () => {
     // A shared computer shouldn't keep the last person's data.
     await clearCache();
-    state.data = buildData(null);
+    rebuild(null);
     signedOut();
   });
   showWelcomeIfNeeded();
@@ -140,7 +164,7 @@ async function signedIn(user) {
   cacheKey = `${environment}:${user.userRecordName}`;
   const cached = await cachedZones(cacheKey);
   if (cached) {
-    state.data = buildData(cached);
+    rebuild(cached);
     render();
   }
   await refresh();
@@ -168,7 +192,7 @@ async function startSample() {
   if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
   $("sync-status").textContent = "Loading the sample…";
   try {
-    state.data = buildData(await loadSample());
+    rebuild(await loadSample());
     state.data.ranking = sampleRanking(state.data);
     state.data.hasRankingNumbers = state.data.ranking != null;
     $("sync-status").textContent = "Sample data";
@@ -189,7 +213,7 @@ async function refresh() {
     const cache = await refreshZones(database, cacheKey, (done, total) => {
       $("sync-status").textContent = `Updating ${done} of ${total}…`;
     });
-    state.data = buildData(cache);
+    rebuild(cache);
     $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
     $("sync-status").textContent = "";
@@ -232,7 +256,9 @@ function visiblePages() {
 /// The app's rule (ContentView.isAvailable): campus pages need a campus share; Teacher Profile
 /// needs a teacher or campus share; with nothing shared yet, every page shows its empty state.
 function allowedByShares(key) {
-  const { zones, hasCampusShares, hasTeacherShares } = state.data;
+  const { zones, hasCampusShares, hasTeacherShares, isAllDistricts } = state.data;
+  // All Districts has no one person or campus to profile, and the Leader Board is per district.
+  if (isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
   if (!zones.length || ["shared", "settings", "help", "leaderBoard"].includes(key)) return true;
   if (key === "teacherProfile") return hasCampusShares || hasTeacherShares;
   return hasCampusShares;
@@ -275,6 +301,17 @@ function openPage(key) {
 }
 
 function renderSidebar() {
+  // With campuses from two or more districts: each district alone, or All Districts.
+  const picker = $("district-picker");
+  const { districts, districtChoice } = state.data;
+  picker.hidden = districts.length < 2;
+  if (districts.length >= 2) {
+    const select = $("district-select");
+    select.replaceChildren(
+      el("option", { value: "all", selected: districtChoice === "all" }, "All Districts"),
+      ...districts.map((d) => el("option", { value: d.id, selected: districtChoice === d.id }, d.name)));
+    select.onchange = () => chooseDistrict(select.value);
+  }
   const list = $("page-list");
   list.replaceChildren();
   let section = "";

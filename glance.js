@@ -3,7 +3,7 @@
 // chosen). Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, groupValue, networkDays, holidayDays, grainNames } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames } from "./metrics.js";
 import { applyFilters, filters, rangeTitle } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
@@ -58,7 +58,7 @@ function documentGlance(items, settings, caption) {
     const match = /on\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i.exec(i.documentStatus);
     if (!match || !i.date) return null;
     const year = Number(match[3]) < 100 ? 2000 + Number(match[3]) : Number(match[3]);
-    return Math.max(networkDays(i.date, new Date(year, Number(match[1]) - 1, Number(match[2])), holidays) - 1, 0);
+    return Math.max(networkDays(i.date, new Date(year, Number(match[1]) - 1, Number(match[2])), holidaysFor(i.school, holidays)) - 1, 0);
   }).filter((d) => d != null);
   const m = median(days);
   const notReleased = items.filter((i) => documentState(i) === "notReleased").length;
@@ -71,7 +71,7 @@ function documentGlance(items, settings, caption) {
 
 /// Highest and lowest group by an average, for the Data Table cards.
 function groupGlance(list, settings, view, average) {
-  const grouping = groupings.find((g) => g.key === view.grouping) ?? groupings[0];
+  const grouping = availableGroupings(settings).find((g) => g.key === view.grouping) ?? groupings[0];
   const groups = new Map();
   for (const item of list) {
     const name = groupValue(grouping, item, settings);

@@ -21,6 +21,8 @@ export function documentStatusName(item) {
 /// Each filter in the app's order. `shown` says whether this person's data has it: tiers and
 /// new-teacher status only when they were shared, Document Status only when the exports have it.
 export const dimensions = [
+  // All Districts only: each campus's district.
+  { key: "district", title: "District", value: (o, s) => s.districtByCampus?.[o.school] ?? "", shown: (data) => data.isAllDistricts },
   { key: "campus", title: "Campus", value: (o) => o.school },
   { key: "observer", title: "Observer", value: (o) => o.observer },
   { key: "grade", title: "Grade", value: (o) => o.grade },
