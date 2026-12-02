@@ -73,9 +73,17 @@ const articles = [
   {
     title: "Signing In",
     body: [
-      "Use the Apple Account the district's invitation was sent to. You don't need an Apple device; an Apple Account made with any email works.",
+      "Use the Apple Account the district's invitation was sent to. You don't need an Apple device.",
       "If accepting says the invitation wasn't sent to your Apple Account, sign out and sign in with the account it was sent to, or ask for a new invitation.",
-      "If sign-in says \"Authentication Error\", your account may use Advanced Data Protection: turn on iCloud › Access iCloud Data on the Web on one of your Apple devices, then try again.",
+      "If your Apple Account uses Advanced Data Protection, you may see an error (such as \"Authentication Error\") when signing in and not be able to use this site. Use the app on an Apple device, or an Apple Account without Advanced Data Protection.",
+    ],
+  },
+  {
+    title: "No Apple Account?",
+    body: [
+      "You don't need an iPhone, iPad, or Mac. Anyone can make a free Apple Account in a web browser, on Windows too: go to account.apple.com and choose Create Your Apple Account.",
+      "Use the work email address your invitation was sent to; the invitation opens only for that email. Confirm the email and phone number Apple asks for, then sign in here and enter your invitation code.",
+      "Some district email systems hold Apple's confirmation email; check your junk or quarantine folder, or ask district IT to allow mail from Apple.",
     ],
   },
 ];

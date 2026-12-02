@@ -322,3 +322,9 @@ a.button-link { display: inline-block; background: var(--blue); color: #fff; pad
 /* The district menu for people with campuses from two or more districts. */
 .district-picker { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 12px; font-size: 0.8rem; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: 0.06em; }
 .district-picker select { font-size: 0.95rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
+
+/* "No Apple Account?" on the sign-in page. */
+.no-account { text-align: left; margin: 16px 0 8px; padding: 10px 14px; border-radius: 10px; background: var(--page); }
+.no-account summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+.no-account ol { padding-left: 20px; margin: 8px 0; }
+.no-account li { margin-bottom: 6px; }
