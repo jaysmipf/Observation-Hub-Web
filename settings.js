@@ -7,6 +7,7 @@ import { filters, save as saveFilters, documentStatusName, compareValues } from 
 import { presets, currentPreset, setPreset, themeColors } from "./theme.js";
 import { displayName, firstLast } from "./names.js";
 import { hasNoScores } from "./data.js";
+import { storage } from "./storage.js";
 
 // MARK: You
 
@@ -15,14 +16,14 @@ const youKey = "observationInsightsYou";
 /// Your Name (an observer, "Last, First"), whether the weekly goal shows, and the goal.
 export function you() {
   try {
-    return { name: "", showGoal: true, goal: 8, ...JSON.parse(localStorage.getItem(youKey)) };
+    return { name: "", showGoal: true, goal: 8, ...JSON.parse(storage.getItem(youKey)) };
   } catch {
     return { name: "", showGoal: true, goal: 8 };
   }
 }
 
 function saveYou(changes) {
-  localStorage.setItem(youKey, JSON.stringify({ ...you(), ...changes }));
+  storage.setItem(youKey, JSON.stringify({ ...you(), ...changes }));
 }
 
 const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();

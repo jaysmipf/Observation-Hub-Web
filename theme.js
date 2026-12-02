@@ -3,6 +3,8 @@
 // for color-vision deficiency, with separate light and dark steps. Like the app, the district's
 // colors are chosen on each device (Settings › Display › District Colors).
 
+import { storage } from "./storage.js";
+
 export const presets = [
   { name: "Standard Blue", primary: 0x243b5a, accent: 0x2a6fcb, success: 0x2e7d46 },
   { name: "Navy and Dark Green", primary: 0x063d63, accent: 0x1071b6, success: 0x163e21 },
@@ -33,12 +35,12 @@ const others = [
 const storageKey = "observationInsightsDistrictColors";
 
 export function currentPreset() {
-  const name = localStorage.getItem(storageKey);
+  const name = storage.getItem(storageKey);
   return presets.find((p) => p.name === name) ?? presets[0];
 }
 
 export function setPreset(name) {
-  localStorage.setItem(storageKey, name);
+  storage.setItem(storageKey, name);
   applyTheme();
 }
 

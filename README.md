@@ -40,8 +40,23 @@ no build step: edit the files and push.
    the share links); Leader Board card for several campuses; teacher-only shares match the app
    (named by teacher, only Teacher Profile, no Observations and T-TESS card for one teacher).
 
+10. **Done: the public sample** at https://dashboard.r6tsl.org/sample (no sign-in): the app's
+    fictional Sample District as a district leader would see it (every campus, the Leader Board
+    with numbers, Observer Profiles). See "The public sample" below.
+
 **Not on the website yet:** PDF export, Copy as Image, Saved Views, Data Table column dragging,
 full-screen cards, and the richer chart callouts.
+
+## The public sample
+
+`/sample` (`sample/index.html`) opens `/?sample`, which loads `sample/sample-data.json` instead of
+iCloud (`sample.js`): no sign-in, a banner with a Sign In link, and its own filters and settings
+(`storage.js` keeps them under `sample:` keys). Every date moves forward by whole weeks so the
+newest week is always this week, and the Leader Board's ranks are worked out in the browser.
+
+**Updating it** (after the app's sample data changes): in the app project, run
+`bitrig test -scheme "Observation Insights" -destination "platform=iOS Simulator,name=iPhone 17" -only-testing:"Observation Insights Tests/WebSampleExportTests"`,
+copy the `web-sample.json` path it prints to `sample/sample-data.json`, then release as usual.
 
 ## Files
 
@@ -56,6 +71,7 @@ full-screen cards, and the richer chart callouts.
   `ActionStepCategoryMap.swift` (regenerate, don't hand-edit).
 - `theme.js`: district colors and the chart palette (the app's ThemeColors and ChartPalette).
 - `settings.js`, `help.js`: Settings, the weekly goal card, Help, and the welcome.
+- `sample.js`, `storage.js`, `sample/`: the public sample (see above).
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, and web key.
 

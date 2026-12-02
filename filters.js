@@ -5,6 +5,7 @@
 
 import { hasNoScores } from "./data.js";
 import { tierFor, gradeBand, routinePeriods } from "./metrics.js";
+import { storage } from "./storage.js";
 
 const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -65,7 +66,7 @@ export const filters = load();
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(storage.getItem(storageKey));
     if (saved) {
       return {
         selections: saved.selections ?? {}, range: saved.range ?? { kind: "all" }, hideUnscored: saved.hideUnscored ?? true,
@@ -77,7 +78,7 @@ function load() {
 }
 
 export function save() {
-  localStorage.setItem(storageKey, JSON.stringify(filters));
+  storage.setItem(storageKey, JSON.stringify(filters));
 }
 
 export function clearFilters() {

@@ -8,6 +8,7 @@ import { el, info } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, groupValue, tierFor } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
+import { storage } from "./storage.js";
 
 const categories = [
   { name: "Learning Environment", short: "Learning Environment" },
@@ -46,7 +47,7 @@ function load(storageKey) {
     rules: [], compare: false, compareMode: "selected", compareMetric: "count",
   };
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(storage.getItem(storageKey));
     return { ...defaults, ...saved, hidden: { ...defaults.hidden, ...saved?.hidden } };
   } catch {
     return defaults;
@@ -54,7 +55,7 @@ function load(storageKey) {
 }
 
 function save() {
-  localStorage.setItem(kind.storageKey, JSON.stringify(table));
+  storage.setItem(kind.storageKey, JSON.stringify(table));
 }
 
 /// Which column set the current view uses: periods, All Dates, or Each Observation.

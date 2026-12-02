@@ -22,6 +22,8 @@ import { actionStepsPage } from "./actionsteps.js";
 import { settingsPage } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
+import { storage } from "./storage.js";
+import { isSample, loadSample, sampleRanking } from "./sample.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,7 +35,8 @@ const environment = new URLSearchParams(location.search).get("env") === "dev" ? 
 let linkCode = normalizedCode(new URLSearchParams(location.search).get("code") ?? "");
 const apiToken = config.apiTokens[environment];
 
-CloudKit.configure({
+// The public sample never signs in or talks to iCloud.
+if (!isSample) CloudKit.configure({
   containers: [{
     containerIdentifier: config.containerIdentifier,
     apiTokenAuth: {
@@ -46,25 +49,25 @@ CloudKit.configure({
   }],
 });
 
-const container = CloudKit.getDefaultContainer();
-const database = container.sharedCloudDatabase;
+const container = isSample ? null : CloudKit.getDefaultContainer();
+const database = container?.sharedCloudDatabase;
 
 const viewKey = "observationInsightsView";
 
 const state = {
   data: buildData(null),
-  page: localStorage.getItem("observationInsightsPage") || "glance",
+  page: storage.getItem("observationInsightsPage") || "glance",
   openFilter: null,
   /// Choices shared by pages and remembered in this browser: Period, Group By, and whether
   /// Trends' table shows every group.
-  view: { grain: "week", grouping: "campus", tableExpanded: false, ...JSON.parse(localStorage.getItem(viewKey) || "{}") },
+  view: { grain: "week", grouping: "campus", tableExpanded: false, ...JSON.parse(storage.getItem(viewKey) || "{}") },
 };
 let cacheKey = "";
 let isSignedIn = false;
 
 function setView(changes) {
   Object.assign(state.view, changes);
-  localStorage.setItem(viewKey, JSON.stringify(state.view));
+  storage.setItem(viewKey, JSON.stringify(state.view));
   render();
 }
 
@@ -150,9 +153,36 @@ function showSignInError(error) {
   $("sign-in-error").hidden = false;
 }
 
+// MARK: The public sample
+
+/// dashboard.r6tsl.org/sample: the fictional Sample District, as a district leader shared every
+/// campus would see it, with no sign-in.
+async function startSample() {
+  isSignedIn = true;
+  $("signed-out").hidden = true;
+  $("signed-in").hidden = false;
+  $("sample-banner").hidden = false;
+  $("sign-out").hidden = true;
+  $("user-name").textContent = " · Sample District";
+  // "/sample" redirects to "/?sample"; show the short address again.
+  if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
+  $("sync-status").textContent = "Loading the sample…";
+  try {
+    state.data = buildData(await loadSample());
+    state.data.ranking = sampleRanking(state.data);
+    state.data.hasRankingNumbers = state.data.ranking != null;
+    $("sync-status").textContent = "Sample data";
+  } catch (error) {
+    $("sync-status").textContent = "";
+    showError("Couldn't load the sample", error);
+  }
+  render();
+}
+
 // MARK: Loading
 
 async function refresh() {
+  if (isSample) return render();
   hideError();
   $("sync-status").textContent = "Updating…";
   try {
@@ -223,7 +253,7 @@ function render() {
 /// Opens a teacher's profile (from a profile's Teachers table).
 function openTeacher(employeeID) {
   state.view.profileTeacher = employeeID;
-  localStorage.setItem(viewKey, JSON.stringify(state.view));
+  storage.setItem(viewKey, JSON.stringify(state.view));
   openPage("teacherProfile");
 }
 
@@ -240,7 +270,7 @@ function openPage(key) {
   setMenuOpen(false);
   window.scrollTo(0, 0);
   state.page = key;
-  localStorage.setItem("observationInsightsPage", key);
+  storage.setItem("observationInsightsPage", key);
   render();
 }
 
@@ -286,8 +316,13 @@ function sharedPage() {
       el("td", { className: "number" }, zone.counts.ttess.toLocaleString()),
       el("td", { className: "number" }, zone.counts.cycles.toLocaleString())))));
 
-  return el("div", {},
-    el("section", { className: "card" },
+  const acceptCard = isSample
+    ? el("section", { className: "card" },
+      el("h3", {}, "Sample Data"),
+      el("p", {}, "This is a made-up district for trying Observation Insights. To see your district's data, sign in with the Apple Account your invitation was sent to and accept it there."),
+      el("a", { href: "/", className: "button-link" }, "Sign In"))
+    : null;
+  return el("div", {}, acceptCard ?? el("section", { className: "card" },
       el("h3", {}, "Accept an Invitation"),
       el("p", {}, linkCode
         ? "Your invitation code is filled in. Choose Accept Invitation."
@@ -537,4 +572,4 @@ if (typeof matchMedia === "function") {
   });
 }
 
-start();
+if (isSample) startSample(); else start();

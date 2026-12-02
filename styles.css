@@ -64,36 +64,6 @@ main { padding: 24px 32px; min-width: 0; }
 
 .menu-button, .sidebar-backdrop, .sidebar-close { display: none; }
 
-/* Phones: the sidebar becomes a drawer opened with the Menu button. */
-@media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidebar {
-    position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); overflow-y: auto;
-    transform: translateX(-100%); transition: transform 0.25s ease; box-shadow: 0 0 24px rgba(0, 0, 0, 0.2);
-  }
-  .layout.menu-open .sidebar { transform: none; }
-  .layout.menu-open .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.35); }
-  .sidebar h1 { padding-right: 64px; }
-  .sidebar-close { display: block; position: absolute; top: 12px; right: 10px; background: none; color: var(--blue); padding: 6px 10px; }
-  .menu-button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; flex-shrink: 0; }
-  .page-header { align-items: center; flex-wrap: wrap; }
-  .page-header h2 { flex: 1; margin: 0; font-size: 1.3rem; }
-  main { padding: 12px; }
-  .card { padding: 14px; }
-  /* Filter chips scroll sideways in one row instead of filling the screen. */
-  .filter-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
-  .filter-bar > * { flex-shrink: 0; }
-  .chip-wrap { position: static; }
-  .popover { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; max-height: 70vh; overflow: auto; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { padding: 12px; }
-  .tile .value { font-size: 1.5rem; }
-  .chart-box { height: 240px; }
-  .bar-row { grid-template-columns: minmax(90px, 120px) 1fr auto; gap: 6px; font-size: 0.85rem; }
-  .glance-grid { grid-template-columns: 1fr; }
-  .data-grid { max-height: 70vh; }
-}
-@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
 
 /* Cards */
 .card { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
@@ -311,3 +281,40 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .ring.big span { width: 62px; height: 62px; font-size: 1rem; }
 
 .code-note { font-weight: 600; color: var(--blue); }
+
+/* The public sample's banner and its Sign In link. */
+.sample-banner { background: var(--selected); color: var(--navy); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-weight: 600; }
+.sample-banner a { color: var(--blue); }
+a.button-link { display: inline-block; background: var(--blue); color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+
+/* Last, so the phone rules win over the regular ones above. */
+/* Phones: the sidebar becomes a drawer opened with the Menu button. */
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); overflow-y: auto;
+    transform: translateX(-100%); transition: transform 0.25s ease; box-shadow: 0 0 24px rgba(0, 0, 0, 0.2);
+  }
+  .layout.menu-open .sidebar { transform: none; }
+  .layout.menu-open .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.35); }
+  .sidebar h1 { padding-right: 64px; }
+  .sidebar-close { display: block; position: absolute; top: 12px; right: 10px; background: none; color: var(--blue); padding: 6px 10px; }
+  .menu-button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; flex-shrink: 0; }
+  .page-header { align-items: center; flex-wrap: wrap; }
+  .page-header h2 { flex: 1; margin: 0; font-size: 1.3rem; }
+  main { padding: 12px; }
+  .card { padding: 14px; }
+  /* Filter chips scroll sideways in one row instead of filling the screen. */
+  .filter-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .filter-bar > * { flex-shrink: 0; }
+  .chip-wrap { position: static; }
+  .popover { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; max-height: 70vh; overflow: auto; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 12px; }
+  .tile .value { font-size: 1.5rem; }
+  .chart-box { height: 240px; }
+  .bar-row { grid-template-columns: minmax(90px, 120px) 1fr auto; gap: 6px; font-size: 0.85rem; }
+  .glance-grid { grid-template-columns: 1fr; }
+  .data-grid { max-height: 70vh; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }

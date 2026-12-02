@@ -2,6 +2,7 @@
 // first time someone signs in (the app's viewer welcome).
 
 import { el } from "./ui.js";
+import { storage } from "./storage.js";
 
 const articles = [
   {
@@ -110,8 +111,8 @@ const welcomeKey = "observationInsightsWelcomeShown";
 
 /// The first time someone signs in: what they can do and what stays private.
 export function showWelcomeIfNeeded(sharedBy) {
-  if (localStorage.getItem(welcomeKey)) return;
-  const close = () => { localStorage.setItem(welcomeKey, "1"); dialog.close(); dialog.remove(); };
+  if (storage.getItem(welcomeKey)) return;
+  const close = () => { storage.setItem(welcomeKey, "1"); dialog.close(); dialog.remove(); };
   const row = (title, text) => el("div", { className: "welcome-row" }, el("strong", {}, title), el("p", { className: "muted" }, text));
   const dialog = el("dialog", { className: "welcome", "aria-labelledby": "welcome-title" },
     el("h2", { id: "welcome-title" }, "Welcome"),
