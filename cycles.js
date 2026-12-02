@@ -98,12 +98,15 @@ function pageFilters(routines) {
 /// this page's own choices; `except` leaves one of the page's filters out, for its own list.
 function filteredRecords(records, settings, view, choices, except = null) {
   const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
+  // All Districts: the District filter, shared with the other pages.
+  const districts = filters.selections.district && settings.districtByCampus ? new Set(filters.selections.district) : null;
   const grades = filters.selections.grade ? new Set(filters.selections.grade) : null;
   const bounds = dateBounds(settings);
   const hidden = new Set(filters.hiddenCampuses);
   return records.filter((r) => {
     if (hidden.has(r.campus)) return false;
     if (campuses && !campuses.has(r.campus || notSet)) return false;
+    if (districts && !districts.has(settings.districtByCampus[r.campus] || notSet)) return false;
     if (grades && !grades.has(r.grade || notSet)) return false;
     if (bounds && (!r.observationDate || r.observationDate < bounds.start || r.observationDate >= bounds.end)) return false;
     return choices.every((f) => f.key === except || !view[f.key] || f.value(r) === view[f.key]);
