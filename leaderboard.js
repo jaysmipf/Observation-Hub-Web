@@ -45,7 +45,7 @@ export function leaderBoardPage({ data, view, setView }) {
   page.append(el("p", { className: "caption-line" }, `${board.label} · ranks from the district. Details are shown for your campuses.`));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rankings"), picker,
-      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${data.hasRankingNumbers ? "Each campus's counts are shared, but not its leaders" : "Only ranks are shared"}; your own campuses show their leaders and counts.`)),
+      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${data.hasRankingNumbers ? "Each campus's counts are shared, but not its leaders" : "Only ranks are shared"}; your own campuses show their leaders and counts. The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
     el("div", { className: "board" }, board.campuses.map((entry) => {
       const mine = myCampuses.has(entry.campus);
       const numbers = entryNumbers(entry, rankBy);
@@ -87,7 +87,8 @@ function leaders(campus, start, end, settings, observations, ttess) {
   const ttessCount = (name) => ttess.filter((t) => t.school === campus && key(t.observer) === key(name) && inRange(t.date)).length;
   const cards = list.map((leader) => {
     const share = leader.timeShare ?? 1;
-    const goal = boardGoal * share;
+    // Rounded up to whole observations, like the app (22.4 already needs 23 to meet).
+    const goal = Math.ceil(boardGoal * share - 0.000001);
     const done = counted(leader.name);
     const progress = goal > 0 ? Math.min(done / goal, 1) : 0;
     const t = ttessCount(leader.name);
@@ -99,6 +100,6 @@ function leaders(campus, start, end, settings, observations, ttess) {
         el("span", {}, c.met ? "✓" : `${Math.round(c.progress * 100)}%`)),
       el("div", {},
         el("div", { className: "strong" }, c.name),
-        el("div", { className: "muted small" }, `${c.done} of ${Math.ceil(c.goal)}${c.ttess ? ` · + ${c.ttess} T-TESS` : ""}`),
+        el("div", { className: "muted small" }, `${c.done} of ${c.goal}${c.ttess ? ` · + ${c.ttess} T-TESS` : ""}`),
         c.partTime ? el("div", { className: "muted small" }, "Half time") : null))));
 }
