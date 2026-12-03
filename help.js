@@ -13,6 +13,7 @@ const articles = [
       "If only certain teachers were shared with you (no campus), you see their **Teacher Profile**, plus the Leader Board if it was shared.",
       "If campuses from more than one district are shared with you, a **District** menu appears in the sidebar. Choose a district to see it on its own, with its own calendar and PM Routines, or **All Districts** to see them together, grouped by District. Profiles and the Leader Board are in each district.",
       "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
+      "When the district uploads them, **TIA Designation** (Acknowledged, Recognized, Exemplary, Master, or Non-TIA) and **DOI** (District of Innovation) appear in the filters, with their own charts on Trends and T-TESS Trends and columns in the By Teacher Group tables. **New vs. Experienced** shows everyone as Unknown until the district uploads its New Teacher list.",
       "Click a period on a chart (a week, month, or PM Routine) to filter to those dates; click it again to clear. Click a row in a Metrics by… table to filter to that campus, observer, or teacher.",
     ],
   },

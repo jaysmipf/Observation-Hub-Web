@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
 import {
   format, buckets, routinePeriods, shortName, schoolDays, holidayDays, tierFor,
-  newTeacherStatus, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { periodBar } from "./trends.js";
@@ -169,9 +169,12 @@ export function ttessTrendsPage({ data, view, setView }) {
   if (Object.keys(settings.tierHistory).length > 0) {
     grid.append(card("Average Rating by Teacher Tier", groupTrend(periods, (e) => tierFor(e, settings), select)));
   }
-  if (settings.newTeacherIDs.size > 0) {
-    grid.append(card("New vs. Experienced Teachers",
-      groupTrend(periods, (e) => (newTeacherStatus(e, settings) === "New Teacher" ? "New Teacher" : "Experienced"), select)));
+  grid.append(card("New vs. Experienced Teachers", groupTrend(periods, (e) => newTeacherStatus(e, settings), select)));
+  if (hasTeacherList(settings, "tia")) {
+    grid.append(card("Average Rating by TIA Designation", groupTrend(periods, (e) => tiaStatus(e, settings), select)));
+  }
+  if (hasTeacherList(settings, "doi")) {
+    grid.append(card("DOI vs. Not DOI Teachers", groupTrend(periods, (e) => doiStatus(e, settings), select)));
   }
   page.append(grid);
   return page;
@@ -185,10 +188,7 @@ function groupTrend(periods, groupOf, onSelect) {
     Object.keys(groups).forEach((n) => names.add(n));
     return groups;
   });
-  const order = [...names].sort((a, b) => {
-    const last = (n) => (n === "No Tier" || n === "Experienced" ? 1 : 0);
-    return last(a) - last(b) || a.localeCompare(b, undefined, { numeric: true });
-  });
+  const order = [...names].sort(compareTeacherGroups);
   return lineChart(periods.map((b) => b.period.label),
     order.map((name) => ({ name, values: byPeriod.map((g) => (g[name] ? ttessMetrics(g[name]).evaluationAverage : null)) })),
     { kind: "rating", onSelect });
@@ -330,8 +330,10 @@ function dateSpan(list) {
 
 function teacherGroups(evaluations, settings) {
   const hasTiers = Object.keys(settings.tierHistory).length > 0;
-  const hasNew = settings.newTeacherIDs.size > 0;
-  if (!hasTiers && !hasNew) return null;
+  const hasNew = hasTeacherList(settings, "newTeachers");
+  const hasTIA = hasTeacherList(settings, "tia");
+  const hasDOI = hasTeacherList(settings, "doi");
+  if (!hasTiers && !hasNew && !hasTIA && !hasDOI) return null;
   const groups = [];
   if (hasTiers) {
     const byTier = {};
@@ -342,6 +344,12 @@ function teacherGroups(evaluations, settings) {
   if (hasNew) {
     groups.push({ name: "New", list: evaluations.filter((e) => settings.newTeacherIDs.has(e.employeeID)) });
     groups.push({ name: "Experienced", list: evaluations.filter((e) => !settings.newTeacherIDs.has(e.employeeID)) });
+  }
+  for (const [has, status] of [[hasTIA, tiaStatus], [hasDOI, doiStatus]]) {
+    if (!has) continue;
+    const by = {};
+    for (const e of evaluations) (by[status(e, settings)] ??= []).push(e);
+    Object.keys(by).sort(compareTeacherGroups).forEach((name) => groups.push({ name, list: by[name] }));
   }
   const averages = groups.map((g) => ttessMetrics(g.list).dimensionAverages);
   return el("section", { className: "card" },

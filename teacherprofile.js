@@ -6,7 +6,7 @@
 // teacher shared on their own never receives it).
 
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -92,6 +92,9 @@ export function teacherProfilePage({ data, view, setView }) {
   if (mine[0]?.grade) parts.push(mine[0].grade);
   if (mine[0]?.subject) parts.push(mine[0].subject);
   if (hasTier) parts.push(tierFor({ employeeID: id, date: new Date() }, settings));
+  // TIA designations and DOI are public, so they show for everyone.
+  if (hasTeacherList(settings, "tia") && settings.tia[id]) parts.push(`TIA ${settings.tia[id]}`);
+  if (hasTeacherList(settings, "doi") && settings.doi.has(id)) parts.push("DOI");
   const page = el("div", {},
     chooser,
     el("div", { className: "profile-header" },

@@ -342,7 +342,7 @@ export function hasNoScores(observation) {
 function mergeSettings(copies) {
   const merged = {
     nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
-    tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
+    tierHistory: {}, newTeacherIDs: new Set(), tia: {}, doi: new Set(), uploadedLists: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
     observerAliases: {}, teacherAliases: {}, categoryOverrides: {}, phaseOverrides: {}, copies,
   };
   const leaderKeys = new Set();
@@ -362,6 +362,10 @@ function mergeSettings(copies) {
       merged.tierHistory[id] ??= history.map((entry) => ({ tier: entry.tier, effectiveDate: new Date(entry.effectiveDate * 1000) }));
     }
     for (const id of copy.newTeacherIDs ?? []) merged.newTeacherIDs.add(id);
+    // TIA designations and DOI teachers (public), and which teacher lists the district uploaded.
+    Object.assign(merged.tia, copy.tiaDesignations ?? {});
+    for (const id of copy.doiTeacherIDs ?? []) merged.doi.add(id);
+    for (const list of copy.uploadedLists ?? []) merged.uploadedLists.add(list);
     for (const [campus, band] of Object.entries(copy.gradeBands ?? {})) merged.gradeBands[campus.toLowerCase()] = band;
     // Each campus's copy names only its own leaders and roster.
     for (const leader of copy.leaders ?? []) {

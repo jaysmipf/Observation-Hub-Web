@@ -4,7 +4,7 @@
 // Hide Unreleased, Shown Campuses). Saved in this browser, so they're still set next visit.
 
 import { hasNoScores } from "./data.js";
-import { tierFor, gradeBand, routinePeriods } from "./metrics.js";
+import { tierFor, gradeBand, routinePeriods, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups } from "./metrics.js";
 import { storage } from "./storage.js";
 
 const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -29,7 +29,9 @@ export const dimensions = [
   { key: "subject", title: "Subject", value: (o) => o.subject },
   { key: "teacher", title: "Teacher", value: (o) => o.teacher },
   { key: "tier", title: "Teacher Tier", value: (o, s) => tierFor(o, s), shown: (data) => Object.keys(data.settings.tierHistory).length > 0 },
-  { key: "newTeacher", title: "New Teacher", value: (o, s) => (s.newTeacherIDs.has(o.employeeID) ? "New Teacher" : "Not New Teacher"), shown: (data) => data.settings.newTeacherIDs.size > 0 },
+  { key: "newTeacher", title: "New Teacher", value: (o, s) => newTeacherStatus(o, s), shown: (data) => hasTeacherList(data.settings, "newTeachers") },
+  { key: "tia", title: "TIA Designation", value: (o, s) => tiaStatus(o, s), shown: (data) => hasTeacherList(data.settings, "tia") },
+  { key: "doi", title: "DOI", value: (o, s) => doiStatus(o, s), shown: (data) => hasTeacherList(data.settings, "doi") },
   { key: "gradeBand", title: "Grade Band", value: (o, s) => gradeBand(o.school, s) },
   { key: "weekday", title: "Day of Week", value: (o) => (o.date ? weekdayNames[o.date.getDay()] : ""),
     order: (a, b) => ((weekdayNames.indexOf(a) + 6) % 7) - ((weekdayNames.indexOf(b) + 6) % 7) },
@@ -172,7 +174,7 @@ export function compareValues(key, a, b) {
     return bands.indexOf(a) - bands.indexOf(b);
   }
   if (key === "weekday") return ((weekdayNames.indexOf(a) + 6) % 7) - ((weekdayNames.indexOf(b) + 6) % 7);
-  if (key === "tier") return (a === "No Tier") - (b === "No Tier") || a.localeCompare(b, undefined, { numeric: true });
+  if (["tier", "newTeacher", "tia", "doi"].includes(key)) return compareTeacherGroups(a, b);
   if (key === "documentStatus") {
     const order = ["Viewed", "Released, Not Viewed", "Not Released"];
     return order.indexOf(a) - order.indexOf(b);

@@ -241,8 +241,41 @@ export function tierFor(observation, settings) {
   return current?.tier || "No Tier";
 }
 
+/// Whether the district uploaded a teacher list ("newTeachers", "tia", "doi"); without the New
+/// Teacher list everyone is Unknown (TeacherList and hasUploaded in the app).
+export function hasTeacherList(settings, list) {
+  if (settings.uploadedLists?.has(list)) return true;
+  if (list === "newTeachers") return settings.newTeacherIDs.size > 0;
+  if (list === "tia") return Object.keys(settings.tia ?? {}).length > 0;
+  if (list === "doi") return (settings.doi?.size ?? 0) > 0;
+  return false;
+}
+
+/// New Teacher or Experienced, or Unknown before a New Teacher list is uploaded.
 export function newTeacherStatus(observation, settings) {
-  return settings.newTeacherIDs.has(observation.employeeID) ? "New Teacher" : "Not New Teacher";
+  if (!hasTeacherList(settings, "newTeachers")) return "Unknown";
+  return settings.newTeacherIDs.has(observation.employeeID) ? "New Teacher" : "Experienced";
+}
+
+/// TIA designations in order, then Non-TIA (public; TIADesignation in the app).
+export const tiaDesignations = ["Acknowledged", "Recognized", "Exemplary", "Master"];
+
+export function tiaStatus(observation, settings) {
+  return settings.tia?.[observation.employeeID] ?? "Non-TIA";
+}
+
+export function doiStatus(observation, settings) {
+  return settings.doi?.has(observation.employeeID) ? "DOI" : "Not DOI";
+}
+
+const lastGroupValues = new Set(["No Tier", "Experienced", "Unknown", "Non-TIA", "Not DOI"]);
+
+/// Teacher groups in order: Tier 1 … 3, New Teacher, Acknowledged … Master, DOI, then No Tier,
+/// Experienced, Unknown, Non-TIA, and Not DOI (GroupOrder in the app).
+export function compareTeacherGroups(a, b) {
+  const last = (n) => (lastGroupValues.has(n) ? 1 : 0);
+  const tia = (n) => { const i = tiaDesignations.indexOf(n); return i < 0 ? 99 : i; };
+  return last(a) - last(b) || tia(a) - tia(b) || a.localeCompare(b, undefined, { numeric: true });
 }
 
 /// Grades in grade order (Pre-K, Early Elementary, Kindergarten, First … Twelfth, Secondary).

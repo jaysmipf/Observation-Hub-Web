@@ -5,7 +5,7 @@
 // table keeps its own settings.
 
 import { el, info } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
 import { storage } from "./storage.js";
@@ -104,6 +104,13 @@ function availableColumns(grouping, grainTitle, settings) {
   if (grouping.key === "teacher" && Object.keys(settings.tierHistory).length > 0) {
     columns.push({ id: "tier", title: "Teacher Tier", kind: "text", section: "Basics", value: (r) => r.tier });
   }
+  // TIA and DOI (public, not dated), on teacher rows.
+  if (grouping.key === "teacher" && hasTeacherList(settings, "tia")) {
+    columns.push({ id: "tia", title: "TIA Designation", kind: "text", section: "Basics", value: (r) => (r.employeeID ? tiaStatus(r, settings) : "") });
+  }
+  if (grouping.key === "teacher" && hasTeacherList(settings, "doi")) {
+    columns.push({ id: "doi", title: "DOI", kind: "text", section: "Basics", value: (r) => (r.employeeID ? doiStatus(r, settings) : "") });
+  }
   if (table.mode === "each") {
     columns.push({ id: "period", title: "Date", kind: "text", section: "Basics", value: (r) => r.period, sortValue: (r) => r.start });
     if (grouping.key !== "teacher") columns.push({ id: "teacher", title: "Teacher", kind: "text", section: "Basics", value: (r) => r.teacher });
@@ -158,6 +165,7 @@ function makeRows(observations, grouping, grain, settings) {
     return observations.map((o) => ({
       name: name(o),
       tier: grouping.key === "teacher" ? tierFor(o, settings) : "",
+      employeeID: o.employeeID,
       period: o.date ? o.date.toLocaleDateString() : "–",
       start: o.date?.getTime() ?? 0,
       teacher: o.teacher,
@@ -177,14 +185,14 @@ function makeRows(observations, grouping, grain, settings) {
   };
   if (table.mode === "allDates") {
     return [...groupsOf(observations)].map(([key, list]) => ({
-      name: key, tier: currentTier(list[0]), period: "All", start: 0, minutes: averageMinutes(list), metrics: kind.metrics(list),
+      name: key, tier: currentTier(list[0]), employeeID: list[0].employeeID, period: "All", start: 0, minutes: averageMinutes(list), metrics: kind.metrics(list),
     })).sort(byGroup);
   }
   const rows = [];
   for (const bucket of buckets(observations, grain, routinePeriods(settings))) {
     for (const [key, list] of groupsOf(bucket.observations)) {
       rows.push({
-        name: key, tier: currentTier(list[0]), period: bucket.period.label, start: bucket.period.start.getTime(),
+        name: key, tier: currentTier(list[0]), employeeID: list[0].employeeID, period: bucket.period.label, start: bucket.period.start.getTime(),
         minutes: averageMinutes(list), metrics: kind.metrics(list),
       });
     }

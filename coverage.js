@@ -4,7 +4,7 @@
 // Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
 
 import { el, tile, headline, info, table } from "./ui.js";
-import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand } from "./metrics.js";
+import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
 import { displayName } from "./names.js";
@@ -139,6 +139,11 @@ export function coveragePage({ data, view, setView }) {
   const showsTiers = Object.keys(settings.tierHistory).length > 0;
   const columns = [{ title: "Teacher" }, { title: "Campus" }];
   if (showsTiers) columns.push({ title: "Tier" }, { title: "New" });
+  // TIA and DOI are public.
+  const showsTIA = hasTeacherList(settings, "tia");
+  const showsDOI = hasTeacherList(settings, "doi");
+  if (showsTIA) columns.push({ title: "TIA" });
+  if (showsDOI) columns.push({ title: "DOI" });
   columns.push({ title: `Last ${Verb}` }, { title: "Days Since", numeric: true });
   page.append(el("section", { className: "card" }, el("h3", {}, `Not ${Verb}`),
     notObserved.length
@@ -152,6 +157,8 @@ export function coveragePage({ data, view, setView }) {
           cells.push(hasTier ? tierFor({ employeeID: t.key, date: today }, settings) : "–", hasTier && settings.newTeacherIDs.has(t.key) ? "Yes" : "");
           sort.push(cells[2], cells[3]);
         }
+        if (showsTIA) { cells.push(settings.tia[t.key] ?? ""); sort.push(cells.at(-1)); }
+        if (showsDOI) { cells.push(settings.doi.has(t.key) ? "Yes" : ""); sort.push(cells.at(-1)); }
         cells.push(shortDate(t.last), since == null ? "–" : since.toLocaleString());
         sort.push(t.last?.getTime() ?? 0, since ?? 99999);
         return { cells, sort };

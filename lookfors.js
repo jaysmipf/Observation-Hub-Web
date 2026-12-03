@@ -3,7 +3,7 @@
 // time; and look-fors by teacher group. Mirrors the app's LookForsView.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups } from "./metrics.js";
 import { applyFilters, togglePeriodRange } from "./filters.js";
 import { periodBar } from "./trends.js";
 
@@ -125,8 +125,10 @@ function tiles(observations, periods, grain) {
 /// orange; shown when tiers or the new teacher list are shared.
 function teacherGroups(observations, settings) {
   const hasTiers = Object.keys(settings.tierHistory).length > 0;
-  const hasNew = settings.newTeacherIDs.size > 0;
-  if (!hasTiers && !hasNew) return null;
+  const hasNew = hasTeacherList(settings, "newTeachers");
+  const hasTIA = hasTeacherList(settings, "tia");
+  const hasDOI = hasTeacherList(settings, "doi");
+  if (!hasTiers && !hasNew && !hasTIA && !hasDOI) return null;
   const groups = [];
   if (hasTiers) {
     const byTier = {};
@@ -137,6 +139,12 @@ function teacherGroups(observations, settings) {
   if (hasNew) {
     groups.push({ name: "New", observations: observations.filter((o) => settings.newTeacherIDs.has(o.employeeID)) });
     groups.push({ name: "Experienced", observations: observations.filter((o) => !settings.newTeacherIDs.has(o.employeeID)) });
+  }
+  for (const [has, status] of [[hasTIA, tiaStatus], [hasDOI, doiStatus]]) {
+    if (!has) continue;
+    const by = {};
+    for (const o of observations) (by[status(o, settings)] ??= []).push(o);
+    Object.keys(by).sort(compareTeacherGroups).forEach((name) => groups.push({ name, observations: by[name] }));
   }
   const averages = groups.map((g) => observationMetrics(g.observations).lookForAverages);
   const rows = lookFors.map((l) => {

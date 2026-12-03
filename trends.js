@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
-  tierFor, newTeacherStatus, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  tierFor, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
@@ -55,9 +55,14 @@ export function trendsPage({ data, view, setView }) {
   if (Object.keys(settings.tierHistory).length > 0) {
     grid.append(card("Average by Teacher Tier", groupTrend(periods, (o) => tierFor(o, settings), "Average by Teacher Tier", select)));
   }
-  if (settings.newTeacherIDs.size > 0) {
-    grid.append(card("New vs. Experienced Teachers",
-      groupTrend(periods, (o) => (newTeacherStatus(o, settings) === "New Teacher" ? "New Teacher" : "Experienced"), "New vs. Experienced Teachers", select)));
+  // Shown even before a New Teacher list is uploaded (everyone is Unknown then), like the app.
+  grid.append(card("New vs. Experienced Teachers",
+    groupTrend(periods, (o) => newTeacherStatus(o, settings), "New vs. Experienced Teachers", select)));
+  if (hasTeacherList(settings, "tia")) {
+    grid.append(card("Average by TIA Designation", groupTrend(periods, (o) => tiaStatus(o, settings), "Average by TIA Designation", select)));
+  }
+  if (hasTeacherList(settings, "doi")) {
+    grid.append(card("DOI vs. Not DOI Teachers", groupTrend(periods, (o) => doiStatus(o, settings), "DOI vs. Not DOI Teachers", select)));
   }
   fragment.append(grid);
   return fragment;
@@ -208,11 +213,8 @@ function groupTrend(periods, groupOf, label, onSelect) {
     for (const name of Object.keys(groups)) names.add(name);
     return groups;
   });
-  // Tier 1, 2, 3, then No Tier; New Teacher before Experienced.
-  const order = [...names].sort((a, b) => {
-    const last = (n) => (n === "No Tier" || n === "Experienced" ? 1 : 0);
-    return last(a) - last(b) || a.localeCompare(b, undefined, { numeric: true });
-  });
+  // Tier 1, 2, 3, then No Tier; New Teacher before Experienced; Acknowledged … Master, then Non-TIA.
+  const order = [...names].sort(compareTeacherGroups);
   return lineChart(periods.map((b) => b.period.label),
     order.map((name) => ({ name, values: byPeriod.map((groups) => (groups[name] ? observationMetrics(groups[name]).average : null)) })),
     { label, onSelect });
