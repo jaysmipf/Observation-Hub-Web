@@ -31,9 +31,12 @@ function teacherChoices(data) {
 /// Feedback cycle sheets write teacher names loosely ("Dodd", "Conoley, Kristie", "Charlotte
 /// Keifer"): match on last name, then first name when given, at the same campus when the
 /// record has one (store.observationTeachers in the app).
-function matchesTeacher(record, teacherName, campuses) {
+function matchesTeacher(record, teacherName, campuses, settings) {
   const raw = (record.teacher ?? "").trim().toLowerCase();
   if (!raw) return false;
+  // Matched by hand in Data Quality (store.observationTeachers in the app).
+  const matched = settings?.teacherAliases?.[`${record.campus ?? ""}|${raw}`];
+  if (matched) return displayName(matched).toLowerCase() === teacherName.toLowerCase();
   let last, first = "";
   if (raw.includes(",")) [last, first] = raw.split(",").map((p) => p.trim());
   else {
@@ -150,7 +153,7 @@ export function teacherProfilePage({ data, view, setView }) {
   // Feedback cycles matched to this teacher
   const holidays = holidayDays(settings);
   const name = mine[0]?.teacher ?? chosen.name;
-  const cycles = data.cycles.filter((raw) => matchesTeacher(raw, name, campuses.size ? campuses : new Set([campus])))
+  const cycles = data.cycles.filter((raw) => matchesTeacher(raw, name, campuses.size ? campuses : new Set([campus]), settings))
     .map((raw) => cycleRecord(raw, settings)).sort((a, b) => (b.observationDate?.getTime() ?? 0) - (a.observationDate?.getTime() ?? 0));
   if (cycles.length) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Feedback Cycles"),

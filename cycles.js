@@ -22,9 +22,11 @@ const toDate = (seconds) => (seconds != null ? new Date(seconds * 1000) : null);
 /// names matched to observers in Data Quality).
 export function cycleRecord(raw, settings) {
   const observerKey = (raw.observer ?? "").trim().toLowerCase();
+  // Teachers matched in Data Quality by campus and the sheet's name (NameStyle.feedbackTeacher).
+  const matchedTeacher = settings.teacherAliases?.[`${raw.campus ?? ""}|${(raw.teacher ?? "").trim().toLowerCase()}`];
   return {
     campus: raw.campus ?? "",
-    teacher: displayName(raw.teacher ?? ""),
+    teacher: displayName(matchedTeacher ?? raw.teacher ?? ""),
     observer: settings.observerAliases?.[observerKey] ?? displayName(raw.observer ?? ""),
     grade: gradeName(raw.gradeLevel ?? ""),
     subject: raw.subject ?? "",

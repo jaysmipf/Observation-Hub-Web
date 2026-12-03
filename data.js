@@ -282,6 +282,7 @@ function combinedSettings(copiesByDistrict, named) {
   all.routines = [];
   all.roster = [];
   all.gradeBands = {};
+  all.teacherAliases = {};
   all.holidaysByDistrict = new Map();
   let everyoneOff = null;
   let starts = [];
@@ -292,6 +293,11 @@ function combinedSettings(copiesByDistrict, named) {
     everyoneOff = everyoneOff == null ? new Set(days) : new Set([...everyoneOff].filter((day) => days.has(day)));
     for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id) });
     for (const [campus, band] of Object.entries(own.gradeBands)) all.gradeBands[named(campus, id).toLowerCase()] = band;
+    // Teacher matches are by campus, so they follow the campus's name here.
+    for (const [key, teacher] of Object.entries(own.teacherAliases)) {
+      const split = key.indexOf("|");
+      all.teacherAliases[`${named(key.slice(0, split), id)}${key.slice(split)}`] = teacher;
+    }
     if (own.schoolYearStart) starts.push(own.schoolYearStart);
   }
   all.holidaySet = everyoneOff ?? new Set();
@@ -337,7 +343,7 @@ function mergeSettings(copies) {
   const merged = {
     nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
     tierHistory: {}, newTeacherIDs: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
-    observerAliases: {}, categoryOverrides: {}, phaseOverrides: {}, copies,
+    observerAliases: {}, teacherAliases: {}, categoryOverrides: {}, phaseOverrides: {}, copies,
   };
   const leaderKeys = new Set();
   const rosterKeys = new Set();
@@ -345,6 +351,8 @@ function mergeSettings(copies) {
     Object.assign(merged.nameCorrections, copy.nameCorrections ?? {});
     // Feedback cycle sheet observer names matched to observers (Data Quality in the app).
     Object.assign(merged.observerAliases, copy.observerAliases ?? {});
+    // Feedback cycle teachers matched in Data Quality ("campus|sheet name" → name as imported).
+    Object.assign(merged.teacherAliases, copy.teacherAliases ?? {});
     // Action steps the admin moved to another category (Action Step Mapping in the app).
     Object.assign(merged.categoryOverrides, copy.categoryMap?.overrides ?? {});
     // Phases changed in Action Step Mapping (absent until the district changes one).
