@@ -24,6 +24,7 @@ import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
+import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,12 +74,49 @@ const districtKey = "observationInsightsDistrict";
 function rebuild(cache) {
   lastCache = cache;
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
+  checkLicense(state.data);
   if (state.data.isAllDistricts) {
     if (state.view.grouping === "campus") state.view.grouping = "district";
     if (state.view.grain === "pmRoutine") state.view.grain = "week";
   } else if (state.view.grouping === "district") {
     state.view.grouping = "campus";
   }
+}
+
+/// The shown district's plan (All Districts: what every district has). Checked in the
+/// background; until it's known, pages show as usual.
+let licenseCheck = 0;
+function checkLicense(data) {
+  state.license = null;
+  if (!config.requiresLicense || isSample) return;
+  const check = ++licenseCheck;
+  Promise.all((data.licenses ?? []).map((d) => licenseStatus(d.text, d.id).then((status) => ({ ...status, districtName: d.name }))))
+    .then((statuses) => {
+      if (check !== licenseCheck) return;
+      state.license = statuses.length === 1 ? statuses[0] : combinedStatus(statuses);
+      render();
+    });
+}
+
+/// Whether the district's plan leaves the website out (it comes with Complete).
+function isPlanLocked() {
+  return config.requiresLicense && !isSample && state.license != null && state.data.zones.length > 0 && !allowsWebsite(state.license);
+}
+
+function lockedPage() {
+  const status = state.license ?? {};
+  const name = status.districtName || (state.data.isAllDistricts ? "One of the districts" : "The district");
+  const day = (date) => date?.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) ?? "";
+  const message = status.state === "expired"
+    ? `${name}'s license ended on ${day(status.lastDay)}. Everything shared with you is kept and comes back here when it's renewed.`
+    : status.plan
+      ? `The website comes with the Complete plan, and ${name} has ${planTitles[status.plan] ?? status.plan}. You can still see what's shared with you in the Observation Insights app on an iPhone, iPad, or Mac.`
+      : `${name} hasn't entered a license for Observation Insights yet. Everything shared with you is kept.`;
+  return el("section", { className: "card" },
+    el("h3", {}, status.state === "expired" ? "License Expired" : "Not Included in the District's Plan"),
+    el("p", {}, message),
+    state.data.districts.length >= 2 ? el("p", { className: "muted" }, "Other districts shared with you may still be available: choose one in the District menu.") : null,
+    el("p", { className: "muted" }, "Questions about the district's plan go to the person who shared this with you, or to ", el("a", { href: `mailto:${contactEmail}` }, contactEmail), "."));
 }
 
 function chooseDistrict(choice) {
@@ -226,6 +264,7 @@ async function refresh() {
 
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
+  { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
   { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
@@ -250,6 +289,8 @@ const pages = [
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
 function visiblePages() {
+  // Without the Complete plan, only the plan's explanation and the account pages.
+  if (isPlanLocked()) return pages.filter((p) => ["plan", "shared", "settings", "help"].includes(p.key));
   return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
 }
 

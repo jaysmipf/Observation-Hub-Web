@@ -3,6 +3,7 @@
 
 import { el } from "./ui.js";
 import { storage } from "./storage.js";
+import { config } from "./config.js";
 
 const articles = [
   {
@@ -93,6 +94,16 @@ function richText(text) {
   return text.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) => (part.startsWith("**") ? el("strong", {}, part.slice(2, -2)) : part));
 }
 
+/// Only while plans are on (config.requiresLicense).
+const planArticle = {
+  title: "The District's Plan",
+  body: [
+    "The website comes with the district's **Complete** plan. If the district has another plan, or its license has ended, the website shows **District Plan** instead of the pages; what's shared with you is kept and comes back when the plan includes the website.",
+    "You can still see what's shared with you in the Observation Insights app on an iPhone, iPad, or Mac, as the district's plan allows.",
+    "Questions about the plan go to the person who shared with you. The plans are described at dashboard.r6tsl.org/plans.",
+  ],
+};
+
 function paragraph(text) {
   return text.startsWith("- ") ? el("li", {}, richText(text.slice(2))) : el("p", {}, richText(text));
 }
@@ -101,7 +112,8 @@ export function helpPage({ view, setView }) {
   const query = (view.helpSearch ?? "").trim().toLowerCase();
   const search = el("input", { type: "search", placeholder: "Search Help", "aria-label": "Search Help", value: view.helpSearch ?? "",
     onChange: (e) => setView({ helpSearch: e.target.value }) });
-  const shown = articles.filter((a) => !query || a.title.toLowerCase().includes(query) || a.body.some((p) => p.toLowerCase().includes(query)));
+  const all = config.requiresLicense ? [...articles, planArticle] : articles;
+  const shown = all.filter((a) => !query || a.title.toLowerCase().includes(query) || a.body.some((p) => p.toLowerCase().includes(query)));
   return el("div", { className: "help" },
     el("div", { className: "row", style: "margin-top:0;margin-bottom:12px" }, search),
     shown.length ? shown.map((article) => {

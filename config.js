@@ -12,4 +12,10 @@ export const config = {
     development: "4fe855a38377d851ab52983ade313e1b7f231142394342e3b1fc930a34ce300a",
     production: "5e6e75f3724a35d7f366a0e1cd8d9ac3bc17bb42672cde30d5860411ecae3c91",
   },
+  // Plans and licenses (the app's BuildFeatures.requiresLicense). While false the website shows
+  // every page shared with a person, whatever the district's plan. When true, the website needs
+  // the Complete plan (or the grace period after it) for the chosen district.
+  requiresLicense: false,
+  // The public half of the license signing key (the app's LicenseText.publicKey).
+  licensePublicKey: "n85N9hUOF17qNZfp3RNFfTxuaFJyjsCgbWmJT1qswSM=",
 };

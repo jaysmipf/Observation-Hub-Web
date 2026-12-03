@@ -246,6 +246,8 @@ export function buildData(cache, districtChoice = "all") {
     observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
     ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
     districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts,
+    // Each shown district's license text (from its settings copies), for the plan check.
+    licenses: [...copiesByDistrict].map(([id, copies]) => ({ id, name: districtName(id), text: copies.find((c) => c.license)?.license ?? null })),
   };
 }
 

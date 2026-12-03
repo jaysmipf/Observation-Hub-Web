@@ -80,11 +80,24 @@ copy the `web-sample.json` path it prints to `sample/sample-data.json`, then rel
 - `settings.js`, `help.js`: Settings, the weekly goal card, Help, and the welcome.
 - `sample.js`, `storage.js`, `sample/`: the public sample (see above).
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
-- `config.js`: container, environment, and web key.
+- `config.js`: container, environment, web key, and the plans switch (`requiresLicense`, public key).
+- `licensing.js`: plans and signed licenses (the app's `App/Licensing`).
+- `plans/`: the public Plans page (https://dashboard.r6tsl.org/plans), not linked from the site yet.
+- `privacy/`: the privacy policy.
 
 **Releasing:** run `./bump-version.sh` before committing, so browsers fetch the new files instead of a saved copy (GitHub Pages lets browsers keep files 10 minutes). A new `.js` file must also be added to the import map in `index.html`.
 
 Calculations copy the app's rules; when a rule changes in the app, change it here too.
+
+## Plans and licenses
+
+Switched off (`config.requiresLicense = false`, like the app's `BuildFeatures.requiresLicense`).
+When on, the website needs the chosen district's **Complete** plan (or its 30-day grace
+period); otherwise it shows **District Plan** plus Shared With You, Settings, and Help. The
+license travels in each district's shared settings copies (`license`), and its Ed25519
+signature is checked with the public key in `config.js`. All Districts uses the lowest plan
+among its districts. The public sample is never locked. Turn it on here when it's turned on in
+the app.
 
 ## Environments
 

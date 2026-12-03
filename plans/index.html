@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plans · Observation Insights</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <style>
+    :root { color-scheme: light dark; --text: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --accent: #1f5fae; --card: #fff; --page: #f5f5f7; --green: #1e7a3c; }
+    @media (prefers-color-scheme: dark) { :root { --text: #f5f5f7; --muted: #a1a1a6; --line: #3a3a3c; --accent: #6aa6ff; --card: #1c1c1e; --page: #000; --green: #5fd17f; } }
+    body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+    article { background: var(--card); border-radius: 16px; padding: 28px 32px; }
+    h1 { font-size: 2rem; margin: 0 0 4px; }
+    h2 { font-size: 1.2rem; margin: 28px 0 8px; color: var(--accent); }
+    p, li { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 0.95rem; }
+    a { color: var(--accent); }
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 20px 0; }
+    .plan { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .plan h3 { margin: 0 0 4px; font-size: 1.15rem; }
+    .plan p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    thead th { position: sticky; top: 0; background: var(--card); }
+    td, thead th:not(:first-child) { text-align: center; width: 90px; }
+    tr.group th { padding-top: 18px; color: var(--accent); border-bottom: none; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    td.yes { color: var(--green); font-weight: 600; }
+    td.no { color: var(--muted); }
+    tbody th { font-weight: 400; }
+    @media (max-width: 600px) { article { padding: 20px; } th, td { padding: 8px 6px; } td, thead th:not(:first-child) { width: 64px; } }
+  </style>
+</head>
+<body>
+<main>
+<article>
+  <h1>Plans</h1>
+  <p class="muted">Observation Insights for iPhone, iPad, Mac, and Apple Watch, with a view-only website for staff without Apple devices.</p>
+
+  <p>Each district has one plan, priced per district (not per person). Each plan includes everything in the plan before it.</p>
+
+  <div class="plans">
+    <section class="plan"><h3>Core</h3><p>The observation dashboards and exports. Share campuses with up to 5 people.</p></section>
+    <section class="plan"><h3>Plus</h3><p>Adds coaching, the Leader Board, T-TESS, teacher groups, widgets, and Apple Watch. Share with up to 10 people.</p></section>
+    <section class="plan"><h3>Complete</h3><p>Adds profiles, sharing teachers, the website, and the Sharing Plan in Excel. Share with as many people as you like.</p></section>
+  </div>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th scope="col">Included</th><th scope="col">Core</th><th scope="col">Plus</th><th scope="col">Complete</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">People you can share with</th><td>5</td><td>10</td><td>Unlimited</td></tr>
+      <tr class="group"><th colspan="4" scope="colgroup">Observations</th></tr>
+      <tr><th scope="row">At a Glance, Trends, Look-Fors, Data Table, and Document Status</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">PDF, CSV, and Copy as Image</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Google Form walkthroughs and Match Columns for other files</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Several districts and All Districts</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr class="group"><th colspan="4" scope="colgroup">Coaching and leadership</th></tr>
+      <tr><th scope="row">Coverage</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Action Steps and Action Step Mapping</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Feedback Cycles</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Leader Board</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Weekly goal and reminders</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Widgets and Apple Watch</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Saved Views</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr class="group"><th colspan="4" scope="colgroup">Teachers, observers, and T-TESS</th></tr>
+      <tr><th scope="row">Teacher Growth and Observer Calibration</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Teacher tiers, New Teachers, and the Teacher Roster</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">T-TESS evaluations</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Campus, Teacher, and Observer Profiles</th><td class="no" aria-label="Not included">–</td><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr class="group"><th colspan="4" scope="colgroup">Sharing</th></tr>
+      <tr><th scope="row">Share campuses</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Share the Leader Board</th><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Share teachers and caseloads</th><td class="no" aria-label="Not included">–</td><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">My Profile and Observer Profiles access</th><td class="no" aria-label="Not included">–</td><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">The website, for staff without Apple devices</th><td class="no" aria-label="Not included">–</td><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td></tr>
+      <tr><th scope="row">Sharing Plan in Excel and Review Access</th><td class="no" aria-label="Not included">–</td><td class="no" aria-label="Not included">–</td><td class="yes" aria-label="Included">✓</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Every plan</h2>
+  <p>Importing observation, T-TESS, and other files (with Match Columns for other layouts), iCloud sync, Removed Observations, Backup, Delete Data, Data Quality, App Lock, filters, district colors and logo, Help, and the Sample District.</p>
+
+  <h2>Licenses</h2>
+  <ul>
+    <li>A license covers one district through June 30 (or the date it names). Everything keeps working for 30 days after that while you renew.</li>
+    <li>Nothing is deleted when a license ends, and the people you share with keep their access settings.</li>
+    <li>Your district's data stays on your devices and in your own iCloud; see the <a href="/privacy/">privacy policy</a>.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>For pricing, a quote, or renewals, write to <a href="mailto:hello@teks.page?subject=Observation%20Insights%20plans">hello@teks.page</a>. Include your district's name and its District ID (in the app, Settings › Plan and License).</p>
+  <p class="muted">Try everything first with the Sample District in the app, or the <a href="/sample/">public sample</a> here.</p>
+</article>
+</main>
+</body>
+</html>
