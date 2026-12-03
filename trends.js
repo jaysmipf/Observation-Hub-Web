@@ -194,7 +194,7 @@ function metricsTable(observations, settings, view, setView) {
       el("h3", {}, `Metrics by ${grouping.title}`),
       el("label", { className: "check" }, "Group By", picker),
       info(`${highQualityHelp} ${actionStepHelp}`)),
-    table(columns, rows),
+    table(columns, rows, { limit: null }),
     el("button", { type: "button", className: "link", onClick: () => setView({ tableExpanded: !view.tableExpanded }) },
       view.tableExpanded ? "Show Grand Total Only" : `Show All ${names.length.toLocaleString()} ${names.length === 1 ? grouping.title : grouping.plural}`));
 }

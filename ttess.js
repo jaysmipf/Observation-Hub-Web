@@ -249,7 +249,7 @@ function groupTable(evaluations, settings, view, setView) {
     el("div", { className: "card-title" }, el("h3", {}, `T-TESS by ${grouping.title}`), el("label", { className: "check" }, "Group By", picker), info(proficientHelp)),
     table([{ title: grouping.title }, { title: "Evaluations", numeric: true }, { title: "Teachers", numeric: true },
       { title: "% Proficient or Above", numeric: true }, { title: "Average", numeric: true },
-      ...dimensionList.map((d) => ({ title: d.code, numeric: true }))], rows),
+      ...dimensionList.map((d) => ({ title: d.code, numeric: true }))], rows, { limit: null }),
     el("button", { type: "button", className: "link", onClick: () => setView({ ttessTableExpanded: !view.ttessTableExpanded }) },
       view.ttessTableExpanded ? "Show Grand Total Only" : `Show All ${names.length.toLocaleString()} ${names.length === 1 ? grouping.title : grouping.plural}`));
 }

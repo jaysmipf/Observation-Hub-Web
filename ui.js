@@ -186,11 +186,17 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
 /// A table with sortable columns (click a heading; again to reverse). The Grand Total row
 /// stays last. Columns: { title, numeric, sortValue? }; rows: { cells, total?, onSelect?, hint? }
 /// (a row with onSelect can be clicked, or chosen with Return, to filter or open something).
-export function table(columns, rows) {
+/// Long tables show their first 10 rows (in the chosen sort) until Show All, like the app;
+/// pass { limit: null } for tables that expand another way (Metrics by…).
+export function table(columns, rows, { limit = 10 } = {}) {
   let sortIndex = null;
   let ascending = true;
+  let showsAll = false;
   const tbody = el("tbody");
   const head = el("tr");
+  const bodyCount = rows.filter((r) => !r.total).length;
+  const collapses = limit != null && bodyCount > limit;
+  const toggle = el("button", { type: "button", className: "link show-all", onClick: () => { showsAll = !showsAll; fill(); } });
 
   function fill() {
     const body = rows.filter((r) => !r.total);
@@ -202,7 +208,10 @@ export function table(columns, rows) {
         return ascending ? order : -order;
       });
     }
-    tbody.replaceChildren(...[...body, ...rows.filter((r) => r.total)].map((row) =>
+    const shown = collapses && !showsAll ? body.slice(0, limit) : body;
+    toggle.textContent = showsAll ? "▴ Show Fewer" : `▾ Show All ${bodyCount.toLocaleString()}`;
+    toggle.setAttribute("aria-expanded", String(showsAll));
+    tbody.replaceChildren(...[...shown, ...rows.filter((r) => r.total)].map((row) =>
       el("tr", {
         className: row.total ? "total" : row.onSelect ? "clickable" : null,
         onClick: row.onSelect && !row.total ? row.onSelect : null,
@@ -224,5 +233,6 @@ export function table(columns, rows) {
       } }, column.title)));
   });
   fill();
-  return el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), tbody));
+  const wrap = el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), tbody));
+  return collapses ? el("div", {}, wrap, toggle) : wrap;
 }

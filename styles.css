@@ -103,6 +103,7 @@ button {
 }
 button.secondary { background: transparent; color: var(--blue); border: 1px solid var(--line); }
 button.link { background: none; color: var(--blue); padding: 4px 0; }
+button.show-all { margin-top: 6px; font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
 .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 
