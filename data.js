@@ -268,6 +268,8 @@ export function districtOfZone(zoneName) {
 
 /// "texas-school-isd" → "Texas School ISD", when a district's copies don't carry its name.
 function displayNameFromID(id) {
+  // A new install's starting district ("my-district-k7q4m2", District.isStarter in the app).
+  if (id === "my-district" || /^my-district-(?=[a-z0-9]*[0-9])[a-z0-9]{6}$/.test(id)) return "My District";
   return id.split("-").map((word) => (["isd", "cisd", "msd"].includes(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
 }
 
