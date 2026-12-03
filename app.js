@@ -3,7 +3,7 @@
 // filters as the app. Nothing is ever written to iCloud.
 
 import { config } from "./config.js";
-import { cachedZones, refreshZones, buildData, clearCache } from "./data.js";
+import { cachedZones, refreshZones, buildData, clearCache, isOwnDataZone, combineCaches } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
@@ -52,6 +52,8 @@ if (!isSample) CloudKit.configure({
 
 const container = isSample ? null : CloudKit.getDefaultContainer();
 const database = container?.sharedCloudDatabase;
+/// The signed-in person's own data, for a district admin viewing their districts (read only).
+const privateDatabase = container?.privateCloudDatabase;
 
 const viewKey = "observationInsightsView";
 
@@ -74,6 +76,11 @@ const districtKey = "observationInsightsDistrict";
 function rebuild(cache) {
   lastCache = cache;
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
+  // The admin's own district has no shared Leader Board copy; its ranks are worked out here.
+  if (state.data.ownsDistrict && !state.data.ranking) {
+    state.data.ranking = sampleRanking(state.data);
+    state.data.hasRankingNumbers = state.data.ranking != null;
+  }
   checkLicense(state.data);
   if (state.data.isAllDistricts) {
     if (state.view.grouping === "campus") state.view.grouping = "district";
@@ -200,7 +207,7 @@ async function signedIn(user) {
   showWelcomeIfNeeded();
   if (linkCode) state.page = "shared";
   cacheKey = `${environment}:${user.userRecordName}`;
-  const cached = await cachedZones(cacheKey);
+  const cached = combineCaches(await cachedZones(cacheKey), await cachedZones(`${cacheKey}:own`));
   if (cached) {
     rebuild(cached);
     render();
@@ -248,10 +255,16 @@ async function refresh() {
   hideError();
   $("sync-status").textContent = "Updating…";
   try {
-    const cache = await refreshZones(database, cacheKey, (done, total) => {
-      $("sync-status").textContent = `Updating ${done} of ${total}…`;
-    });
-    rebuild(cache);
+    const progress = (done, total) => { $("sync-status").textContent = `Updating ${done} of ${total}…`; };
+    const shared = await refreshZones(database, cacheKey, progress);
+    // A district admin's own districts, from their private iCloud data (read only).
+    let own = null;
+    try {
+      own = await refreshZones(privateDatabase, `${cacheKey}:own`, progress, { filter: isOwnDataZone, own: true });
+    } catch (error) {
+      console.warn("Couldn't read this account's own data", error);
+    }
+    rebuild(combineCaches(shared, own));
     $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
     $("sync-status").textContent = "";
@@ -382,7 +395,8 @@ function sharedPage() {
   const status = el("span", { className: "muted", role: "status" });
   const accept = el("button", { type: "button", onClick: () => acceptInvitation(textarea, status, accept) }, "Accept Invitation");
 
-  const zones = state.data.zones;
+  const zones = state.data.zones.filter((zone) => !zone.own);
+  const ownCount = state.data.zones.filter((zone) => zone.own).length;
   const table = el("table", {},
     el("thead", {}, el("tr", {},
       el("th", {}, "Shared Data"), el("th", {}, "Kind"),
@@ -411,7 +425,9 @@ function sharedPage() {
       el("div", { className: "row", style: "margin-top:0;justify-content:space-between" },
         el("h3", { style: "margin:0" }, "Shared With You"),
         el("button", { type: "button", className: "secondary", onClick: refresh }, "Refresh")),
-      zones.length ? table : el("p", { className: "muted" }, "Nothing has been shared with this Apple Account yet.")),
+      zones.length ? table : el("p", { className: "muted" }, ownCount
+        ? "Nothing has been shared with this Apple Account by someone else. Your own districts' data is shown from your iCloud, view only."
+        : "Nothing has been shared with this Apple Account yet.")),
     el("p", { className: "muted small" }, "View only. Notes are never shared."));
 }
 

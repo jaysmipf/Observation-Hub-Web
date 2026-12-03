@@ -56,13 +56,14 @@ export function cachedZones(cacheKey) {
 }
 
 /// Brings the cached copy up to date: new zones in full, known zones by their changes since
-/// the last visit, and zones no longer shared removed. Returns the updated copy.
-export async function refreshZones(database, cacheKey, onProgress) {
+/// the last visit, and zones no longer shared removed. Returns the updated copy. `filter` keeps
+/// only some zones (the admin's own data: see `isOwnDataZone`); `own` marks them as the admin's.
+export async function refreshZones(database, cacheKey, onProgress, { filter = null, own = false } = {}) {
   const cached = (await readCache(cacheKey)) ?? { zones: {} };
   const response = await database.fetchAllRecordZones();
   throwIfErrors(response);
   const zones = {};
-  const list = response.zones ?? [];
+  const list = (response.zones ?? []).filter((zone) => !filter || filter(zone.zoneID.zoneName));
   for (const [index, zone] of list.entries()) {
     onProgress?.(index + 1, list.length);
     const name = zone.zoneID.zoneName;
@@ -74,6 +75,7 @@ export async function refreshZones(database, cacheKey, onProgress) {
       console.warn("Reloading zone in full", name, error);
       zones[name] = await fetchZone(database, zone.zoneID, null);
     }
+    if (own) zones[name].own = true;
   }
   const updated = { zones, savedAt: Date.now() };
   await writeCache(cacheKey, updated);
@@ -120,6 +122,23 @@ export function throwIfErrors(response) {
   if (response?.hasErrors) throw response.errors[0];
 }
 
+/// The admin's own zones worth reading from their private database: each district's settings
+/// (Lookups) and its campus zones (observations, T-TESS, feedback cycles, notes already blanked).
+/// Notes zones and the copies made for sharing (teachers, the Leader Board, people) are left out,
+/// so nothing is counted twice and notes never reach the browser.
+export function isOwnDataZone(zoneName) {
+  if (!zoneName.startsWith("District-")) return false;
+  if (zoneName.includes("-Campus-")) return true;
+  return zoneName.endsWith("-Lookups");
+}
+
+/// The shared copy and the admin's own data together (zone names never overlap: one is shared
+/// with this person, the other is theirs).
+export function combineCaches(shared, own) {
+  if (!shared && !own) return null;
+  return { zones: { ...(shared?.zones ?? {}), ...(own?.zones ?? {}) }, savedAt: Math.max(shared?.savedAt ?? 0, own?.savedAt ?? 0) };
+}
+
 // MARK: Turning records into data
 
 /// Everything the pages use, from the cached zones: observations, T-TESS evaluations, and
@@ -131,7 +150,7 @@ export function buildData(cache, districtChoice = "all") {
   const names = new Map();
   for (const zone of allZones) {
     const id = districtOfZone(zone.zoneID.zoneName);
-    const name = zone.records["campus-lookups"]?.payload?.districtName;
+    const name = (zone.records["campus-lookups"] ?? (zone.own ? zone.records.lookups : null))?.payload?.districtName;
     if (!names.has(id) || (name && !names.get(id))) names.set(id, name ?? "");
   }
   const districts = [...names].map(([id, name]) => ({ id, name: name || displayNameFromID(id) }))
@@ -174,7 +193,8 @@ export function buildData(cache, districtChoice = "all") {
   for (const zone of allZones.filter(included)) {
     const id = districtOfZone(zone.zoneID.zoneName);
     for (const [name, record] of Object.entries(zone.records)) {
-      if (name === "campus-lookups" && record.payload) {
+      // A shared copy, or (for the admin's own district) the district's full settings.
+      if ((name === "campus-lookups" || (zone.own && name === "lookups")) && record.payload) {
         if (!copiesByDistrict.has(id)) copiesByDistrict.set(id, []);
         copiesByDistrict.get(id).push(record.payload);
       }
@@ -189,6 +209,7 @@ export function buildData(cache, districtChoice = "all") {
   setNameCorrections(settings.nameCorrections);
   const campusHolidays = new Map();
   const districtByCampus = {};
+  const ownDistricts = new Set();
 
   for (const zone of allZones) {
     const counts = { observations: 0, ttess: 0, cycles: 0 };
@@ -222,10 +243,16 @@ export function buildData(cache, districtChoice = "all") {
       }
     }
     const zoneName = zone.zoneID.zoneName;
-    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts, district: multiple ? districtName(id) : "" });
+    // The admin's settings zone isn't data to list.
+    if (zone.own && zoneName.endsWith("-Lookups")) { if (keep) ownDistricts.add(id); continue; }
+    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts, district: multiple ? districtName(id) : "", own: !!zone.own });
+    if (zone.own && keep) ownDistricts.add(id);
   }
   setCampusHolidays(campusHolidays);
   if (isAllDistricts) settings.districtByCampus = districtByCampus;
+  // The admin viewing their own district sees every observer's profile.
+  const ownsDistrict = !isAllDistricts && ownDistricts.size > 0;
+  if (ownsDistrict && !myAccess) myAccess = { canSeeObserverProfiles: true };
   // Teacher shares are named by the teacher (a feedback cycles zone may have no records, and
   // the others would show the campus). Zone names hold the Employee ID as the app's slug.
   const teacherNames = new Map();
@@ -245,7 +272,7 @@ export function buildData(cache, districtChoice = "all") {
   return {
     observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
     ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
-    districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts,
+    districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts, ownsDistrict,
     // Each shown district's license text (from its settings copies), for the plan check.
     licenses: [...copiesByDistrict].map(([id, copies]) => ({ id, name: districtName(id), text: copies.find((c) => c.license)?.license ?? null })),
   };

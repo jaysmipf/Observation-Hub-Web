@@ -89,6 +89,16 @@ copy the `web-sample.json` path it prints to `sample/sample-data.json`, then rel
 
 Calculations copy the app's rules; when a rule changes in the app, change it here too.
 
+## The admin's own data
+
+Signed in with the Apple Account that owns districts in the app, the website also reads that
+account's **private database** (read only): each district's `Lookups` zone (full settings, read
+as the district's settings) and its campus zones. Notes zones and the copies made for sharing
+(teacher, Leader Board, person zones) are skipped (`isOwnDataZone`), so nothing is counted twice
+and notes never reach the browser. Cached separately (`<key>:own`) and combined with what's
+shared (`combineCaches`); the admin's own district gets every Observer Profile and Leader Board
+ranks worked out in the browser (`sampleRanking`).
+
 ## Plans and licenses
 
 Switched off (`config.requiresLicense = false`, like the app's `BuildFeatures.requiresLicense`).
