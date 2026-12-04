@@ -3,7 +3,7 @@
 // filters as the app. Nothing is ever written to iCloud.
 
 import { config } from "./config.js";
-import { cachedZones, refreshZones, buildData, clearCache, isOwnDataZone, combineCaches } from "./data.js";
+import { cachedZones, refreshZones, buildData, clearCache, isOwnDataZone, combineCaches, accountEmail } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
@@ -75,6 +75,10 @@ const districtKey = "observationInsightsDistrict";
 /// District and has no PM Routines; one district groups by Campus.
 function rebuild(cache) {
   lastCache = cache;
+  if (!signedInEmail && !isSample) {
+    signedInEmail = accountEmail(cache) ?? "";
+    if (signedInEmail) showAccount();
+  }
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
   // The admin's own district has no shared Leader Board copy; its ranks are worked out here.
   if (state.data.ownsDistrict && !state.data.ranking) {
@@ -188,6 +192,31 @@ window.addEventListener("focus", async () => {
 
 /// The signed-in person's name, for messages about the wrong Apple Account.
 let signedInName = "";
+/// The Apple Account's email address, when CloudKit shares it: from sign-in, the account's
+/// identity, or the email a share was sent to. Shown above Sign Out and on Shared With You.
+let signedInEmail = "";
+
+function showAccount() {
+  const label = $("account-email");
+  const text = signedInEmail || signedInName;
+  label.textContent = text ? `Signed in as ${text}` : "";
+  label.title = text;
+  label.hidden = !text || isSample;
+}
+
+async function lookUpEmail() {
+  try {
+    const identity = await container.fetchCurrentUserIdentity?.();
+    const email = identity?.lookupInfo?.emailAddress;
+    if (email && !signedInEmail) {
+      signedInEmail = email;
+      showAccount();
+      if (state.page === "shared") render();
+    }
+  } catch (error) {
+    console.warn("Couldn't look up the signed-in account", error);
+  }
+}
 
 async function signedIn(user) {
   if (isSignedIn) return;
@@ -198,7 +227,12 @@ async function signedIn(user) {
   const name = [user.nameParts?.givenName, user.nameParts?.familyName].filter(Boolean).join(" ");
   signedInName = name;
   $("user-name").textContent = name ? ` · ${name}` : "";
+  signedInEmail = user.lookupInfo?.emailAddress ?? "";
+  showAccount();
+  if (!signedInEmail) lookUpEmail();
   container.whenUserSignsOut().then(async () => {
+    signedInEmail = "";
+    signedInName = "";
     // A shared computer shouldn't keep the last person's data.
     await clearCache();
     rebuild(null);
@@ -425,6 +459,9 @@ function sharedPage() {
       el("div", { className: "row", style: "margin-top:0;justify-content:space-between" },
         el("h3", { style: "margin:0" }, "Shared With You"),
         el("button", { type: "button", className: "secondary", onClick: refresh }, "Refresh")),
+      isSample ? null : el("p", { className: "muted small account-line" }, (signedInEmail || signedInName)
+        ? `Signed in as ${signedInEmail || signedInName}. Invitations must be sent to this Apple Account.`
+        : "Invitations must be sent to the Apple Account you're signed in with."),
       zones.length ? table : el("p", { className: "muted" }, ownCount
         ? "Nothing has been shared with this Apple Account by someone else. Your own districts' data is shown from your iCloud, view only."
         : "Nothing has been shared with this Apple Account yet.")),

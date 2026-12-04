@@ -77,6 +77,7 @@ export async function refreshZones(database, cacheKey, onProgress, { filter = nu
     }
     if (own) zones[name].own = true;
   }
+  if (!own) await findAccountEmail(database, zones);
   const updated = { zones, savedAt: Date.now() };
   await writeCache(cacheKey, updated);
   return updated;
@@ -85,6 +86,7 @@ export async function refreshZones(database, cacheKey, onProgress, { filter = nu
 async function fetchZone(database, zoneID, known) {
   const records = { ...(known?.records ?? {}) };
   let syncToken = known?.syncToken;
+  let email = known?.email ?? null;
   let moreComing = true;
   while (moreComing) {
     const response = await database.fetchRecordZoneChanges({ zoneID, syncToken });
@@ -93,6 +95,9 @@ async function fetchZone(database, zoneID, known) {
     for (const record of zone.records ?? []) {
       if (record.deleted) {
         delete records[record.recordName];
+      } else if (record.recordType === "cloudkit.share") {
+        // The share says which email address it was sent to for the person signed in.
+        email = shareEmail(record) ?? email;
       } else {
         records[record.recordName] = { type: record.recordType, payload: payload(record) };
       }
@@ -100,7 +105,38 @@ async function fetchZone(database, zoneID, known) {
     syncToken = zone.syncToken;
     moreComing = zone.moreComing;
   }
-  return { zoneID, syncToken, records };
+  return { zoneID, syncToken, records, ...(email ? { email } : {}) };
+}
+
+/// The signed-in person's email address on a share record, if CloudKit includes it.
+function shareEmail(record) {
+  const me = record.currentUserParticipant
+    ?? (record.participants ?? []).find((p) => p.isCurrentUser || p.userIdentity?.isCurrentUser);
+  return me?.userIdentity?.lookupInfo?.emailAddress ?? null;
+}
+
+/// Zones cached before the email was kept never send their share record again, so one share
+/// is looked up directly when no zone has the email yet.
+async function findAccountEmail(database, zones) {
+  const list = Object.values(zones);
+  if (list.length === 0 || list.some((zone) => zone.email)) return;
+  const zone = list[0];
+  try {
+    const response = await database.fetchRecords([{ recordName: "cloudkit.zoneshare", zoneID: zone.zoneID }]);
+    const record = response.records?.[0];
+    const email = record && !record.serverErrorCode ? shareEmail(record) : null;
+    if (email) zone.email = email;
+  } catch (error) {
+    console.warn("Couldn't read the share for the signed-in email", error);
+  }
+}
+
+/// The email address shares were sent to for the person signed in, from any shared zone.
+export function accountEmail(cache) {
+  for (const zone of Object.values(cache?.zones ?? {})) {
+    if (zone.email) return zone.email;
+  }
+  return null;
 }
 
 /// A record's data: the app stores each item as JSON in its "payload" bytes field.

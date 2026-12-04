@@ -58,6 +58,8 @@ h3 { font-size: 1.1rem; margin: 0 0 8px; }
 }
 .sidebar .section:first-child { margin-top: 0; border-top: none; padding-top: 4px; }
 .sidebar-footer { padding: 8px; }
+.account-email { margin: 0 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-line { margin: 8px 0 0; }
 
 main { padding: 24px 32px; min-width: 0; }
 .page-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
