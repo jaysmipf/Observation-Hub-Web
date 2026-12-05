@@ -23,6 +23,7 @@ import { settingsPage } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
+import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 
@@ -178,8 +179,34 @@ function pressAppleButton(id) {
   else showSignInError({ message: "Apple's sign-in isn't ready yet. Reload the page and try again." });
 }
 
-$("sign-in").addEventListener("click", () => pressAppleButton("apple-sign-in-button"));
+$("sign-in").addEventListener("click", () => {
+  // A sign-in someone is making now starts the inactivity clock fresh.
+  markActive();
+  pressAppleButton("apple-sign-in-button");
+});
 $("sign-out").addEventListener("click", () => pressAppleButton("apple-sign-out-button"));
+
+// MARK: Signing out after inactivity
+
+/// Stops the inactivity clock; set while someone is signed in.
+let stopIdleWatch = null;
+
+/// Signs out after the page went unused (or a remembered sign-in was left unused), with a note
+/// on the sign-in page saying why. Signing out clears this browser's copy of the data.
+function signOutForInactivity() {
+  stopIdleWatch?.();
+  stopIdleWatch = null;
+  const minutes = config.idleSignOutMinutes;
+  const reason = $("signed-out-reason");
+  reason.textContent = `For privacy, you were signed out after ${minutes} minutes without use. Sign in again to continue.`;
+  reason.hidden = false;
+  if (document.querySelector("#apple-sign-out-button > .apple-auth-button")) {
+    pressAppleButton("apple-sign-out-button");
+  } else {
+    // Apple's button isn't there to sign out with: at least clear the data and hide the pages.
+    clearCache().then(() => { rebuild(null); isSignedIn = false; signedOut(); });
+  }
+}
 
 // The sign-in window doesn't always report back, so check again when the person returns.
 window.addEventListener("focus", async () => {
@@ -220,8 +247,25 @@ async function lookUpEmail() {
 
 async function signedIn(user) {
   if (isSignedIn) return;
+  // A remembered sign-in left unused past the limit (the browser was closed without signing
+  // out) is signed out before anything shows.
+  if (config.idleSignOutMinutes && hasBeenIdle(config.idleSignOutMinutes)) {
+    clearActivity();
+    container.whenUserSignsOut().then(async () => { await clearCache(); signedOut(); });
+    signOutForInactivity();
+    return;
+  }
   isSignedIn = true;
   $("sign-in-error").hidden = true;
+  $("signed-out-reason").hidden = true;
+  if (config.idleSignOutMinutes) {
+    stopIdleWatch?.();
+    stopIdleWatch = watchIdle({
+      minutes: config.idleSignOutMinutes,
+      onTimeout: signOutForInactivity,
+      onSignOut: () => pressAppleButton("apple-sign-out-button"),
+    });
+  }
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   const name = [user.nameParts?.givenName, user.nameParts?.familyName].filter(Boolean).join(" ");
@@ -231,6 +275,9 @@ async function signedIn(user) {
   showAccount();
   if (!signedInEmail) lookUpEmail();
   container.whenUserSignsOut().then(async () => {
+    stopIdleWatch?.();
+    stopIdleWatch = null;
+    clearActivity();
     signedInEmail = "";
     signedInName = "";
     // A shared computer shouldn't keep the last person's data.

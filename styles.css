@@ -274,6 +274,8 @@ tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--s
 dialog.welcome { border: none; border-radius: 16px; max-width: 460px; padding: 28px; background: var(--card); color: var(--text); }
 dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .welcome-row p { margin: 2px 0 12px; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.sign-in-note { color: var(--muted); }
 .goal-card { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 20px; align-items: center; }
 @media (max-width: 760px) { .goal-card { grid-template-columns: 1fr; } }
 .goal-summary { display: flex; gap: 16px; align-items: center; }

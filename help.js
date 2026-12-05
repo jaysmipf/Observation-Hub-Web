@@ -71,6 +71,7 @@ const articles = [
       "You see only what your district shared with your Apple Account, view only. Notes are never shared, and nothing you do changes the district's data.",
       "**Shared With You** lists everything shared with you and accepts new invitations: enter the invitation code (like K7Q4-MP2X) or paste the invitation message, and choose Accept Invitation. The link in the invitation fills in the code for you. Codes work for 30 days.",
       "The Apple Account you're signed in with shows above Sign Out and on Shared With You. Signing out removes the copy kept in this browser. On a shared computer, sign out when you're done.",
+      "**Signed out after 30 minutes without use:** if the page isn't clicked, typed in, scrolled, or touched for 30 minutes, in any of its tabs, you're signed out and this browser's copy is removed. \"Still There?\" appears a minute before; choose Stay Signed In to keep going. A sign-in left open when the browser was closed is signed out the same way.",
     ],
   },
   {

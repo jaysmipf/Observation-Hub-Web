@@ -16,6 +16,9 @@ export const config = {
   // every page shared with a person, whatever the district's plan. When true, the website needs
   // the Complete plan (or the grace period after it) for the chosen district.
   requiresLicense: false,
+  // Minutes without clicks, typing, scrolling, or touches before a signed-in person is signed
+  // out (with a warning a minute before), so a shared computer doesn't stay signed in.
+  idleSignOutMinutes: 30,
   // The public half of the license signing key (the app's LicenseText.publicKey).
   licensePublicKey: "n85N9hUOF17qNZfp3RNFfTxuaFJyjsCgbWmJT1qswSM=",
 };
