@@ -1,6 +1,6 @@
-// Loading what's shared with the signed-in person from the app's iCloud container, keeping a
-// copy in the browser (IndexedDB) so the site opens quickly, and turning the app's records into
-// plain objects. Mirrors the app's SharedSync: read-only, notes never arrive.
+// The browser's copy of the person's data (IndexedDB, cleared at sign-out), and turning the
+// app's records (as remote.js arranges them, or the public sample) into the plain objects the
+// pages read.
 
 import { rawName, displayName, setNameCorrections } from "./names.js";
 import { holidayDays, setCampusHolidays } from "./metrics.js";
@@ -48,131 +48,9 @@ export async function clearCache() {
   });
 }
 
-// MARK: Fetching
-
 /// The cached copy for this person and environment, or null.
 export function cachedZones(cacheKey) {
   return readCache(cacheKey);
-}
-
-/// Brings the cached copy up to date: new zones in full, known zones by their changes since
-/// the last visit, and zones no longer shared removed. Returns the updated copy. `filter` keeps
-/// only some zones (the admin's own data: see `isOwnDataZone`); `own` marks them as the admin's.
-export async function refreshZones(database, cacheKey, onProgress, { filter = null, own = false } = {}) {
-  const cached = (await readCache(cacheKey)) ?? { zones: {} };
-  const response = await database.fetchAllRecordZones();
-  throwIfErrors(response);
-  const zones = {};
-  const list = (response.zones ?? []).filter((zone) => !filter || filter(zone.zoneID.zoneName));
-  for (const [index, zone] of list.entries()) {
-    onProgress?.(index + 1, list.length);
-    const name = zone.zoneID.zoneName;
-    const known = cached.zones[name];
-    try {
-      zones[name] = await fetchZone(database, zone.zoneID, known);
-    } catch (error) {
-      // An expired change token or similar: start that zone over.
-      console.warn("Reloading zone in full", name, error);
-      zones[name] = await fetchZone(database, zone.zoneID, null);
-    }
-    if (own) zones[name].own = true;
-  }
-  if (!own) await findAccountEmail(database, zones);
-  const updated = { zones, savedAt: Date.now() };
-  await writeCache(cacheKey, updated);
-  return updated;
-}
-
-async function fetchZone(database, zoneID, known) {
-  const records = { ...(known?.records ?? {}) };
-  let syncToken = known?.syncToken;
-  let email = known?.email ?? null;
-  let moreComing = true;
-  while (moreComing) {
-    const response = await database.fetchRecordZoneChanges({ zoneID, syncToken });
-    throwIfErrors(response);
-    const zone = response.zones[0];
-    for (const record of zone.records ?? []) {
-      if (record.deleted) {
-        delete records[record.recordName];
-      } else if (record.recordType === "cloudkit.share") {
-        // The share says which email address it was sent to for the person signed in.
-        email = shareEmail(record) ?? email;
-      } else {
-        records[record.recordName] = { type: record.recordType, payload: payload(record) };
-      }
-    }
-    syncToken = zone.syncToken;
-    moreComing = zone.moreComing;
-  }
-  return { zoneID, syncToken, records, ...(email ? { email } : {}) };
-}
-
-/// The signed-in person's email address on a share record, if CloudKit includes it.
-function shareEmail(record) {
-  const me = record.currentUserParticipant
-    ?? (record.participants ?? []).find((p) => p.isCurrentUser || p.userIdentity?.isCurrentUser);
-  return me?.userIdentity?.lookupInfo?.emailAddress ?? null;
-}
-
-/// Zones cached before the email was kept never send their share record again, so one share
-/// is looked up directly when no zone has the email yet.
-async function findAccountEmail(database, zones) {
-  const list = Object.values(zones);
-  if (list.length === 0 || list.some((zone) => zone.email)) return;
-  const zone = list[0];
-  try {
-    const response = await database.fetchRecords([{ recordName: "cloudkit.zoneshare", zoneID: zone.zoneID }]);
-    const record = response.records?.[0];
-    const email = record && !record.serverErrorCode ? shareEmail(record) : null;
-    if (email) zone.email = email;
-  } catch (error) {
-    console.warn("Couldn't read the share for the signed-in email", error);
-  }
-}
-
-/// The email address shares were sent to for the person signed in, from any shared zone.
-export function accountEmail(cache) {
-  for (const zone of Object.values(cache?.zones ?? {})) {
-    if (zone.email) return zone.email;
-  }
-  return null;
-}
-
-/// A record's data: the app stores each item as JSON in its "payload" bytes field.
-function payload(record) {
-  const value = record.fields?.payload?.value;
-  if (!value) return null;
-  try {
-    const text = typeof value === "string"
-      ? new TextDecoder().decode(Uint8Array.from(atob(value), (c) => c.charCodeAt(0)))
-      : new TextDecoder().decode(value);
-    return JSON.parse(text);
-  } catch (error) {
-    console.warn("Couldn't read a record", record.recordName, error);
-    return null;
-  }
-}
-
-export function throwIfErrors(response) {
-  if (response?.hasErrors) throw response.errors[0];
-}
-
-/// The admin's own zones worth reading from their private database: each district's settings
-/// (Lookups) and its campus zones (observations, T-TESS, feedback cycles, notes already blanked).
-/// Notes zones and the copies made for sharing (teachers, the Leader Board, people) are left out,
-/// so nothing is counted twice and notes never reach the browser.
-export function isOwnDataZone(zoneName) {
-  if (!zoneName.startsWith("District-")) return false;
-  if (zoneName.includes("-Campus-")) return true;
-  return zoneName.endsWith("-Lookups");
-}
-
-/// The shared copy and the admin's own data together (zone names never overlap: one is shared
-/// with this person, the other is theirs).
-export function combineCaches(shared, own) {
-  if (!shared && !own) return null;
-  return { zones: { ...(shared?.zones ?? {}), ...(own?.zones ?? {}) }, savedAt: Math.max(shared?.savedAt ?? 0, own?.savedAt ?? 0) };
 }
 
 // MARK: Turning records into data

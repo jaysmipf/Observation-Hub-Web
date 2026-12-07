@@ -1,9 +1,9 @@
-// Observation Hub on the web: view-only pages for people the district shared data with.
-// Sign in with an Apple Account, accept invitations, and see the shared data with the same
-// filters as the app. Nothing is ever written to iCloud.
+// Observation Hub on the web: sign in with a work email (account.js), and see the districts
+// your roles cover (remote.js, roles.js) with the same pages and filters as the app. The public
+// sample (/sample) needs no sign-in.
 
 import { config } from "./config.js";
-import { cachedZones, refreshZones, buildData, clearCache, isOwnDataZone, combineCaches, accountEmail } from "./data.js";
+import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
@@ -23,7 +23,6 @@ import { settingsPage } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
-import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut } from "./account.js";
@@ -32,37 +31,6 @@ import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { supabase } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
-
-// MARK: iCloud
-
-// "?env=dev" opens the development data for testing once the site uses production.
-const environment = new URLSearchParams(location.search).get("env") === "dev" ? "development" : config.environment;
-// "?code=K7Q4MP2X" (from an invitation) opens Shared With You with the code filled in.
-let linkCode = normalizedCode(new URLSearchParams(location.search).get("code") ?? "");
-const apiToken = config.apiTokens[environment];
-
-// The iCloud pages below are switched off (no container); signing in is through Supabase
-// (account.js) until the district's pages move there too.
-const signInAvailable = Boolean(config.containerIdentifier);
-
-// The public sample never signs in or talks to iCloud.
-if (!isSample && signInAvailable) CloudKit.configure({
-  containers: [{
-    containerIdentifier: config.containerIdentifier,
-    apiTokenAuth: {
-      apiToken,
-      persist: true,
-      signInButton: { id: "apple-sign-in-button", theme: "black" },
-      signOutButton: { id: "apple-sign-out-button", theme: "white-with-outline" },
-    },
-    environment,
-  }],
-});
-
-const container = isSample || !signInAvailable ? null : CloudKit.getDefaultContainer();
-const database = container?.sharedCloudDatabase;
-/// The signed-in person's own data, for a district admin viewing their districts (read only).
-const privateDatabase = container?.privateCloudDatabase;
 
 const viewKey = "observationHubView";
 
@@ -84,10 +52,6 @@ const districtKey = "observationHubDistrict";
 /// District and has no PM Routines; one district groups by Campus.
 function rebuild(cache) {
   lastCache = cache;
-  if (!signedInEmail && !isSample) {
-    signedInEmail = accountEmail(cache) ?? "";
-    if (signedInEmail) showAccount();
-  }
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
   // Observation Hub: Observer Profiles follow the person's roles (every observer, or none yet).
   if (supabaseMode) state.data.myAccess = currentAccess().seesObserverProfiles ? { canSeeObserverProfiles: true } : null;
@@ -157,161 +121,17 @@ function setView(changes) {
 
 // MARK: Signing in
 
-async function start() {
-  try {
-    const user = await container.setUpAuth();
-    if (user) signedIn(user); else signedOut();
-  } catch (error) {
-    showSignInError(error);
-    signedOut();
-  }
-}
-
-function signedOut() {
-  isSignedIn = false;
-  const note = $("sign-in-code");
-  note.hidden = !linkCode;
-  if (linkCode) note.textContent = `Sign in to accept invitation code ${formattedCode(linkCode)}.`;
-  $("signed-in").hidden = true;
-  $("signed-out").hidden = false;
-  container.whenUserSignsIn().then(signedIn).catch((error) => {
-    showSignInError(error);
-    signedOut();
-  });
-}
-
-/// Presses CloudKit's own (hidden) sign-in or sign-out button, which opens Apple's window.
-/// CloudKit draws its button with fixed sizes that clip in this page's layout, so the page
-/// shows its own button instead.
-function pressAppleButton(id) {
-  const button = document.querySelector(`#${id} > .apple-auth-button`);
-  if (button) button.click();
-  else showSignInError({ message: "Apple's sign-in isn't ready yet. Reload the page and try again." });
-}
-
-$("sign-in")?.addEventListener("click", () => {
-  // A sign-in someone is making now starts the inactivity clock fresh.
-  markActive();
-  pressAppleButton("apple-sign-in-button");
-});
-$("sign-out").addEventListener("click", () => (supabaseMode ? accountSignOut() : pressAppleButton("apple-sign-out-button")));
-
-// MARK: Signing out after inactivity
-
-/// Stops the inactivity clock; set while someone is signed in.
-let stopIdleWatch = null;
-
-/// Signs out after the page went unused (or a remembered sign-in was left unused), with a note
-/// on the sign-in page saying why. Signing out clears this browser's copy of the data.
-function signOutForInactivity() {
-  stopIdleWatch?.();
-  stopIdleWatch = null;
-  const minutes = config.idleSignOutMinutes;
-  const reason = $("signed-out-reason");
-  reason.textContent = `For privacy, you were signed out after ${minutes} minutes without use. Sign in again to continue.`;
-  reason.hidden = false;
-  if (document.querySelector("#apple-sign-out-button > .apple-auth-button")) {
-    pressAppleButton("apple-sign-out-button");
-  } else {
-    // Apple's button isn't there to sign out with: at least clear the data and hide the pages.
-    clearCache().then(() => { rebuild(null); isSignedIn = false; signedOut(); });
-  }
-}
-
-// The sign-in window doesn't always report back, so check again when the person returns.
-window.addEventListener("focus", async () => {
-  if (isSignedIn) return;
-  try {
-    const user = await container.setUpAuth();
-    if (user) signedIn(user);
-  } catch { /* still signed out */ }
-});
-
-/// The signed-in person's name, for messages about the wrong Apple Account.
-let signedInName = "";
-/// The Apple Account's email address, when CloudKit shares it: from sign-in, the account's
-/// identity, or the email a share was sent to. Shown above Sign Out and on Shared With You.
+/// The signed-in person's work email, shown above Sign Out.
 let signedInEmail = "";
 
 function showAccount() {
   const label = $("account-email");
-  const text = signedInEmail || signedInName;
-  label.textContent = text ? `Signed in as ${text}` : "";
-  label.title = text;
-  label.hidden = !text || isSample;
+  label.textContent = signedInEmail ? `Signed in as ${signedInEmail}` : "";
+  label.title = signedInEmail;
+  label.hidden = !signedInEmail || isSample;
 }
 
-async function lookUpEmail() {
-  try {
-    const identity = await container.fetchCurrentUserIdentity?.();
-    const email = identity?.lookupInfo?.emailAddress;
-    if (email && !signedInEmail) {
-      signedInEmail = email;
-      showAccount();
-      if (state.page === "shared") render();
-    }
-  } catch (error) {
-    console.warn("Couldn't look up the signed-in account", error);
-  }
-}
-
-async function signedIn(user) {
-  if (isSignedIn) return;
-  // A remembered sign-in left unused past the limit (the browser was closed without signing
-  // out) is signed out before anything shows.
-  if (config.idleSignOutMinutes && hasBeenIdle(config.idleSignOutMinutes)) {
-    clearActivity();
-    container.whenUserSignsOut().then(async () => { await clearCache(); signedOut(); });
-    signOutForInactivity();
-    return;
-  }
-  isSignedIn = true;
-  $("sign-in-error").hidden = true;
-  $("signed-out-reason").hidden = true;
-  if (config.idleSignOutMinutes) {
-    stopIdleWatch?.();
-    stopIdleWatch = watchIdle({
-      minutes: config.idleSignOutMinutes,
-      onTimeout: signOutForInactivity,
-      onSignOut: () => pressAppleButton("apple-sign-out-button"),
-    });
-  }
-  $("signed-out").hidden = true;
-  $("signed-in").hidden = false;
-  const name = [user.nameParts?.givenName, user.nameParts?.familyName].filter(Boolean).join(" ");
-  signedInName = name;
-  $("user-name").textContent = name ? ` · ${name}` : "";
-  signedInEmail = user.lookupInfo?.emailAddress ?? "";
-  showAccount();
-  if (!signedInEmail) lookUpEmail();
-  container.whenUserSignsOut().then(async () => {
-    stopIdleWatch?.();
-    stopIdleWatch = null;
-    clearActivity();
-    signedInEmail = "";
-    signedInName = "";
-    // A shared computer shouldn't keep the last person's data.
-    await clearCache();
-    rebuild(null);
-    signedOut();
-  });
-  showWelcomeIfNeeded();
-  if (linkCode) state.page = "shared";
-  cacheKey = `${environment}:${user.userRecordName}`;
-  const cached = combineCaches(await cachedZones(cacheKey), await cachedZones(`${cacheKey}:own`));
-  if (cached) {
-    rebuild(cached);
-    render();
-  }
-  await refresh();
-}
-
-function showSignInError(error) {
-  console.error("Sign in", error);
-  const detail = error?.reason || error?.ckErrorCode || error?.message || "";
-  $("sign-in-error").textContent = `Sign in didn't finish${detail ? `: ${detail}` : ""}. Close the Apple window and try again.`;
-  $("sign-in-error").hidden = false;
-}
+$("sign-out").addEventListener("click", () => accountSignOut());
 
 // MARK: The public sample
 
@@ -341,7 +161,7 @@ async function startSample() {
 
 // MARK: Observation Hub (Supabase)
 
-/// Signed in through Supabase (not the copied iCloud pages).
+/// Signed in through Observation Hub (always, except the public sample).
 let supabaseMode = false;
 /// The person's roles in every district, and the districts they can see.
 let roleAssignments = [];
@@ -409,27 +229,8 @@ function currentAccess() {
 // MARK: Loading
 
 async function refresh() {
-  if (supabaseMode) return refreshSupabase();
   if (isSample) return render();
-  hideError();
-  $("sync-status").textContent = "Updating…";
-  try {
-    const progress = (done, total) => { $("sync-status").textContent = `Updating ${done} of ${total}…`; };
-    const shared = await refreshZones(database, cacheKey, progress);
-    // A district admin's own districts, from their private iCloud data (read only).
-    let own = null;
-    try {
-      own = await refreshZones(privateDatabase, `${cacheKey}:own`, progress, { filter: isOwnDataZone, own: true });
-    } catch (error) {
-      console.warn("Couldn't read this account's own data", error);
-    }
-    rebuild(combineCaches(shared, own));
-    $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  } catch (error) {
-    $("sync-status").textContent = "";
-    showError("Couldn't update the shared data", error);
-  }
-  render();
+  return refreshSupabase();
 }
 
 // MARK: Pages
@@ -454,7 +255,6 @@ const pages = [
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
-  { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
@@ -462,24 +262,17 @@ const pages = [
 /// Pages this person can open: the Leader Board only when it was shared with them.
 function visiblePages() {
   // Without the Complete plan, only the plan's explanation and the account pages.
-  if (isPlanLocked()) return pages.filter((p) => ["plan", "shared", "settings", "help"].includes(p.key));
+  if (isPlanLocked()) return pages.filter((p) => ["plan", "settings", "help"].includes(p.key));
   return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
 }
 
-/// The app's rule (ContentView.isAvailable): campus pages need a campus share; Teacher Profile
-/// needs a teacher or campus share; with nothing shared yet, every page shows its empty state.
+/// Pages this person's roles open in the shown district (the app's RoleAccess); everything in
+/// the sample. All Districts has no one person or campus to profile, and the Leader Board is
+/// per district.
 function allowedByShares(key) {
-  if (supabaseMode) {
-    // All Districts has no one person or campus to profile, and the Leader Board is per district.
-    if (state.data.isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
-    return pageAllowed(key, currentAccess());
-  }
-  const { zones, hasCampusShares, hasTeacherShares, isAllDistricts } = state.data;
-  // All Districts has no one person or campus to profile, and the Leader Board is per district.
-  if (isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
-  if (!zones.length || ["shared", "settings", "help", "leaderBoard"].includes(key)) return true;
-  if (key === "teacherProfile") return hasCampusShares || hasTeacherShares;
-  return hasCampusShares;
+  if (state.data.isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
+  if (isSample) return true;
+  return pageAllowed(key, currentAccess());
 }
 
 function render() {
@@ -548,164 +341,8 @@ function renderSidebar() {
 
 function emptyState() {
   return el("section", { className: "card" },
-    el("h3", {}, "Nothing Shared Yet"),
-    el("p", {}, "When your district shares observations with you, paste the invitation on the Shared With You page."),
-    el("button", { type: "button", onClick: () => openPage("shared") }, "Go to Shared With You"));
-}
-
-function sharedPage() {
-  const textarea = el("textarea", { rows: 4, placeholder: "Enter the invitation code (like K7Q4-MP2X) or paste the invitation…", "aria-label": "Invitation code or message" });
-  if (linkCode) textarea.value = formattedCode(linkCode);
-  const status = el("span", { className: "muted", role: "status" });
-  const accept = el("button", { type: "button", onClick: () => acceptInvitation(textarea, status, accept) }, "Accept Invitation");
-
-  const zones = state.data.zones.filter((zone) => !zone.own);
-  const ownCount = state.data.zones.filter((zone) => zone.own).length;
-  const table = el("table", {},
-    el("thead", {}, el("tr", {},
-      el("th", {}, "Shared Data"), el("th", {}, "Kind"),
-      el("th", { className: "number" }, "Observations"), el("th", { className: "number" }, "T-TESS"),
-      el("th", { className: "number" }, "Feedback Cycles"))),
-    el("tbody", {}, zones.map((zone) => el("tr", {},
-      el("td", {}, zone.label), el("td", {}, zone.kind),
-      el("td", { className: "number" }, zone.counts.observations.toLocaleString()),
-      el("td", { className: "number" }, zone.counts.ttess.toLocaleString()),
-      el("td", { className: "number" }, zone.counts.cycles.toLocaleString())))));
-
-  const acceptCard = isSample
-    ? el("section", { className: "card" },
-      el("h3", {}, "Sample Data"),
-      el("p", {}, "This is a made-up district for trying Observation Hub. To see your district's data, sign in with the Apple Account your invitation was sent to and accept it there."),
-      el("a", { href: "/", className: "button-link" }, "Sign In"))
-    : null;
-  return el("div", {}, acceptCard ?? el("section", { className: "card" },
-      el("h3", {}, "Accept an Invitation"),
-      el("p", {}, linkCode
-        ? "Your invitation code is filled in. Choose Accept Invitation."
-        : "Enter the invitation code you were sent, or paste the whole invitation message."),
-      textarea,
-      el("div", { className: "row" }, accept, status)),
-    el("section", { className: "card" },
-      el("div", { className: "row", style: "margin-top:0;justify-content:space-between" },
-        el("h3", { style: "margin:0" }, "Shared With You"),
-        el("button", { type: "button", className: "secondary", onClick: refresh }, "Refresh")),
-      isSample ? null : el("p", { className: "muted small account-line" }, (signedInEmail || signedInName)
-        ? `Signed in as ${signedInEmail || signedInName}. Invitations must be sent to this Apple Account.`
-        : "Invitations must be sent to the Apple Account you're signed in with."),
-      zones.length ? table : el("p", { className: "muted" }, ownCount
-        ? "Nothing has been shared with this Apple Account by someone else. Your own districts' data is shown from your iCloud, view only."
-        : "Nothing has been shared with this Apple Account yet.")),
-    el("p", { className: "muted small" }, "View only. Notes are never shared."));
-}
-
-// MARK: Accepting invitations
-
-/// The iCloud share IDs in a pasted invitation: the app's link
-/// ("observationhub://accept?share=…") or the iCloud links listed in the message.
-function shareIDs(text) {
-  let decoded = text;
-  try { decoded = decodeURIComponent(text); } catch { /* keep the text as pasted */ }
-  return [...new Set([...decoded.matchAll(/icloud\.com\/share\/([A-Za-z0-9_-]+)/g)].map((match) => match[1]))];
-}
-
-// Invitation codes (the app's InvitationCode): 8 characters with no 0/O or 1/I, shown as
-// "K7Q4-MP2X". The code's record in the public database holds the invitation's iCloud links.
-function normalizedCode(text) {
-  // Written out here (not a constant) because the address's code is read before constants are set.
-  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const code = text.toUpperCase().replace(/[-\s]/g, "");
-  return code.length === 8 && [...code].every((c) => alphabet.includes(c)) ? code : null;
-}
-
-function findCode(text) {
-  const trimmed = text.trim();
-  const param = /[?&]code=([A-Za-z0-9-]+)/.exec(trimmed);
-  if (param && normalizedCode(param[1])) return normalizedCode(param[1]);
-  const dashed = /\b[A-Za-z0-9]{4}-[A-Za-z0-9]{4}\b/.exec(trimmed);
-  if (dashed && normalizedCode(dashed[0])) return normalizedCode(dashed[0]);
-  return trimmed.length <= 10 ? normalizedCode(trimmed) : null;
-}
-
-function formattedCode(code) { return `${code.slice(0, 4)}-${code.slice(4)}`; }
-
-/// The share IDs saved under a code; throws a readable message when it's wrong or expired.
-async function codeShareIDs(code) {
-  const response = await container.publicCloudDatabase.fetchRecords([`invite-${code}`]);
-  const record = response.records?.[0];
-  if (response.hasErrors || !record || record.serverErrorCode) {
-    throw new Error("That invitation code wasn't found. Check the code, or ask for a new invitation.");
-  }
-  const expires = record.fields.expires?.value;
-  if (expires && expires < Date.now()) throw new Error("That invitation code has expired. Ask for a new invitation.");
-  return shareIDs((record.fields.links?.value ?? []).join("\n"));
-}
-
-/// Plain words for invitations that couldn't be accepted. CloudKit says "share not found"
-/// when a share wasn't made for this Apple Account (or was removed), so say that.
-function acceptProblemMessage(accepted, total) {
-  const account = signedInName ? `the Apple Account you're signed in with (${signedInName})` : "the Apple Account you're signed in with";
-  if (accepted === 0) {
-    return `This invitation wasn't sent to ${account}, or it was taken back. Sign out and sign in with the Apple Account the invitation was sent to, or ask the person who shared it for a new invitation.`;
-  }
-  const missing = total - accepted;
-  return `Accepted ${accepted} of ${total}. ${missing === 1 ? "1 item wasn't" : `${missing} items weren't`} shared with ${account}, or ${missing === 1 ? "was" : "were"} taken back; ask the person who shared them for a new invitation if something's missing.`;
-}
-
-async function acceptInvitation(textarea, status, button) {
-  let ids = shareIDs(textarea.value);
-  if (ids.length === 0) {
-    const code = findCode(textarea.value);
-    if (!code) {
-      status.textContent = "No invitation code or links were found.";
-      return;
-    }
-    status.textContent = `Looking up ${formattedCode(code)}…`;
-    try {
-      ids = await codeShareIDs(code);
-    } catch (error) {
-      status.textContent = error.message;
-      return;
-    }
-    if (!ids.length) {
-      status.textContent = "That invitation code has no links. Ask for a new invitation.";
-      return;
-    }
-  }
-  button.disabled = true;
-  // A small batch at a time, so one bad link or a large invitation doesn't stop the rest.
-  let accepted = 0;
-  const problems = [];
-  try {
-    for (let start = 0; start < ids.length; start += 10) {
-      status.textContent = `Accepting ${Math.min(start + 10, ids.length)} of ${ids.length}…`;
-      const batch = ids.slice(start, start + 10);
-      try {
-        const response = await container.acceptShares(batch);
-        const failed = response?.hasErrors ? response.errors : [];
-        failed.forEach((e) => problems.push(e));
-        accepted += batch.length - failed.length;
-      } catch (error) {
-        problems.push(error);
-      }
-    }
-    if (problems.length) console.warn("acceptShares problems", problems);
-    status.textContent = problems.length ? acceptProblemMessage(accepted, ids.length) : `Accepted ${ids.length}.`;
-    if (accepted) {
-      // The code has done its job; don't fill it in again on the next visit.
-      if (linkCode) {
-        linkCode = null;
-        const url = new URL(location.href);
-        url.searchParams.delete("code");
-        history.replaceState(null, "", url);
-      }
-      await refresh();
-    }
-  } catch (error) {
-    status.textContent = "";
-    showError("Couldn't accept the invitation", error);
-  } finally {
-    button.disabled = false;
-  }
+    el("h3", {}, "Nothing to Show Yet"),
+    el("p", {}, "Your district hasn't imported data you can see yet, or it's still downloading."));
 }
 
 // MARK: Filter bar
@@ -833,4 +470,4 @@ if (typeof matchMedia === "function") {
   });
 }
 
-if (isSample) startSample(); else if (signInAvailable) start(); else startSupabase();
+if (isSample) startSample(); else startSupabase();

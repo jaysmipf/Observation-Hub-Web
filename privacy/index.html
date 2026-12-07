@@ -24,64 +24,70 @@
 <main>
 <article>
   <h1>Privacy Policy</h1>
-  <p class="muted">Observation Hub (the app for iPhone, iPad, Mac, and Apple Watch, and its website) · Effective December 3, 2026</p>
+  <p class="muted">Observation Hub (the app for iPhone, iPad, Mac, and Apple Watch, and its website) · Effective December 7, 2026</p>
 
-  <p>Observation Hub helps school district leaders review classroom walkthrough observations, T-TESS evaluations, and feedback cycles. This policy explains what information the app and website handle, where it's kept, and who can see it.</p>
+  <p>Observation Hub helps school districts review classroom walkthrough observations, T-TESS evaluations, and feedback cycles. This policy explains what information the app and website handle, where it's kept, and who can see it.</p>
 
   <h2>The short version</h2>
   <ul>
-    <li><strong>We don't collect your data.</strong> The app's developer has no servers, accounts, or database for your district's information and never receives it.</li>
-    <li>Your district's data stays <strong>on your devices and in your own iCloud</strong> (Apple's CloudKit), under your Apple Account.</li>
-    <li><strong>Nothing is shared unless an administrator chooses to share it</strong>, person by person and campus by campus, and it can be taken back at any time.</li>
-    <li><strong>No analytics, tracking, advertising, or sale of data.</strong></li>
+    <li>Observation Hub keeps a district's data in its own database, hosted in the United States, on the district's behalf. The district decides what goes in and who can see it.</li>
+    <li>Only people on the district's user list can sign in, with their work email and a one-time code. Each person sees only what their roles allow; the database itself enforces this.</li>
+    <li>Private notes are seen only by the person who wrote them and the district's administrators. A teacher never sees their own tier.</li>
+    <li>No analytics, tracking, advertising, or sale of data. Information about students isn't collected.</li>
   </ul>
 
   <h2>Information the app works with</h2>
-  <p>An administrator imports files exported from the district's own systems. Depending on the files, these can include:</p>
+  <p>A district administrator imports files exported from the district's own systems and sets up the district's user list. Depending on the files, these can include:</p>
   <ul>
     <li>Teacher and observer names, Employee IDs or work email addresses, campuses, grades, and subjects.</li>
-    <li>Observation dates and times, look-for scores, action steps, document status, and notes.</li>
-    <li>T-TESS evaluation ratings, feedback cycle records, teacher tiers, new-teacher lists, and teacher rosters.</li>
+    <li>Observation dates and times, look-for scores, action steps, document status, feedback to the teacher, and private notes.</li>
+    <li>T-TESS evaluation ratings, feedback cycle records, teacher tiers, new-teacher and teacher-group lists, and teacher rosters.</li>
     <li>Settings such as the school calendar, campus leaders and goals, and district colors.</li>
+    <li>The user list: each person's name, work email, roles, and the campuses or teachers their roles cover.</li>
   </ul>
-  <p>The app does not collect or ask for information about students. Districts decide which files they import and are responsible for having the right to use them.</p>
+  <p>Districts decide which files they import and are responsible for having the right to use them. T-TESS appraisals are confidential under Texas law; Observation Hub limits them to the roles the district allows.</p>
+
+  <h2>Signing in</h2>
+  <ul>
+    <li>People sign in with the work email on the district's user list. Observation Hub emails a one-time code (sent from hello@teks.page) or a sign-in link. There are no passwords. An email not on the list can't sign in.</li>
+    <li>The sign-in service keeps the person's email address, an account ID, and sign-in records (such as times and IP addresses) to run and secure sign-in.</li>
+  </ul>
 
   <h2>Where it's stored</h2>
   <ul>
-    <li><strong>On the device:</strong> imported data is saved in the app's own storage on each device. Widgets and the Apple Watch app get summaries (weekly goal counts and Leader Board ranks) through the app's private App Group on the same device; the watch receives no teacher names or notes.</li>
-    <li><strong>In your iCloud:</strong> when the administrator turns on iCloud sync, the data is kept in their private iCloud database so their own devices stay up to date. It's stored and protected by Apple under the <a href="https://www.apple.com/legal/privacy/">Apple Privacy Policy</a>. The developer can't see it.</li>
-  </ul>
-
-  <h2>Sharing with others</h2>
-  <ul>
-    <li>An administrator can share, view only, chosen campuses, chosen teachers, a district's Leader Board, or a person's own profile with a specific Apple Account. Apple's iCloud sharing delivers it; a shared item opens only for the Apple Account it was shared with.</li>
-    <li><strong>Notes are never shared.</strong> They stay in a part of the administrator's iCloud that is never shared.</li>
-    <li>Shared settings copies are trimmed to what each person needs (for example, a campus's own tiers and roster). A teacher shared on their own is never shown their tier.</li>
-    <li>People viewing shared data read it from the administrator's iCloud. Their own devices keep a copy so the app works offline; <strong>Stop Viewing</strong> removes it.</li>
-    <li><strong>Invitation codes:</strong> to make invitations shorter, the app saves a code (like K7Q4-MP2X) with the invitation's iCloud links in the app's public iCloud database for 30 days. It holds no names or email addresses, and the links only work for the invited Apple Account.</li>
+    <li><strong>Observation Hub's database:</strong> the district's data and user list are kept in a database run by Supabase, hosted in the United States (Amazon Web Services, Oregon). Data is encrypted in transit and at rest.</li>
+    <li><strong>Who can read it:</strong> access rules in the database decide, for every record, who may read or change it, based on each person's roles: for example, district administrators and users see the whole district, campus users and coaches see their campuses or assigned teachers, observers see their own observations, and teachers see only their own released observations and feedback. Only district administrators import data and manage people. The developer administers the service and accesses district data only to support the district or keep the service running.</li>
+    <li><strong>On devices:</strong> the app keeps a copy of the districts a person can see so it works offline. Signing out removes it. Widgets and the Apple Watch app get summaries (weekly goal counts and Leader Board ranks) through the app's private storage on the same device; the watch receives no teacher names or notes.</li>
   </ul>
 
   <h2>The website</h2>
   <ul>
-    <li>The website lets people without an Apple device view what was shared with them. They sign in with their Apple Account through Apple's CloudKit, and the website reads the shared data directly from iCloud in their browser. It's view only.</li>
-    <li>An administrator who signs in with their own Apple Account also sees their own districts' data, read from their private iCloud in their browser, view only. Notes are never read by the website.</li>
-    <li>To load faster, the browser keeps a copy of the shared data and the person's display choices (filters, colors) in its own storage. <strong>Sign Out</strong> removes the copy of the shared data. On a shared computer, sign out when you're done. The website also signs a person out, and removes that copy, after 30 minutes without use.</li>
-    <li>The website uses no cookies of its own and no analytics. It is hosted on GitHub Pages and loads Apple's CloudKit script and the Chart.js library from their providers' servers; like any web host, these services may see your IP address and browser details when pages load.</li>
+    <li>The website shows the same pages as the app, by role, read only. It reads the district's data from Observation Hub's database in the person's browser.</li>
+    <li>To load faster, the browser keeps a copy of the data and the person's display choices (filters, colors) in its own storage. Signing out removes the copy of the data, and the website signs a person out (removing it) after 30 minutes without use. On a shared computer, sign out when you're done.</li>
+    <li>The website uses no cookies of its own and no analytics. It's hosted on GitHub Pages and loads the Supabase and Chart.js libraries from jsDelivr; like any web host, these services may see your IP address and browser details when pages load.</li>
     <li>The public sample at /sample shows a made-up district. It needs no sign-in and contains no real people.</li>
+  </ul>
+
+  <h2>Services used</h2>
+  <ul>
+    <li><strong>Supabase</strong> (database and sign-in, hosted in the United States).</li>
+    <li><strong>Google Workspace</strong> (sending sign-in emails from hello@teks.page).</li>
+    <li><strong>GitHub Pages</strong> and <strong>jsDelivr</strong> (serving the website and its libraries).</li>
+    <li><strong>Apple</strong> (the App Store, and device features such as App Lock and notifications).</li>
   </ul>
 
   <h2>Device features</h2>
   <ul>
-    <li><strong>App Lock</strong> uses Face ID, Touch ID, Optic ID, or your passcode through Apple's own system. The app never sees your face, fingerprint, or passcode.</li>
-    <li><strong>Reminders</strong> are notifications scheduled on your device.</li>
-    <li>Importing and exporting files (observation exports, PDFs, CSVs, backups) happens only when you choose a file.</li>
+    <li>App Lock uses Face ID, Touch ID, Optic ID, or your passcode through Apple's own system. The app never sees your face, fingerprint, or passcode.</li>
+    <li>Reminders are notifications scheduled on your device.</li>
+    <li>Importing and exporting files (observation exports, user lists, PDFs, CSVs, backups) happens only when you choose a file.</li>
   </ul>
 
   <h2>Keeping and deleting data</h2>
   <ul>
-    <li>Data stays until it's deleted. Administrators can delete observations, feedback cycles, T-TESS evaluations, tiers, the roster, or a whole district (optionally including its iCloud data) in the app. Deleting in the app deletes the iCloud copy too, so people it was shared with lose it as well.</li>
-    <li>People viewing shared data can remove it from their device with Stop Viewing, or from the website with Sign Out.</li>
-    <li>You can also manage or delete iCloud data through your Apple Account settings.</li>
+    <li>Data stays until it's deleted. District administrators can delete observations, feedback cycles, T-TESS evaluations, tiers, the roster, and other lists in the app; deleting removes them for everyone in the district. They can also remove a person's roles at any time, which ends that person's access.</li>
+    <li>When a district stops using Observation Hub, or asks, its data is deleted from the database, and from any backups as they age out.</li>
+    <li>Signing out removes the downloaded data from that device or browser.</li>
   </ul>
 
   <h2>Children</h2>
@@ -91,7 +97,7 @@
   <p>If this policy changes, the updated version will be posted here with a new effective date.</p>
 
   <h2>Contact</h2>
-  <p>Questions about this policy can be sent through the Support link on the app's App Store page.</p>
+  <p>Questions about this policy, or requests about a district's data: <a href="mailto:hello@teks.page">hello@teks.page</a>.</p>
 </article>
 </main>
 </body>
