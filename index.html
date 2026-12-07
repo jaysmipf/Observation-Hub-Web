@@ -10,39 +10,41 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=50">
   <script type="importmap">
     {
       "imports": {
-        "./account.js": "./account.js?v=49",
-        "./actionsteps.js": "./actionsteps.js?v=49",
-        "./app.js": "./app.js?v=49",
-        "./campusprofile.js": "./campusprofile.js?v=49",
-        "./config.js": "./config.js?v=49",
-        "./coverage.js": "./coverage.js?v=49",
-        "./cycles.js": "./cycles.js?v=49",
-        "./data.js": "./data.js?v=49",
-        "./datatable.js": "./datatable.js?v=49",
-        "./docstatus.js": "./docstatus.js?v=49",
-        "./filters.js": "./filters.js?v=49",
-        "./glance.js": "./glance.js?v=49",
-        "./help.js": "./help.js?v=49",
-        "./idle.js": "./idle.js?v=49",
-        "./guides.js": "./guides.js?v=49",
-        "./leaderboard.js": "./leaderboard.js?v=49",
-        "./licensing.js": "./licensing.js?v=49",
-        "./lookfors.js": "./lookfors.js?v=49",
-        "./metrics.js": "./metrics.js?v=49",
-        "./names.js": "./names.js?v=49",
-        "./observerprofile.js": "./observerprofile.js?v=49",
-        "./sample.js": "./sample.js?v=49",
-        "./settings.js": "./settings.js?v=49",
-        "./storage.js": "./storage.js?v=49",
-        "./teacherprofile.js": "./teacherprofile.js?v=49",
-        "./theme.js": "./theme.js?v=49",
-        "./trends.js": "./trends.js?v=49",
-        "./ttess.js": "./ttess.js?v=49",
-        "./ui.js": "./ui.js?v=49"
+        "./account.js": "./account.js?v=50",
+        "./actionsteps.js": "./actionsteps.js?v=50",
+        "./app.js": "./app.js?v=50",
+        "./campusprofile.js": "./campusprofile.js?v=50",
+        "./config.js": "./config.js?v=50",
+        "./coverage.js": "./coverage.js?v=50",
+        "./cycles.js": "./cycles.js?v=50",
+        "./data.js": "./data.js?v=50",
+        "./datatable.js": "./datatable.js?v=50",
+        "./docstatus.js": "./docstatus.js?v=50",
+        "./filters.js": "./filters.js?v=50",
+        "./glance.js": "./glance.js?v=50",
+        "./help.js": "./help.js?v=50",
+        "./idle.js": "./idle.js?v=50",
+        "./guides.js": "./guides.js?v=50",
+        "./leaderboard.js": "./leaderboard.js?v=50",
+        "./licensing.js": "./licensing.js?v=50",
+        "./lookfors.js": "./lookfors.js?v=50",
+        "./metrics.js": "./metrics.js?v=50",
+        "./names.js": "./names.js?v=50",
+        "./observerprofile.js": "./observerprofile.js?v=50",
+        "./sample.js": "./sample.js?v=50",
+        "./settings.js": "./settings.js?v=50",
+        "./storage.js": "./storage.js?v=50",
+        "./teacherprofile.js": "./teacherprofile.js?v=50",
+        "./theme.js": "./theme.js?v=50",
+        "./trends.js": "./trends.js?v=50",
+        "./ttess.js": "./ttess.js?v=50",
+        "./remote.js": "./remote.js?v=50",
+        "./roles.js": "./roles.js?v=50",
+        "./ui.js": "./ui.js?v=50"
       }
     }
   </script>
@@ -70,19 +72,6 @@
       <p id="sign-in-status" class="muted small" role="status"></p>
       <p id="sign-in-error" class="error" role="alert" hidden></p>
       <p class="muted small">Just looking? <a href="/?sample">Explore sample data</a> from a made-up district.</p>
-    </div>
-  </section>
-
-  <!-- Signed in (until the district's pages move to Supabase) -->
-  <section id="account-page" class="sign-in-page" hidden>
-    <div class="card sign-in-card account-card">
-      <h1>Observation Hub</h1>
-      <p>Signed in as <strong id="account-name"></strong><br><span id="account-address" class="muted"></span></p>
-      <h3>Your Roles</h3>
-      <ul id="account-roles" class="role-list"></ul>
-      <p class="muted small">Your district's pages are coming to the website. Until then, explore the sample.</p>
-      <p><a class="button-link" href="/?sample">Open Sample Data</a></p>
-      <button id="account-sign-out" type="button" class="secondary">Sign Out</button>
     </div>
   </section>
 
@@ -119,6 +108,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=49"></script>
+  <script type="module" src="app.js?v=50"></script>
 </body>
 </html>

@@ -26,7 +26,10 @@ import { storage } from "./storage.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
-import { startAccount } from "./account.js";
+import { startAccount, signOut as accountSignOut } from "./account.js";
+import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
+import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
+import { supabase } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,6 +89,8 @@ function rebuild(cache) {
     if (signedInEmail) showAccount();
   }
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
+  // Observation Hub: Observer Profiles follow the person's roles (every observer, or none yet).
+  if (supabaseMode) state.data.myAccess = currentAccess().seesObserverProfiles ? { canSeeObserverProfiles: true } : null;
   // The admin's own district has no shared Leader Board copy; its ranks are worked out here.
   if (state.data.ownsDistrict && !state.data.ranking) {
     state.data.ranking = sampleRanking(state.data);
@@ -189,7 +194,7 @@ $("sign-in")?.addEventListener("click", () => {
   markActive();
   pressAppleButton("apple-sign-in-button");
 });
-$("sign-out").addEventListener("click", () => pressAppleButton("apple-sign-out-button"));
+$("sign-out").addEventListener("click", () => (supabaseMode ? accountSignOut() : pressAppleButton("apple-sign-out-button")));
 
 // MARK: Signing out after inactivity
 
@@ -334,9 +339,77 @@ async function startSample() {
   render();
 }
 
+// MARK: Observation Hub (Supabase)
+
+/// Signed in through Supabase (not the copied iCloud pages).
+let supabaseMode = false;
+/// The person's roles in every district, and the districts they can see.
+let roleAssignments = [];
+let remoteDistricts = [];
+
+function startSupabase() {
+  supabaseMode = true;
+  startAccount({
+    onSignedIn: supabaseSignedIn,
+    onSignedOut: async () => {
+      isSignedIn = false;
+      signedInEmail = "";
+      roleAssignments = [];
+      // A shared computer shouldn't keep the last person's data.
+      await clearCache();
+      rebuild(null);
+    },
+  });
+}
+
+async function supabaseSignedIn({ session, name, assignments }) {
+  isSignedIn = true;
+  roleAssignments = assignments;
+  $("signed-out").hidden = true;
+  $("signed-in").hidden = false;
+  $("user-name").textContent = name ? ` · ${name}` : "";
+  signedInEmail = session.user.email ?? "";
+  showAccount();
+  showWelcomeIfNeeded();
+  cacheKey = `supabase:${session.user.id}`;
+  const cached = await cachedZones(cacheKey);
+  if (cached?.zones) {
+    remoteDistricts = cached.remote?.list ?? [];
+    rebuild(cached);
+    render();
+  }
+  await refresh();
+}
+
+async function refreshSupabase() {
+  hideError();
+  $("sync-status").textContent = "Updating…";
+  try {
+    const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
+      $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
+    });
+    remoteDistricts = cache.remote.list;
+    rebuild(cache);
+    $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  } catch (error) {
+    $("sync-status").textContent = "";
+    showError("Couldn't update the district's data", error);
+  }
+  render();
+}
+
+/// What the person's roles open in the shown district (or any of them, for All Districts).
+function currentAccess() {
+  const access = (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region);
+  const shown = state.data.isAllDistricts || !state.data.districtChoice
+    ? remoteDistricts : remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice);
+  return combinedAccess(shown.map(access));
+}
+
 // MARK: Loading
 
 async function refresh() {
+  if (supabaseMode) return refreshSupabase();
   if (isSample) return render();
   hideError();
   $("sync-status").textContent = "Updating…";
@@ -382,7 +455,7 @@ const pages = [
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   { key: "shared", title: "Shared With You", section: "Account", usesFilters: false, render: sharedPage },
-  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render }) },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
 
@@ -396,6 +469,11 @@ function visiblePages() {
 /// The app's rule (ContentView.isAvailable): campus pages need a campus share; Teacher Profile
 /// needs a teacher or campus share; with nothing shared yet, every page shows its empty state.
 function allowedByShares(key) {
+  if (supabaseMode) {
+    // All Districts has no one person or campus to profile, and the Leader Board is per district.
+    if (state.data.isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
+    return pageAllowed(key, currentAccess());
+  }
   const { zones, hasCampusShares, hasTeacherShares, isAllDistricts } = state.data;
   // All Districts has no one person or campus to profile, and the Leader Board is per district.
   if (isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
@@ -755,4 +833,4 @@ if (typeof matchMedia === "function") {
   });
 }
 
-if (isSample) startSample(); else if (signInAvailable) start(); else startAccount();
+if (isSample) startSample(); else if (signInAvailable) start(); else startSupabase();

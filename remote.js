@@ -1,0 +1,110 @@
+// Loading the signed-in person's districts from Observation Hub's database (Supabase) into the
+// shape the pages already read (data.js buildData): per district, a settings group (its settings
+// with its roster, tiers, and teacher lists) and a records group (observations, T-TESS, feedback
+// cycles, each the app's own JSON). The database's rules decide what arrives. A copy is kept in
+// this browser (IndexedDB, cleared at sign-out); later visits fetch only what changed.
+
+import { cachedZones, writeCache } from "./data.js";
+
+const pageSize = 1000;
+
+/// Every page of a table's rows for a district, oldest change first. `since`: only rows changed
+/// at or after it (deleted ones included, so they're dropped here). `onlyCurrent`: no deleted rows.
+async function fetchRows(supabase, table, columns, districtID, { since = null, onlyCurrent = false } = {}) {
+  const rows = [];
+  for (let start = 0; ; start += pageSize) {
+    let query = supabase.from(table).select(columns).eq("district_id", districtID);
+    if (since) query = query.gte("updated_at", since);
+    if (onlyCurrent) query = query.is("deleted_at", null);
+    const { data, error } = await query.order("updated_at").order("id").range(start, start + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+  }
+}
+
+/// Applies changed rows to the kept ones (by ID), returning the latest change time.
+function merge(kept, rows) {
+  let latest = null;
+  for (const row of rows) {
+    if (row.deleted_at) delete kept[row.id]; else kept[row.id] = row;
+    if (!latest || row.updated_at > latest) latest = row.updated_at;
+  }
+  return latest;
+}
+
+/// The district's ID in the pages, as in the app ("tx-109901").
+export function districtKey(district) {
+  return district.tea_number ? `tx-${district.tea_number}` : `db-${district.id}`;
+}
+
+/// Downloads what changed since the last visit for every district the person can see, and
+/// returns the pages' cache (kept in this browser under `cacheKey`).
+export async function loadRemoteCache(supabase, cacheKey, onProgress) {
+  const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
+  const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region").order("name");
+  if (error) throw error;
+  const districts = {};
+  for (const [index, district] of list.entries()) {
+    onProgress?.(index + 1, list.length);
+    const kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {} };
+    const [observations, ttess, cycles, teachers, tiers, lists, settings] = await Promise.all([
+      fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, payload", district.id, { since: kept.cursor.observations }),
+      fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.ttess }),
+      fetchRows(supabase, "feedback_cycles", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.cycles }),
+      fetchRows(supabase, "teachers", "id, payload", district.id, { onlyCurrent: true }),
+      fetchRows(supabase, "teacher_tiers", "id, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
+      fetchRows(supabase, "teacher_lists", "id, list, employee_id, value", district.id, { onlyCurrent: true }),
+      supabase.from("district_settings").select("settings").eq("district_id", district.id)
+        .then(({ data, error }) => { if (error) throw error; return data?.[0]?.settings ?? null; }),
+    ]);
+    const cursor = { ...kept.cursor };
+    cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
+    cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
+    cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
+    districts[district.id] = { ...kept, cursor, teachers, tiers, lists, settings };
+  }
+  const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
+  await writeCache(cacheKey, cache);
+  return cache;
+}
+
+/// The groups buildData reads, as the app's former zones: "District-tx-109901-Lookups" (settings)
+/// and "District-tx-109901-Campus-All" (records), both the district's own.
+function zonesFor(list, districts) {
+  const zones = {};
+  for (const district of list) {
+    const tables = districts[district.id];
+    if (!tables) continue;
+    const prefix = `District-${districtKey(district)}`;
+    const entries = {};
+    for (const row of tables.tiers) {
+      const seconds = new Date(`${row.effective_on}T00:00:00`).getTime() / 1000;
+      (entries[row.employee_id] ??= []).push({ tier: row.tier, effectiveDate: seconds });
+    }
+    const listed = (name) => tables.lists.filter((row) => row.list === name);
+    const lookups = {
+      ...(tables.settings ?? {}),
+      districtName: district.name,
+      districtNumber: district.tea_number ?? undefined,
+      roster: tables.teachers.map((row) => row.payload).filter(Boolean),
+      tierHistory: { entries },
+      newTeacherIDs: listed("new_teacher").map((row) => row.employee_id),
+      tiaDesignations: Object.fromEntries(listed("tia").map((row) => [row.employee_id, row.value])),
+      doiTeacherIDs: listed("doi").map((row) => row.employee_id),
+    };
+    zones[`${prefix}-Lookups`] = { zoneID: { zoneName: `${prefix}-Lookups` }, own: true, records: { lookups: { payload: lookups } } };
+    const records = {};
+    for (const row of Object.values(tables.observations)) {
+      if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" } };
+    }
+    for (const row of Object.values(tables.ttess)) {
+      if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload };
+    }
+    for (const row of Object.values(tables.cycles)) {
+      if (row.payload) records[`til-${row.id}`] = { payload: { ...row.payload, id: row.id } };
+    }
+    zones[`${prefix}-Campus-All`] = { zoneID: { zoneName: `${prefix}-Campus-All` }, own: true, records };
+  }
+  return zones;
+}

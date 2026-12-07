@@ -9,9 +9,9 @@ const articles = [
   {
     title: "Getting Around",
     body: [
-      "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a phone, open the pages with **☰ Menu** beside the page title.",
-      "If only certain teachers were shared with you (no campus), you see their **Teacher Profile**, plus the Leader Board if it was shared.",
-      "If campuses from more than one district are shared with you, a **District** menu appears in the sidebar. Choose a district to see it on its own, with its own calendar and PM Routines, or **All Districts** to see them together, grouped by District. Profiles and the Leader Board are in each district.",
+      "The sidebar lists the pages your roles allow. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a phone, open the pages with **☰ Menu** beside the page title.",
+      "What you see follows your roles on your district's user list (Settings shows them): district admins and users see every campus; campus users and coaches their campuses or teachers; observers their own observations; teachers their own Teacher Profile.",
+      "If you have roles in more than one district, a **District** menu appears in the sidebar. Choose a district to see it on its own, with its own calendar and PM Routines, or **All Districts** to see them together, grouped by District. Profiles and the Leader Board are in each district.",
       "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
       "When the district uploads them, **TIA Designation** (Acknowledged, Recognized, Exemplary, Master, or Non-TIA) and **DOI** (District of Innovation) appear in the filters, with their own charts on Trends and T-TESS Trends and columns in the By Teacher Group tables. **New vs. Experienced** shows everyone as Unknown until the district uploads its New Teacher list.",
       "Click a period on a chart (a week, month, or PM Routine) to filter to those dates; click it again to clear. Click a row in a Metrics by… table to filter to that campus, observer, or teacher.",

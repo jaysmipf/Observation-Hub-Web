@@ -1,0 +1,43 @@
+// What the signed-in person's roles open in a district (the app's RoleAccess). The database
+// already limits the data each person reads; this keeps the pages in step.
+
+/// Default for All Observer Profiles (the app's RoleSwitch).
+const observerProfilesByDefault = new Set(["district_admin", "district_user", "campus_user"]);
+
+/// Access in one district (`teaNumber`, `region`) from the person's roles in every district.
+export function roleAccess(assignments, teaNumber, region) {
+  const isSuper = assignments.some((a) => a.role === "super_admin");
+  const here = assignments.filter((a) => (a.districts?.tea_number ? a.districts.tea_number === teaNumber : a.esc_region != null && a.esc_region === region));
+  const has = (role) => here.some((a) => a.role === role);
+  const isAdmin = isSuper || has("district_admin");
+  const seesWholeDistrict = isAdmin || has("district_user") || here.some((a) => a.role === "regional_user" && a.teacher_data === true);
+  const seesCampuses = has("campus_user") || has("instructional_coach");
+  const isObserver = has("observer");
+  const seesObserverProfiles = seesWholeDistrict || here.some((a) => ["campus_user", "instructional_coach"].includes(a.role)
+    && (a.all_observer_profiles ?? observerProfilesByDefault.has(a.role)));
+  const hasRole = isSuper || here.length > 0;
+  return { isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
+    isTeacherOnly: hasRole && !seesWholeDistrict && !seesCampuses && !isObserver };
+}
+
+/// Several districts together (All Districts): what any of them allows.
+export function combinedAccess(accesses) {
+  const any = (key) => accesses.some((access) => access[key]);
+  const result = { isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
+    isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole") };
+  result.isTeacherOnly = result.hasRole && !result.seesWholeDistrict && !result.seesCampuses && !result.isObserver;
+  return result;
+}
+
+const dashboards = new Set(["glance", "trends", "lookFors", "dataTable", "documentStatus", "actionSteps", "feedbackCycles",
+  "ttessTrends", "ttessDimensions", "ttessDataTable", "ttessDocumentStatus"]);
+
+/// Whether a website page is open to this person (the app's RoleAccess.allows).
+export function pageAllowed(key, access) {
+  if (["settings", "help", "plan"].includes(key)) return true;
+  if (key === "teacherProfile") return access.hasRole;
+  if (key === "observerProfile") return access.seesObserverProfiles;
+  if (["campusProfile", "leaderBoard", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;
+  if (dashboards.has(key)) return access.hasRole && !access.isTeacherOnly;
+  return false;
+}

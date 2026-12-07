@@ -8,6 +8,7 @@ import { presets, currentPreset, setPreset, themeColors } from "./theme.js";
 import { displayName, firstLast } from "./names.js";
 import { hasNoScores } from "./data.js";
 import { storage } from "./storage.js";
+import { roleTitles, place } from "./account.js";
 
 // MARK: You
 
@@ -40,7 +41,7 @@ export function effectiveGoal(settings) {
 
 // MARK: Settings page
 
-export function settingsPage({ data, rerender }) {
+export function settingsPage({ data, rerender, roles = null }) {
   const { settings } = data;
   const me = you();
   const update = () => { saveFilters(); rerender(); };
@@ -90,7 +91,14 @@ export function settingsPage({ data, rerender }) {
         : el("label", { className: "check" }, "Observations per Week",
           el("input", { type: "number", min: 1, max: 50, value: me.goal, style: "width:5em",
             onChange: (e) => { const v = parseInt(e.target.value, 10); if (v > 0) { saveYou({ goal: v }); rerender(); } } }))) : null);
-  return el("div", { className: "settings" }, display, youCard);
+  // Signed in to Observation Hub: the roles on the user list.
+  const rolesCard = roles ? el("section", { className: "card" },
+    el("h3", {}, "Your Roles"),
+    roles.length
+      ? el("ul", { className: "role-list" }, roles.map((role) => el("li", {}, el("strong", {}, roleTitles[role.role] ?? role.role), el("span", { className: "muted" }, place(role)))))
+      : el("p", { className: "muted" }, "You don't have any roles yet. Ask your district's administrator."),
+    el("p", { className: "muted small" }, "Roles come from your district's user list and decide which pages and data you see.")) : null;
+  return el("div", { className: "settings" }, rolesCard, display, youCard);
 }
 
 // MARK: Weekly goal card

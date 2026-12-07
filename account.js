@@ -1,6 +1,5 @@
 // Signing in to Observation Hub (Supabase) with a code emailed to a work address on the user
-// list; there are no passwords. Signed in, the page shows the person's roles. The district's
-// pages move here from iCloud in a later step; until then the sample is a link away.
+// list; there are no passwords. Once signed in, app.js shows the pages for the person's roles.
 //
 // Only the project's publishable key is here: it's public by design, and the database's row
 // level security decides what each signed-in person may read.
@@ -16,7 +15,7 @@ export const supabase = createClient(config.supabaseURL, config.supabasePublisha
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
-const roleTitles = {
+export const roleTitles = {
   super_admin: "Super Admin",
   regional_user: "Regional User",
   district_admin: "District Admin",
@@ -30,9 +29,12 @@ const roleOrder = Object.keys(roleTitles);
 
 let pendingEmail = "";
 let stopIdle = null;
+/// app.js's handlers: called with { session, name, assignments } once signed in, and at sign-out.
+let handlers = {};
 
-/// Shows the sign-in page or, with a saved session, the account page.
-export async function startAccount() {
+/// Shows the sign-in page or, with a saved session, hands over to the pages.
+export async function startAccount({ onSignedIn, onSignedOut } = {}) {
+  handlers = { onSignedIn, onSignedOut };
   wireSignIn();
   // A remembered sign-in left unused past the limit is signed out at this visit.
   const { data } = await supabase.auth.getSession();
@@ -54,7 +56,8 @@ export async function startAccount() {
 function showSignIn(reason) {
   stopIdle?.();
   stopIdle = null;
-  $("account-page").hidden = true;
+  shownUser = null;
+  $("signed-in").hidden = true;
   $("signed-out").hidden = false;
   $("signed-out-reason").textContent = reason ?? "";
   $("signed-out-reason").hidden = !reason;
@@ -90,7 +93,6 @@ function wireSignIn() {
     showError(null);
     showStep("email");
   });
-  $("account-sign-out").addEventListener("click", () => signOut());
 }
 
 async function sendCode(address) {
@@ -142,51 +144,50 @@ function message(error) {
   return text;
 }
 
-async function signOut(reason) {
+/// Signs out, clears this browser's copy of the data (app.js), and shows the sign-in page.
+export async function signOut(reason) {
   clearActivity();
   await supabase.auth.signOut();
+  await handlers.onSignedOut?.();
   showSignIn(reason);
 }
 
 let shownUser = null;
 async function showAccount(session) {
   $("signed-out").hidden = true;
-  $("account-page").hidden = false;
-  $("account-address").textContent = session.user.email ?? "";
   if (!stopIdle) {
     markActive();
     stopIdle = watchIdle({
       minutes: config.idleSignOutMinutes,
-      onTimeout: () => signOut(`You were signed out after ${config.idleSignOutMinutes} minutes without activity.`),
+      onTimeout: () => signOut(`For privacy, you were signed out after ${config.idleSignOutMinutes} minutes without use. Sign in again to continue.`),
       onSignOut: () => signOut(),
     });
   }
   if (shownUser === session.user.id) return;
   shownUser = session.user.id;
-  await loadRoles(session.user.id);
+  const { name, assignments, error } = await loadRoles(session.user.id);
+  if (error) {
+    showSignIn(`Couldn't load your roles: ${error}`);
+    return;
+  }
+  handlers.onSignedIn?.({ session, name, assignments });
 }
 
 /// The person's name and roles (the database returns only their own).
 async function loadRoles(userID) {
-  const list = $("account-roles");
-  list.replaceChildren(el("li", { className: "muted" }, "Loading your roles…"));
   const { data: people, error } = await supabase.from("people").select("id, name").eq("user_id", userID).limit(1);
-  if (error) return list.replaceChildren(el("li", { className: "error" }, error.message));
+  if (error) return { error: error.message };
   const person = people?.[0];
-  $("account-name").textContent = person ? displayName(person.name) : "";
-  if (!person) return list.replaceChildren(el("li", { className: "muted" }, "You aren't on the user list."));
-  const { data: roles, error: rolesError } = await supabase.from("assignments")
-    .select("id, role, esc_region, employee_id, districts(name), campuses(name)")
+  if (!person) return { name: "", assignments: [] };
+  const { data: assignments, error: rolesError } = await supabase.from("assignments")
+    .select("id, role, esc_region, employee_id, all_observer_profiles, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
     .eq("person_id", person.id);
-  if (rolesError) return list.replaceChildren(el("li", { className: "error" }, rolesError.message));
-  if (!roles?.length) return list.replaceChildren(el("li", { className: "muted" }, "You don't have any roles yet. Ask your district's administrator."));
-  roles.sort((a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || place(a).localeCompare(place(b)));
-  list.replaceChildren(...roles.map((role) =>
-    el("li", {}, el("strong", {}, roleTitles[role.role] ?? role.role), el("span", { className: "muted" }, place(role)))));
+  if (rolesError) return { error: rolesError.message };
+  return { name: displayName(person.name), assignments: assignments ?? [] };
 }
 
 /// "Sample ISD · Sample High School", "Region 7", "Every District".
-function place(role) {
+export function place(role) {
   if (role.role === "super_admin") return "Every District";
   if (role.esc_region) return `Region ${role.esc_region}`;
   const parts = [role.districts?.name ?? "District"];

@@ -27,7 +27,7 @@ async function readCache(key) {
   });
 }
 
-async function writeCache(key, value) {
+export async function writeCache(key, value) {
   const db = await openCache();
   return new Promise((resolve) => {
     const transaction = db.transaction("zones", "readwrite");
