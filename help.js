@@ -131,7 +131,7 @@ export function helpPage({ view, setView }) {
     }) : el("p", { className: "muted" }, "No help matches that search."));
 }
 
-const welcomeKey = "observationInsightsWelcomeShown";
+const welcomeKey = "observationHubWelcomeShown";
 
 /// The first time someone signs in: what they can do and what stays private.
 export function showWelcomeIfNeeded(sharedBy) {

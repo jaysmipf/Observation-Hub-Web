@@ -61,11 +61,11 @@ const database = container?.sharedCloudDatabase;
 /// The signed-in person's own data, for a district admin viewing their districts (read only).
 const privateDatabase = container?.privateCloudDatabase;
 
-const viewKey = "observationInsightsView";
+const viewKey = "observationHubView";
 
 const state = {
   data: buildData(null),
-  page: storage.getItem("observationInsightsPage") || "glance",
+  page: storage.getItem("observationHubPage") || "glance",
   openFilter: null,
   /// Choices shared by pages and remembered in this browser: Period, Group By, and whether
   /// Trends' table shows every group.
@@ -75,7 +75,7 @@ let cacheKey = "";
 let isSignedIn = false;
 /// The shared zones as last loaded, so choosing another district rebuilds without fetching.
 let lastCache = null;
-const districtKey = "observationInsightsDistrict";
+const districtKey = "observationHubDistrict";
 
 /// Builds the pages' data for the chosen district (or All Districts). All Districts groups by
 /// District and has no PM Routines; one district groups by Campus.
@@ -436,7 +436,7 @@ function openPage(key) {
   setMenuOpen(false);
   window.scrollTo(0, 0);
   state.page = key;
-  storage.setItem("observationInsightsPage", key);
+  storage.setItem("observationHubPage", key);
   render();
 }
 

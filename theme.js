@@ -32,7 +32,7 @@ const others = [
   [0xe34948, 0xe66767], // red
 ];
 
-const storageKey = "observationInsightsDistrictColors";
+const storageKey = "observationHubDistrictColors";
 
 export function currentPreset() {
   const name = storage.getItem(storageKey);

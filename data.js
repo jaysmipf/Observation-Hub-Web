@@ -7,7 +7,7 @@ import { holidayDays, setCampusHolidays } from "./metrics.js";
 
 // MARK: Browser cache
 
-const cacheName = "observation-insights";
+const cacheName = "observation-hub";
 
 function openCache() {
   return new Promise((resolve, reject) => {

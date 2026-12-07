@@ -11,7 +11,7 @@ import { storage } from "./storage.js";
 
 // MARK: You
 
-const youKey = "observationInsightsYou";
+const youKey = "observationHubYou";
 
 /// Your Name (an observer, "Last, First"), whether the weekly goal shows, and the goal.
 export function you() {

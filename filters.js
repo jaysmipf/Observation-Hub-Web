@@ -63,7 +63,7 @@ export function rangeTitle(settings, items) {
   return dateChoices(settings, items).find((c) => c.key === filters.range.kind)?.title ?? "Custom Dates";
 }
 
-const storageKey = "observationInsightsFilters";
+const storageKey = "observationHubFilters";
 
 /// selections: dimension key → array of kept values (no entry = everything).
 export const filters = load();

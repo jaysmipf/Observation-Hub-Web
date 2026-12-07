@@ -5,7 +5,7 @@
 
 import { el } from "./ui.js";
 
-const lastActiveKey = "observationInsightsLastActive";
+const lastActiveKey = "observationHubLastActive";
 const warningSeconds = 60;
 const activityEvents = ["pointerdown", "keydown", "wheel", "touchstart", "scroll", "mousemove"];
 

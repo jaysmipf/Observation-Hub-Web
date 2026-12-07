@@ -21,12 +21,12 @@ const categories = [
 /// What differs between the observation table and the T-TESS table.
 const kinds = {
   observations: {
-    storageKey: "observationInsightsDataTable", noun: "Observation", scaleMax: 4, metrics: observationMetrics,
+    storageKey: "observationHubDataTable", noun: "Observation", scaleMax: 4, metrics: observationMetrics,
     sections: ["Basics", "Category Averages", "Look-Fors"],
     presets: [["Category Averages Only", (c) => c.section !== "Look-Fors"], ["Look-Fors Only", (c) => c.section !== "Category Averages"]],
   },
   ttess: {
-    storageKey: "observationInsightsTTESSDataTable", noun: "Evaluation", scaleMax: 5, metrics: ttessMetrics,
+    storageKey: "observationHubTTESSDataTable", noun: "Evaluation", scaleMax: 5, metrics: ttessMetrics,
     sections: ["Basics", "Domain Averages", "Dimensions"],
     presets: [["Domain Averages Only", (c) => c.section !== "Dimensions"], ["Dimensions Only", (c) => c.section !== "Domain Averages"]],
   },
