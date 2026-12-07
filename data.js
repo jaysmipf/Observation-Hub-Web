@@ -264,13 +264,23 @@ function observation(item) {
     subject: item.subject ?? "",
     form: item.form ?? "",
     date: item.date != null ? new Date(item.date * 1000) : null,
-    documentStatus: item.documentStatus ?? "",
+    documentStatus: releasedStatus(item),
     beginTime: item.beginTime ?? "",
     endTime: item.endTime ?? "",
     scores,
     actionSteps: item.actionSteps ?? [],
     nextActionStep: item.nextActionStep ?? "",
   };
+}
+
+/// The export's Document Status, except that an observation released in the app (still "Not
+/// Viewable" in its export) reads as released on that day (the app's `releasedInApp`).
+function releasedStatus(item) {
+  const status = item.documentStatus ?? "";
+  if (item.releasedInApp == null || !/not viewable/i.test(status)) return status;
+  const day = new Date(item.releasedInApp * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `Viewable on ${pad(day.getMonth() + 1)}/${pad(day.getDate())}/${day.getFullYear()}`;
 }
 
 /// The app's "unscored": every look-for blank or N/A.
