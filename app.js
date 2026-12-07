@@ -26,6 +26,7 @@ import { storage } from "./storage.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
+import { startAccount } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,10 +38,9 @@ const environment = new URLSearchParams(location.search).get("env") === "dev" ? 
 let linkCode = normalizedCode(new URLSearchParams(location.search).get("code") ?? "");
 const apiToken = config.apiTokens[environment];
 
-// Observation Hub has no iCloud container: sign-in returns with the Supabase backend. Until
-// then every visit opens the public sample.
+// The iCloud pages below are switched off (no container); signing in is through Supabase
+// (account.js) until the district's pages move there too.
 const signInAvailable = Boolean(config.containerIdentifier);
-if (!isSample && !signInAvailable) location.replace("/?sample");
 
 // The public sample never signs in or talks to iCloud.
 if (!isSample && signInAvailable) CloudKit.configure({
@@ -184,7 +184,7 @@ function pressAppleButton(id) {
   else showSignInError({ message: "Apple's sign-in isn't ready yet. Reload the page and try again." });
 }
 
-$("sign-in").addEventListener("click", () => {
+$("sign-in")?.addEventListener("click", () => {
   // A sign-in someone is making now starts the inactivity clock fresh.
   markActive();
   pressAppleButton("apple-sign-in-button");
@@ -755,4 +755,4 @@ if (typeof matchMedia === "function") {
   });
 }
 
-if (isSample) startSample(); else if (signInAvailable) start();
+if (isSample) startSample(); else if (signInAvailable) start(); else startAccount();

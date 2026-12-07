@@ -39,6 +39,14 @@ h3 { font-size: 1.1rem; margin: 0 0 8px; }
 /* Sign in */
 .sign-in-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
 .sign-in-card { max-width: 420px; text-align: center; }
+.sign-in-form { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.sign-in-form p { text-align: center; }
+.sign-in-form label { font-weight: 600; font-size: 0.9rem; }
+.sign-in-form button.link { align-self: center; }
+.role-list { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; }
+.role-list li { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; }
+.role-list li:nth-child(even) { background: var(--selected); }
+.button-link { display: inline-block; background: var(--blue); color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }

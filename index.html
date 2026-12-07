@@ -10,38 +10,39 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=48">
+  <link rel="stylesheet" href="styles.css?v=49">
   <script type="importmap">
     {
       "imports": {
-        "./actionsteps.js": "./actionsteps.js?v=48",
-        "./app.js": "./app.js?v=48",
-        "./campusprofile.js": "./campusprofile.js?v=48",
-        "./config.js": "./config.js?v=48",
-        "./coverage.js": "./coverage.js?v=48",
-        "./cycles.js": "./cycles.js?v=48",
-        "./data.js": "./data.js?v=48",
-        "./datatable.js": "./datatable.js?v=48",
-        "./docstatus.js": "./docstatus.js?v=48",
-        "./filters.js": "./filters.js?v=48",
-        "./glance.js": "./glance.js?v=48",
-        "./help.js": "./help.js?v=48",
-        "./idle.js": "./idle.js?v=48",
-        "./guides.js": "./guides.js?v=48",
-        "./leaderboard.js": "./leaderboard.js?v=48",
-        "./licensing.js": "./licensing.js?v=48",
-        "./lookfors.js": "./lookfors.js?v=48",
-        "./metrics.js": "./metrics.js?v=48",
-        "./names.js": "./names.js?v=48",
-        "./observerprofile.js": "./observerprofile.js?v=48",
-        "./sample.js": "./sample.js?v=48",
-        "./settings.js": "./settings.js?v=48",
-        "./storage.js": "./storage.js?v=48",
-        "./teacherprofile.js": "./teacherprofile.js?v=48",
-        "./theme.js": "./theme.js?v=48",
-        "./trends.js": "./trends.js?v=48",
-        "./ttess.js": "./ttess.js?v=48",
-        "./ui.js": "./ui.js?v=48"
+        "./account.js": "./account.js?v=49",
+        "./actionsteps.js": "./actionsteps.js?v=49",
+        "./app.js": "./app.js?v=49",
+        "./campusprofile.js": "./campusprofile.js?v=49",
+        "./config.js": "./config.js?v=49",
+        "./coverage.js": "./coverage.js?v=49",
+        "./cycles.js": "./cycles.js?v=49",
+        "./data.js": "./data.js?v=49",
+        "./datatable.js": "./datatable.js?v=49",
+        "./docstatus.js": "./docstatus.js?v=49",
+        "./filters.js": "./filters.js?v=49",
+        "./glance.js": "./glance.js?v=49",
+        "./help.js": "./help.js?v=49",
+        "./idle.js": "./idle.js?v=49",
+        "./guides.js": "./guides.js?v=49",
+        "./leaderboard.js": "./leaderboard.js?v=49",
+        "./licensing.js": "./licensing.js?v=49",
+        "./lookfors.js": "./lookfors.js?v=49",
+        "./metrics.js": "./metrics.js?v=49",
+        "./names.js": "./names.js?v=49",
+        "./observerprofile.js": "./observerprofile.js?v=49",
+        "./sample.js": "./sample.js?v=49",
+        "./settings.js": "./settings.js?v=49",
+        "./storage.js": "./storage.js?v=49",
+        "./teacherprofile.js": "./teacherprofile.js?v=49",
+        "./theme.js": "./theme.js?v=49",
+        "./trends.js": "./trends.js?v=49",
+        "./ttess.js": "./ttess.js?v=49",
+        "./ui.js": "./ui.js?v=49"
       }
     }
   </script>
@@ -51,26 +52,37 @@
   <section id="signed-out" class="sign-in-page" hidden>
     <div class="card sign-in-card">
       <h1>Observation Hub</h1>
-      <p>Sign in with the Apple Account your district shared Observation Hub with.</p>
-      <p id="sign-in-code" class="code-note" hidden></p>
       <p id="signed-out-reason" class="sign-in-note" role="status" hidden></p>
-      <button id="sign-in" type="button" class="apple-button">Sign In with Apple Account</button>
-      <!-- Apple's own button, drawn by CloudKit JS; hidden and pressed by the button above. -->
-      <div id="apple-sign-in-button" class="ck-button" aria-hidden="true"></div>
+      <form id="email-form" class="sign-in-form">
+        <p>Sign in with the work email your district added to Observation Hub. We'll email you a code; there's no password.</p>
+        <label for="sign-in-email">Work Email</label>
+        <input id="sign-in-email" type="email" autocomplete="email" required>
+        <button type="submit">Send Code</button>
+      </form>
+      <form id="code-form" class="sign-in-form" hidden>
+        <p id="code-sent"></p>
+        <label for="sign-in-code">6-Digit Code</label>
+        <input id="sign-in-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+        <button type="submit">Sign In</button>
+        <button id="resend" type="button" class="link">Send a New Code</button>
+        <button id="change-email" type="button" class="link">Use a Different Email</button>
+      </form>
+      <p id="sign-in-status" class="muted small" role="status"></p>
       <p id="sign-in-error" class="error" role="alert" hidden></p>
-      <details class="no-account">
-        <summary>No Apple Account?</summary>
-        <p>You don't need an iPhone, iPad, or Mac. Anyone can make a free Apple Account in a web browser, on Windows too:</p>
-        <ol>
-          <li>Go to <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a> and choose <strong>Create Your Apple Account</strong>.</li>
-          <li>Use the <strong>work email address your invitation was sent to</strong>. The invitation opens only for that email.</li>
-          <li>Confirm the email and phone number Apple asks for.</li>
-          <li>Come back here, choose Sign In, and enter your invitation code.</li>
-        </ol>
-        <p class="muted small">Some district email systems hold Apple's confirmation email; check your junk or quarantine folder.</p>
-      </details>
-      <p class="muted small">Use the Apple Account the invitation was sent to. If your account uses
-        Advanced Data Protection, you may see an error when signing in and not be able to use this site.</p>
+      <p class="muted small">Just looking? <a href="/?sample">Explore sample data</a> from a made-up district.</p>
+    </div>
+  </section>
+
+  <!-- Signed in (until the district's pages move to Supabase) -->
+  <section id="account-page" class="sign-in-page" hidden>
+    <div class="card sign-in-card account-card">
+      <h1>Observation Hub</h1>
+      <p>Signed in as <strong id="account-name"></strong><br><span id="account-address" class="muted"></span></p>
+      <h3>Your Roles</h3>
+      <ul id="account-roles" class="role-list"></ul>
+      <p class="muted small">Your district's pages are coming to the website. Until then, explore the sample.</p>
+      <p><a class="button-link" href="/?sample">Open Sample Data</a></p>
+      <button id="account-sign-out" type="button" class="secondary">Sign Out</button>
     </div>
   </section>
 
@@ -106,8 +118,7 @@
     </main>
   </div>
 
-  <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=48"></script>
+  <script type="module" src="app.js?v=49"></script>
 </body>
 </html>

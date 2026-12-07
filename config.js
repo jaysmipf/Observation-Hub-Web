@@ -1,8 +1,12 @@
 // The website's settings.
 //
-// Observation Hub is moving to a Supabase backend. Until it's connected there is no iCloud
-// container (null): sign-in is off and every visit opens the public sample (app.js).
+// Sign-in is through Supabase (account.js). The iCloud container stays null: the copied iCloud
+// pages in app.js are switched off until the district's data moves to Supabase.
 export const config = {
+  // Observation Hub's Supabase project and its publishable key (public by design; the database's
+  // row level security decides what each signed-in person reads). Never put a secret key here.
+  supabaseURL: "https://isjohcfvjgxvcacdvswk.supabase.co",
+  supabasePublishableKey: "sb_publishable_3wq99t0_EFaIq2VsxgmeDQ_cjQEGosK",
   containerIdentifier: null,
   // The website uses production (TestFlight and App Store data). Adding "?env=dev" to the
   // address opens development instead (builds from Bitrig), for testing.

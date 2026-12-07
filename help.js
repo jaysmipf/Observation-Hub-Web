@@ -11,7 +11,6 @@ const articles = [
     body: [
       "The sidebar lists the pages shared with you. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a phone, open the pages with **☰ Menu** beside the page title.",
       "If only certain teachers were shared with you (no campus), you see their **Teacher Profile**, plus the Leader Board if it was shared.",
-      "A district's admin who signs in with the Apple Account they use in the app sees their own districts here too, view only, with every page the website has (Teacher Growth and Observer Calibration are in the app). Notes stay in the app.",
       "If campuses from more than one district are shared with you, a **District** menu appears in the sidebar. Choose a district to see it on its own, with its own calendar and PM Routines, or **All Districts** to see them together, grouped by District. Profiles and the Leader Board are in each district.",
       "The filters at the top of each page (Campus, Observer, Grade, and more) are shared by every page, so a filter you set stays on as you move around. **Clear Filters** removes them.",
       "When the district uploads them, **TIA Designation** (Acknowledged, Recognized, Exemplary, Master, or Non-TIA) and **DOI** (District of Innovation) appear in the filters, with their own charts on Trends and T-TESS Trends and columns in the By Teacher Group tables. **New vs. Experienced** shows everyone as Unknown until the district uploads its New Teacher list.",
@@ -68,26 +67,17 @@ const articles = [
   {
     title: "What's Shared and Privacy",
     body: [
-      "You see only what your district shared with your Apple Account, view only. Notes are never shared, and nothing you do changes the district's data.",
-      "**Shared With You** lists everything shared with you and accepts new invitations: enter the invitation code (like K7Q4-MP2X) or paste the invitation message, and choose Accept Invitation. The link in the invitation fills in the code for you. Codes work for 30 days.",
-      "The Apple Account you're signed in with shows above Sign Out and on Shared With You. Signing out removes the copy kept in this browser. On a shared computer, sign out when you're done.",
+      "You see only what your roles on your district's user list allow. Private notes are seen only by the person who wrote them and the district's administrators, and a teacher never sees their own tier.",
+      "On a shared computer, sign out when you're done.",
       "**Signed out after 30 minutes without use:** if the page isn't clicked, typed in, scrolled, or touched for 30 minutes, in any of its tabs, you're signed out and this browser's copy is removed. \"Still There?\" appears a minute before; choose Stay Signed In to keep going. A sign-in left open when the browser was closed is signed out the same way.",
     ],
   },
   {
     title: "Signing In",
     body: [
-      "Use the Apple Account the district's invitation was sent to. You don't need an Apple device.",
-      "If accepting says the invitation wasn't sent to your Apple Account, sign out and sign in with the account it was sent to, or ask for a new invitation.",
-      "If your Apple Account uses Advanced Data Protection, you may see an error (such as \"Authentication Error\") when signing in and not be able to use this site. Use the app on an Apple device, or an Apple Account without Advanced Data Protection.",
-    ],
-  },
-  {
-    title: "No Apple Account?",
-    body: [
-      "You don't need an iPhone, iPad, or Mac. Anyone can make a free Apple Account in a web browser, on Windows too: go to account.apple.com and choose Create Your Apple Account.",
-      "Use the work email address your invitation was sent to; the invitation opens only for that email. Confirm the email and phone number Apple asks for, then sign in here and enter your invitation code.",
-      "Some district email systems hold Apple's confirmation email; check your junk or quarantine folder, or ask district IT to allow mail from Apple.",
+      "Sign in with the **work email your district added** to Observation Hub's user list. Observation Hub emails you a 6-digit code from hello@teks.page; enter it to sign in. There's no password.",
+      "Codes expire after 10 minutes, and a new one can be sent every 30 seconds. If a code hasn't arrived, check your junk or quarantine folder, or ask district IT to allow mail from hello@teks.page.",
+      "If the page says your email isn't on the user list, ask your district's administrator to add you.",
     ],
   },
 ];
