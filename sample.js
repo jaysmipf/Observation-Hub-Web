@@ -1,4 +1,4 @@
-// The public sample (dashboard.r6tsl.org/sample): the app's fictional Sample District, shared
+// The public sample (hub.r6tsl.org/sample): the app's fictional Sample District, shared
 // as a district leader would see it (every campus, the Leader Board with numbers, Observer
 // Profiles), with no sign-in. `sample/sample-data.json` is made by the app's
 // WebSampleExportTests (the app's own sample loader and sharing code); nothing here touches iCloud.

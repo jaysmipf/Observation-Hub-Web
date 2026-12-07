@@ -102,8 +102,8 @@ const planArticle = {
   title: "The District's Plan",
   body: [
     "The website comes with the district's **Complete** plan. If the district has another plan, or its license has ended, the website shows **District Plan** instead of the pages; what's shared with you is kept and comes back when the plan includes the website.",
-    "You can still see what's shared with you in the Observation Insights app on an iPhone, iPad, or Mac, as the district's plan allows.",
-    "Questions about the plan go to the person who shared with you. The plans are described at dashboard.r6tsl.org/plans.",
+    "You can still see what's shared with you in the Observation Hub app on an iPhone, iPad, or Mac, as the district's plan allows.",
+    "Questions about the plan go to the person who shared with you. The plans are described at hub.r6tsl.org/plans.",
   ],
 };
 
@@ -140,7 +140,7 @@ export function showWelcomeIfNeeded(sharedBy) {
   const row = (title, text) => el("div", { className: "welcome-row" }, el("strong", {}, title), el("p", { className: "muted" }, text));
   const dialog = el("dialog", { className: "welcome", "aria-labelledby": "welcome-title" },
     el("h2", { id: "welcome-title" }, "Welcome"),
-    el("p", {}, sharedBy ? `${sharedBy} shared Observation Insights with you.` : "Your district shared Observation Insights with you."),
+    el("p", {}, sharedBy ? `${sharedBy} shared Observation Hub with you.` : "Your district shared Observation Hub with you."),
     row("View Only", "You can explore, filter, and export what's shared, but nothing you do changes the district's data."),
     row("Always Current", "New observations appear as the district imports them."),
     row("Private Details Stay Private", "You see only the campuses, teachers, or Leader Board chosen for you."),

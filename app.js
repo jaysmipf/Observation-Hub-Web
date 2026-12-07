@@ -1,4 +1,4 @@
-// Observation Insights on the web: view-only pages for people the district shared data with.
+// Observation Hub on the web: view-only pages for people the district shared data with.
 // Sign in with an Apple Account, accept invitations, and see the shared data with the same
 // filters as the app. Nothing is ever written to iCloud.
 
@@ -37,8 +37,13 @@ const environment = new URLSearchParams(location.search).get("env") === "dev" ? 
 let linkCode = normalizedCode(new URLSearchParams(location.search).get("code") ?? "");
 const apiToken = config.apiTokens[environment];
 
+// Observation Hub has no iCloud container: sign-in returns with the Supabase backend. Until
+// then every visit opens the public sample.
+const signInAvailable = Boolean(config.containerIdentifier);
+if (!isSample && !signInAvailable) location.replace("/?sample");
+
 // The public sample never signs in or talks to iCloud.
-if (!isSample) CloudKit.configure({
+if (!isSample && signInAvailable) CloudKit.configure({
   containers: [{
     containerIdentifier: config.containerIdentifier,
     apiTokenAuth: {
@@ -51,7 +56,7 @@ if (!isSample) CloudKit.configure({
   }],
 });
 
-const container = isSample ? null : CloudKit.getDefaultContainer();
+const container = isSample || !signInAvailable ? null : CloudKit.getDefaultContainer();
 const database = container?.sharedCloudDatabase;
 /// The signed-in person's own data, for a district admin viewing their districts (read only).
 const privateDatabase = container?.privateCloudDatabase;
@@ -122,8 +127,8 @@ function lockedPage() {
   const message = status.state === "expired"
     ? `${name}'s license ended on ${day(status.lastDay)}. Everything shared with you is kept and comes back here when it's renewed.`
     : status.plan
-      ? `The website comes with the Complete plan, and ${name} has ${planTitles[status.plan] ?? status.plan}. You can still see what's shared with you in the Observation Insights app on an iPhone, iPad, or Mac.`
-      : `${name} hasn't entered a license for Observation Insights yet. Everything shared with you is kept.`;
+      ? `The website comes with the Complete plan, and ${name} has ${planTitles[status.plan] ?? status.plan}. You can still see what's shared with you in the Observation Hub app on an iPhone, iPad, or Mac.`
+      : `${name} hasn't entered a license for Observation Hub yet. Everything shared with you is kept.`;
   return el("section", { className: "card" },
     el("h3", {}, status.state === "expired" ? "License Expired" : "Not Included in the District's Plan"),
     el("p", {}, message),
@@ -305,7 +310,7 @@ function showSignInError(error) {
 
 // MARK: The public sample
 
-/// dashboard.r6tsl.org/sample: the fictional Sample District, as a district leader shared every
+/// hub.r6tsl.org/sample: the fictional Sample District, as a district leader shared every
 /// campus would see it, with no sign-in.
 async function startSample() {
   isSignedIn = true;
@@ -492,7 +497,7 @@ function sharedPage() {
   const acceptCard = isSample
     ? el("section", { className: "card" },
       el("h3", {}, "Sample Data"),
-      el("p", {}, "This is a made-up district for trying Observation Insights. To see your district's data, sign in with the Apple Account your invitation was sent to and accept it there."),
+      el("p", {}, "This is a made-up district for trying Observation Hub. To see your district's data, sign in with the Apple Account your invitation was sent to and accept it there."),
       el("a", { href: "/", className: "button-link" }, "Sign In"))
     : null;
   return el("div", {}, acceptCard ?? el("section", { className: "card" },
@@ -518,7 +523,7 @@ function sharedPage() {
 // MARK: Accepting invitations
 
 /// The iCloud share IDs in a pasted invitation: the app's link
-/// ("observationinsights://accept?share=…") or the iCloud links listed in the message.
+/// ("observationhub://accept?share=…") or the iCloud links listed in the message.
 function shareIDs(text) {
   let decoded = text;
   try { decoded = decodeURIComponent(text); } catch { /* keep the text as pasted */ }
@@ -750,4 +755,4 @@ if (typeof matchMedia === "function") {
   });
 }
 
-if (isSample) startSample(); else start();
+if (isSample) startSample(); else if (signInAvailable) start();

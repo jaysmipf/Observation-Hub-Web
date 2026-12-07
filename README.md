@@ -1,11 +1,15 @@
-# Observation Insights on the Web
+# Observation Hub on the Web
 
-A browser version of Observation Insights for people without an Apple device. It reads the
-same iCloud data the app shares (CloudKit JS, the shared database), so a person sees only what
-the admin shared with their Apple Account. Notes are never shared. Read-only.
+The website for Observation Hub, at https://hub.r6tsl.org. It started as a copy of the
+Observation Insights website (https://dashboard.r6tsl.org), which keeps going on its own.
 
-Hosted on GitHub Pages at https://dashboard.r6tsl.org. Plain HTML, CSS, and JavaScript with
-no build step: edit the files and push.
+**Status:** Observation Hub is moving from iCloud (CloudKit) to a **Supabase** backend. Until
+that's connected, `config.containerIdentifier` is `null`, sign-in is off, and every visit opens
+the public sample (`/?sample`). The notes below describe the copied CloudKit version and will be
+rewritten as the Supabase version is built. The privacy policy (`privacy/`) still describes
+iCloud and must be rewritten before launch.
+
+Plain HTML, CSS, and JavaScript with no build step: edit the files and push.
 
 ## Plan (view-only; one step at a time)
 
@@ -40,7 +44,7 @@ no build step: edit the files and push.
    the share links); Leader Board card for several campuses; teacher-only shares match the app
    (named by teacher, only Teacher Profile, no Observations and T-TESS card for one teacher).
 
-10. **Done: the public sample** at https://dashboard.r6tsl.org/sample (no sign-in): the app's
+10. **Done: the public sample** at https://hub.r6tsl.org/sample (no sign-in): the app's
     fictional Sample District as a district leader would see it (every campus, the Leader Board
     with numbers, Observer Profiles). See "The public sample" below.
 
@@ -62,7 +66,7 @@ iCloud (`sample.js`): no sign-in, a banner with a Sign In link, and its own filt
 newest week is always this week, and the Leader Board's ranks are worked out in the browser.
 
 **Updating it** (after the app's sample data changes): in the app project, run
-`bitrig test -scheme "Observation Insights" -destination "platform=iOS Simulator,name=iPhone 17" -only-testing:"Observation Insights Tests/WebSampleExportTests"`,
+`bitrig test -scheme "Observation Hub" -destination "platform=iOS Simulator,name=iPhone 17" -only-testing:"Observation Hub Tests/WebSampleExportTests"`,
 copy the `web-sample.json` path it prints to `sample/sample-data.json`, then release as usual.
 
 ## Files
@@ -82,7 +86,7 @@ copy the `web-sample.json` path it prints to `sample/sample-data.json`, then rel
 - `names.js`: how names are shown (the app's NameStyle and Name Corrections).
 - `config.js`: container, environment, web key, and the plans switch (`requiresLicense`, public key).
 - `licensing.js`: plans and signed licenses (the app's `App/Licensing`).
-- `plans/`: the public Plans page (https://dashboard.r6tsl.org/plans), not linked from the site yet.
+- `plans/`: the public Plans page (https://hub.r6tsl.org/plans), not linked from the site yet.
 - `privacy/`: the privacy policy.
 
 **Releasing:** run `./bump-version.sh` before committing, so browsers fetch the new files instead of a saved copy (GitHub Pages lets browsers keep files 10 minutes). A new `.js` file must also be added to the import map in `index.html`.
@@ -112,7 +116,7 @@ the app.
 ## Environments
 
 The site uses **Production** (data shared from TestFlight or App Store builds). Add `?env=dev`
-to the address (https://dashboard.r6tsl.org/?env=dev) for **Development** (data shared from
+to the address (https://hub.r6tsl.org/?env=dev) for **Development** (data shared from
 builds run in Bitrig). Invitations and codes only work in the environment they were made in
 (the app adds `env=dev` to the website link in builds from Bitrig). The `InvitationCode`
 record type must be deployed to Production for codes from TestFlight builds. Each
