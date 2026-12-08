@@ -427,6 +427,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
       const select = el("select", { "aria-label": "Action Step", onChange: () => {
         const step = stepsOfForm().find((s) => s.name === select.value);
         record.actionSteps = step ? [{ phase: step.phase, name: step.name }] : [];
+        if (!step) delete record.entry.stepHow;
         renderSteps();
         edited();
       } }, el("option", { value: "" }, "No Action Step"),
@@ -437,13 +438,23 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
         })));
       body.push(select);
       const step = stepsOfForm().find((s) => s.name === chosen) ?? observationForms.forms.flatMap((f) => f.actionSteps).find((s) => s.name === chosen);
-      if (step) body.push(el("div", { className: "step-how" }, el("strong", {}, "How"), el("ul", {}, step.how.map((line) => el("li", {}, line)))));
+      if (step) {
+        // The how the teacher sees, written by the observer; the guide's bullets are a reference.
+        const howArea = textArea("How (for the Teacher)", record.entry.stepHow ?? "", (v) => { if (v) record.entry.stepHow = v; else delete record.entry.stepHow; }, 4);
+        body.push(howArea, el("details", { className: "step-how" }, el("summary", {}, "The Guide's How"),
+          el("ul", {}, step.how.map((line) => el("li", {}, line))),
+          el("button", { type: "button", className: "link", onClick: () => {
+            record.entry.stepHow = step.how.map((line) => `• ${line}`).join("\n");
+            howArea.querySelector("textarea").value = record.entry.stepHow;
+            edited();
+          } }, "Use the Guide's How")));
+      }
     } else {
       body.push(textArea("What", record.entry.writtenStep.what, (v) => { record.entry.writtenStep.what = v; }, 2),
         textArea("How", record.entry.writtenStep.how, (v) => { record.entry.writtenStep.how = v; }, 4));
     }
     stepHost.replaceChildren(el("h3", {}, "Next Action Step"), mode, ...body,
-      el("p", { className: "muted" }, "Optional: one action step from this form's action step guide, or write your own as what to do and how."));
+      el("p", { className: "muted" }, "Optional: one action step from this form's action step guide with how to do it, or write your own as what to do and how. The teacher sees the step and your how after release."));
   }
 
   function textArea(label, value, set, rows = 4) {

@@ -159,6 +159,7 @@ export function openObservation(o) {
   }
   const steps = [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])];
   if (steps.length) body.append(el("h4", {}, steps.length === 1 ? "Next Action Step" : "Action Steps"), el("ul", {}, steps.map((s) => el("li", {}, s))));
+  if (o.entry?.stepHow && o.actionSteps.length) body.append(el("p", { className: "prewrap" }, el("strong", {}, "How: "), o.entry.stepHow));
   if (o.notes) body.append(el("h4", {}, "Feedback to Teacher"), el("p", { className: "prewrap" }, o.notes));
 
   // Private notes, only for those the database lets read them (the observer and the district's admins).
