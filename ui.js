@@ -10,8 +10,11 @@ export function el(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (value == null) continue;
     if (key.startsWith("on")) node.addEventListener(key.slice(2).toLowerCase(), value);
-    else if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
+    else if (key in node) {
+      // Some settings can only be attributes (an input's `list`, for one): setting them as a
+      // property throws, so they're set as attributes instead.
+      try { node[key] = value; } catch { node.setAttribute(key, value); }
+    } else node.setAttribute(key, value);
   }
   for (const child of children.flat()) {
     if (child == null || child === false) continue;
