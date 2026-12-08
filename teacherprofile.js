@@ -5,6 +5,7 @@
 // filter applies. The tier and New Teacher show only when that teacher's tier was shared (a
 // teacher shared on their own never receives it).
 
+import { openObservation } from "./observe.js";
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList } from "./metrics.js";
 import { applyFilters } from "./filters.js";
@@ -175,7 +176,8 @@ export function teacherProfilePage({ data, view, setView }) {
           const steps = [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])];
           const average = observationMetrics([o]).average;
           return { cells: [o.date ? o.date.toLocaleDateString() : "–", o.observer, o.school, format.score(average), steps.length ? steps.join("; ") : "–"],
-            sort: [o.date?.getTime() ?? 0, o.observer, o.school, average ?? -1, steps.join("; ")] };
+            sort: [o.date?.getTime() ?? 0, o.observer, o.school, average ?? -1, steps.join("; ")],
+            onSelect: () => openObservation(o), hint: "Opens the observation" };
         }))));
   }
 

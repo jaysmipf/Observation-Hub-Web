@@ -96,7 +96,8 @@ function zonesFor(list, districts) {
     zones[`${prefix}-Lookups`] = { zoneID: { zoneName: `${prefix}-Lookups` }, own: true, records: { lookups: { payload: lookups } } };
     const records = {};
     for (const row of Object.values(tables.observations)) {
-      if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" } };
+      // The row's ID and district come along, for opening private notes and releasing.
+      if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" }, rowID: row.id, districtID: district.id };
     }
     for (const row of Object.values(tables.ttess)) {
       if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload };

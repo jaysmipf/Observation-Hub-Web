@@ -29,6 +29,7 @@ import { startAccount, signOut as accountSignOut } from "./account.js";
 import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { supabase } from "./account.js";
+import { myObservationsPage, configureObservations } from "./observe.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -166,6 +167,8 @@ let supabaseMode = false;
 /// The person's roles in every district, and the districts they can see.
 let roleAssignments = [];
 let remoteDistricts = [];
+/// The signed-in person on the user list (`people.id`).
+let personID = null;
 
 function startSupabase() {
   supabaseMode = true;
@@ -175,6 +178,7 @@ function startSupabase() {
       isSignedIn = false;
       signedInEmail = "";
       roleAssignments = [];
+      personID = null;
       // A shared computer shouldn't keep the last person's data.
       await clearCache();
       rebuild(null);
@@ -182,9 +186,10 @@ function startSupabase() {
   });
 }
 
-async function supabaseSignedIn({ session, name, assignments }) {
+async function supabaseSignedIn({ session, name, personID: id, assignments }) {
   isSignedIn = true;
   roleAssignments = assignments;
+  personID = id;
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   $("user-name").textContent = name ? ` · ${name}` : "";
@@ -237,6 +242,8 @@ async function refresh() {
 
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
+  // Observers' entered observations, and teachers' own (Observation Hub only, not the sample).
+  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, shown: () => supabaseMode && !state.data.isAllDistricts, render: () => myObservationsPage({ data: state.data }) },
   { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
@@ -469,5 +476,12 @@ if (typeof matchMedia === "function") {
     if (isSignedIn) render();
   });
 }
+
+configureObservations({
+  supabase,
+  personID: () => personID,
+  access: () => (supabaseMode ? currentAccess() : {}),
+  changed: () => refreshSupabase(),
+});
 
 if (isSample) startSample(); else startSupabase();

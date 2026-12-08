@@ -16,7 +16,10 @@ export function roleAccess(assignments, teaNumber, region) {
   const seesObserverProfiles = seesWholeDistrict || here.some((a) => ["campus_user", "instructional_coach"].includes(a.role)
     && (a.all_observer_profiles ?? observerProfilesByDefault.has(a.role)));
   const hasRole = isSuper || here.length > 0;
+  // The employee IDs of the teacher roles here: whose observations are the person's own.
+  const teacherEmployeeIDs = [...new Set(here.filter((a) => a.role === "teacher" && a.employee_id).map((a) => a.employee_id))];
   return { isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
+    teacherEmployeeIDs, isTeacher: teacherEmployeeIDs.length > 0,
     isTeacherOnly: hasRole && !seesWholeDistrict && !seesCampuses && !isObserver };
 }
 
@@ -25,6 +28,8 @@ export function combinedAccess(accesses) {
   const any = (key) => accesses.some((access) => access[key]);
   const result = { isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
     isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole") };
+  result.teacherEmployeeIDs = [...new Set(accesses.flatMap((access) => access.teacherEmployeeIDs ?? []))];
+  result.isTeacher = result.teacherEmployeeIDs.length > 0;
   result.isTeacherOnly = result.hasRole && !result.seesWholeDistrict && !result.seesCampuses && !result.isObserver;
   return result;
 }
@@ -35,6 +40,8 @@ const dashboards = new Set(["glance", "trends", "lookFors", "dataTable", "docume
 /// Whether a website page is open to this person (the app's RoleAccess.allows).
 export function pageAllowed(key, access) {
   if (["settings", "help", "plan"].includes(key)) return true;
+  // Observers enter observations; teachers see their own classroom's once released.
+  if (key === "myObservations") return access.isObserver || access.isTeacher;
   if (key === "teacherProfile") return access.hasRole;
   if (key === "observerProfile") return access.seesObserverProfiles;
   if (["campusProfile", "leaderBoard", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;

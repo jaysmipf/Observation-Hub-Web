@@ -334,3 +334,14 @@ a.button-link { display: inline-block; background: var(--blue); color: #fff; pad
 .no-account summary { cursor: pointer; font-weight: 600; color: var(--blue); }
 .no-account ol { padding-left: 20px; margin: 8px 0; }
 .no-account li { margin-bottom: 6px; }
+
+/* An observation's details (observe.js) */
+dialog.observation-sheet { border: none; border-radius: 16px; width: min(640px, 92vw); max-height: 86vh; padding: 24px; background: var(--card); color: var(--text); overflow: auto; }
+dialog.observation-sheet::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog.observation-sheet h3 { margin-top: 0; }
+dialog.observation-sheet h4 { margin: 20px 0 6px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.facts dd.number { font-variant-numeric: tabular-nums; }
+.prewrap { white-space: pre-wrap; }

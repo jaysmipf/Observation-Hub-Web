@@ -93,6 +93,8 @@ export function buildData(cache, districtChoice = "all") {
   const named = (campus, id) => (isAllDistricts && campus && (owners.get(campus)?.size ?? 0) > 1 ? `${campus} (${districtName(id)})` : campus);
 
   const observations = [];
+  // Observations entered in the app and still drafts: they count nowhere (My Observations lists them).
+  const drafts = [];
   const ttess = [];
   const cycles = [];
   const copiesByDistrict = new Map();
@@ -142,9 +144,13 @@ export function buildData(cache, districtChoice = "all") {
       if (!item) continue;
       if (name.startsWith("obs-")) {
         if (item.removedOn != null) continue;
+        if (item.entry?.status === "draft") {
+          if (keep) drafts.push({ ...observation(item, record), school: note(item.school) });
+          continue;
+        }
         counts.observations += 1;
         label ||= item.school;
-        if (keep) observations.push({ ...observation(item), school: note(item.school) });
+        if (keep) observations.push({ ...observation(item, record), school: note(item.school) });
       } else if (name.startsWith("ttess-")) {
         if (item.details?.removedOn != null) continue;
         counts.ttess += 1;
@@ -184,7 +190,7 @@ export function buildData(cache, districtChoice = "all") {
   const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
   const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));
   return {
-    observations, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
+    observations, drafts, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
     ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
     districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts, ownsDistrict,
     // Each shown district's license text (from its settings copies), for the plan check.
@@ -247,7 +253,8 @@ function combinedSettings(copiesByDistrict, named) {
 }
 
 /// One observation as the pages use it. Look-for scores: a number 1–4, or null for N/A.
-function observation(item) {
+/// `record`: where it came from in Observation Hub (its row and district), for opening and releasing.
+function observation(item, record = null) {
   const scores = {};
   for (const [lookFor, score] of Object.entries(item.scores ?? {})) {
     scores[lookFor] = score?.rating?._0 ?? null;
@@ -270,6 +277,15 @@ function observation(item) {
     scores,
     actionSteps: item.actionSteps ?? [],
     nextActionStep: item.nextActionStep ?? "",
+    notes: item.notes ?? "",
+    // Scores as the app keeps them (N/A apart from blank), entered observations' own sections, and
+    // the record as stored (for releasing).
+    scoreLabels: Object.fromEntries(Object.entries(item.scores ?? {}).map(([lookFor, score]) => [lookFor, score?.rating?._0 != null ? String(score.rating._0) : "N/A"])),
+    entry: item.entry ?? null,
+    releasedInApp: item.releasedInApp ?? null,
+    rowID: record?.rowID ?? null,
+    districtID: record?.districtID ?? null,
+    raw: record ? item : null,
   };
 }
 

@@ -29,7 +29,7 @@ const roleOrder = Object.keys(roleTitles);
 
 let pendingEmail = "";
 let stopIdle = null;
-/// app.js's handlers: called with { session, name, assignments } once signed in, and at sign-out.
+/// app.js's handlers: called with { session, name, personID, assignments } once signed in, and at sign-out.
 let handlers = {};
 
 /// Shows the sign-in page or, with a saved session, hands over to the pages.
@@ -165,12 +165,12 @@ async function showAccount(session) {
   }
   if (shownUser === session.user.id) return;
   shownUser = session.user.id;
-  const { name, assignments, error } = await loadRoles(session.user.id);
+  const { name, personID, assignments, error } = await loadRoles(session.user.id);
   if (error) {
     showSignIn(`Couldn't load your roles: ${error}`);
     return;
   }
-  handlers.onSignedIn?.({ session, name, assignments });
+  handlers.onSignedIn?.({ session, name, personID, assignments });
 }
 
 /// The person's name and roles (the database returns only their own).
@@ -178,12 +178,12 @@ async function loadRoles(userID) {
   const { data: people, error } = await supabase.from("people").select("id, name").eq("user_id", userID).limit(1);
   if (error) return { error: error.message };
   const person = people?.[0];
-  if (!person) return { name: "", assignments: [] };
+  if (!person) return { name: "", personID: null, assignments: [] };
   const { data: assignments, error: rolesError } = await supabase.from("assignments")
     .select("id, role, esc_region, employee_id, all_observer_profiles, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
     .eq("person_id", person.id);
   if (rolesError) return { error: rolesError.message };
-  return { name: displayName(person.name), assignments: assignments ?? [] };
+  return { name: displayName(person.name), personID: person.id, assignments: assignments ?? [] };
 }
 
 /// "Sample ISD · Sample High School", "Region 7", "Every District".

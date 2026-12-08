@@ -5,6 +5,7 @@
 // table keeps its own settings.
 
 import { el, info } from "./ui.js";
+import { openObservation } from "./observe.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
@@ -170,6 +171,7 @@ function makeRows(observations, grouping, grain, settings) {
       start: o.date?.getTime() ?? 0,
       teacher: o.teacher,
       observer: o.observer,
+      observation: o,
       minutes: lengthMinutes(o),
       metrics: kind.metrics([o]),
     })).sort((a, b) => byGroup(a, b) || b.start - a.start);
@@ -385,10 +387,12 @@ function grid(columns, rows, total, grouping, rerender) {
       title: rule ? ruleSummary(rule, [c]) : null,
     }, cellText(c, row));
   });
+  // An observation's row opens it (not T-TESS); a group's row filters to that group.
+  const opens = (row) => row.observation && kind !== kinds.ttess;
   const body = el("tbody", {}, sorted.map((row) => el("tr", {
-    className: canFilter ? "clickable" : null,
-    title: canFilter ? `Filter to ${row.name}` : null,
-    onClick: canFilter ? () => toggleFilter(grouping.key, row.name, rerender) : null,
+    className: canFilter || opens(row) ? "clickable" : null,
+    title: opens(row) ? "Open the observation" : canFilter ? `Filter to ${row.name}` : null,
+    onClick: opens(row) ? () => openObservation(row.observation) : canFilter ? () => toggleFilter(grouping.key, row.name, rerender) : null,
   }, cells(row))));
   return el("div", { className: `data-grid${table.compact ? " compact" : ""}` },
     el("table", {}, el("thead", {}, head), body, el("tfoot", {}, el("tr", { className: "total" }, cells(total)))));
