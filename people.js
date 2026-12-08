@@ -38,7 +38,7 @@ async function saveEntries(supabase, entries) {
   return { result: data, error };
 }
 
-export function peoplePage({ supabase, district, access, settings, rerender }) {
+export function peoplePage({ supabase, district, access, settings, rerender, rolesChanged = async () => {} }) {
   const page = el("div");
   if (!district) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Choose a District"), el("p", { className: "muted" }, "Choose one district in the District menu to manage its people.")));
@@ -49,7 +49,8 @@ export function peoplePage({ supabase, district, access, settings, rerender }) {
       el("p", { className: "muted" }, "Ask your district's administrator to add or change people and roles.")));
     return page;
   }
-  const reload = async () => { await load(supabase, district); rerender(); };
+  // After a change: the list again, and the signed-in person's own roles (theirs may have changed).
+  const reload = async () => { await load(supabase, district); await rolesChanged(); rerender(); };
   if (loaded.districtID !== district.id && !loaded.loading) {
     load(supabase, district).then(rerender);
   }

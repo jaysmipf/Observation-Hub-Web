@@ -12,7 +12,8 @@ export function roleAccess(assignments, teaNumber, region) {
   const isAdmin = isSuper || has("district_admin");
   const seesWholeDistrict = isAdmin || has("district_user") || here.some((a) => a.role === "regional_user" && a.teacher_data === true);
   const seesCampuses = has("campus_user") || has("instructional_coach");
-  const isObserver = has("observer");
+  // Super admins are observers in every district without adding the role.
+  const isObserver = isSuper || has("observer");
   const seesObserverProfiles = seesWholeDistrict || here.some((a) => ["campus_user", "instructional_coach"].includes(a.role)
     && (a.all_observer_profiles ?? observerProfilesByDefault.has(a.role)));
   const hasRole = isSuper || here.length > 0;

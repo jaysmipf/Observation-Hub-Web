@@ -221,6 +221,15 @@ async function showAccount(session) {
   handlers.onSignedIn?.({ session, name, rawName, personID, assignments });
 }
 
+/// Reads the signed-in person's roles again (each update), so changes on People take effect
+/// without signing out.
+export async function reloadRoles() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return null;
+  const { assignments, error } = await loadRoles(data.session.user.id);
+  return error ? null : assignments;
+}
+
 /// The person's name and roles (the database returns only their own).
 async function loadRoles(userID) {
   const { data: people, error } = await supabase.from("people").select("id, name").eq("user_id", userID).limit(1);

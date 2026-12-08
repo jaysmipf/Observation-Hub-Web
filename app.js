@@ -25,7 +25,7 @@ import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
 import { isSample, loadSample, sampleRanking } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
-import { startAccount, signOut as accountSignOut } from "./account.js";
+import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { supabase } from "./account.js";
@@ -244,9 +244,19 @@ async function supabaseSignedIn({ session, name, rawName, personID: id, assignme
   await refresh();
 }
 
+/// Coming back to the tab updates the data and roles (at most once a minute).
+let lastRefresh = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !supabaseMode || !isSignedIn || Date.now() - lastRefresh < 60000) return;
+  refreshSupabase();
+});
+
 async function refreshSupabase() {
+  lastRefresh = Date.now();
   hideError();
   $("sync-status").textContent = "Updating…";
+  // Roles first: one added or removed on People shows without signing out.
+  roleAssignments = (await reloadRoles()) ?? roleAssignments;
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
       $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
@@ -313,7 +323,7 @@ const pages = [
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   // District admins and super admins: the district's people and roles (the app's Manage › People).
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => supabaseMode && !state.data.isAllDistricts,
-    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, rerender: render }) },
+    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, rerender: render, rolesChanged: () => refreshSupabase() }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
