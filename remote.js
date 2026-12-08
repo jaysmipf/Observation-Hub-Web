@@ -123,7 +123,7 @@ const stepCategory = new Map(guideSteps.map(([name, category]) => [name.toLowerC
 
 /// A feedback cycle as the pages read cycles (the tracker sheet's shape), filled in from its
 /// observation like the app's `record(for:)`, with the cycle's own fields beside it.
-function cyclePayload(row, tables) {
+export function cyclePayload(row, tables) {
   if (!row.action_step) return row.payload && Object.keys(row.payload).length ? { ...row.payload, id: row.id } : null;
   const observation = row.observation_id ? tables.observations[row.observation_id]?.payload : null;
   const followUp = row.follow_up_observation_id ? tables.observations[row.follow_up_observation_id]?.payload : null;

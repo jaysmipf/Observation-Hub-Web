@@ -42,6 +42,7 @@ export function pageAllowed(key, access) {
   if (["settings", "help", "plan"].includes(key)) return true;
   // Observers enter observations; teachers see their own classroom's once released.
   if (key === "myObservations") return access.isObserver || access.isTeacher;
+  if (key === "inbox") return access.hasRole;
   // District admins and super admins manage the district's people.
   if (key === "people") return access.isAdmin;
   if (key === "teacherProfile") return access.hasRole;

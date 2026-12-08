@@ -1,0 +1,284 @@
+// The public sample's stand-in for Observation Hub's database, kept in this browser: the same
+// calls the pages make (from(table)…select/insert/upsert/update, eq/is/in, order/limit, rpc) and
+// the same rules (a feedback cycle for every observation with a next action step, follow-ups that
+// complete cycles, inbox messages when someone else is assigned a follow-up). The sample's
+// observations, generated cycles, and a few demo messages are the starting point; a visitor's
+// changes are kept in localStorage until they reset the sample. Nothing leaves the browser.
+
+import { storage } from "./storage.js";
+import { cyclePayload } from "./remote.js";
+import { displayName } from "./names.js";
+
+const changesKey = "observationHubSampleChanges";
+const meKey = "observationHubSampleMe";
+export const sampleDistrict = { id: "sample", name: "Sample District", tea_number: null, esc_region: null };
+
+/// A sample observer ("Last, First") as a person.
+export const personOf = (name) => (name ? `sample:${displayName(name).toLowerCase()}` : "sample:you");
+
+let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+let changes = loadChanges();
+let observers = [];
+let me = storage.getItem(meKey) ?? "";
+
+function loadChanges() {
+  try { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, ...JSON.parse(storage.getItem(changesKey) ?? "{}") }; }
+  catch { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} }; }
+}
+function saveChanges() { storage.setItem(changesKey, JSON.stringify(changes)); }
+
+/// Clears the visitor's changes (Reset Sample Data).
+export function resetSample() {
+  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+  saveChanges();
+}
+
+export function sampleObservers() { return observers; }
+export function sampleMe() { return me; }
+export function setSampleMe(name) { me = name; storage.setItem(meKey, name); }
+
+function rows(table) {
+  const merged = { ...(base[table] ?? {}), ...(changes[table] ?? {}) };
+  return Object.values(merged);
+}
+function write(table, row) {
+  (changes[table] ??= {})[row.id] = row;
+}
+function find(table, id) { return changes[table]?.[id] ?? base[table]?.[id] ?? null; }
+
+const day = (seconds) => {
+  if (seconds == null) return null;
+  const d = new Date(seconds * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const stepOf = (payload) => (payload?.entry?.noFollowUp ? null : payload?.actionSteps?.[0]?.name || payload?.nextActionStep || null);
+const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].filter(Boolean).join(", ");
+
+// MARK: Starting point
+
+/// The sample's observations as rows, and their feedback cycles made the way the app's sample
+/// makes them (SampleDataLoader.cycles: feedback within 0–3 school days except every 12th; the
+/// teacher's next observation within 15 school days as the follow-up, else often a date).
+export function seedSample(zone) {
+  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+  const counts = new Map();
+  for (const [key, record] of Object.entries(zone.records)) {
+    if (!key.startsWith("obs-") || !record.payload) continue;
+    const { notes, ...payload } = record.payload;
+    const observer = nameOf(payload, "evaluatorLastName", "evaluatorFirstName");
+    counts.set(observer, (counts.get(observer) ?? 0) + 1);
+    const id = `row:${payload.id}`;
+    base.observations[id] = {
+      id, district_id: "sample", external_id: payload.id, source: "import", payload, feedback_to_teacher: notes ?? "",
+      released: !/^not viewable/i.test(payload.documentStatus ?? ""), entry_status: null, deleted_at: null, removed_on: null,
+      teacher_employee_id: payload.employeeID ?? "", observed_on: day(payload.date), observer_person_id: personOf(observer),
+      created_at: new Date((payload.date ?? 0) * 1000).toISOString(),
+    };
+  }
+  observers = [...counts.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  if (!me || !observers.includes(me)) me = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const addSchoolDays = (seconds, count) => {
+    const d = new Date(seconds * 1000); d.setHours(0, 0, 0, 0);
+    for (let left = count; left > 0;) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) left -= 1; }
+    return d;
+  };
+  const seed = (text) => [...text].reduce((v, c) => (Math.imul(v, 31) + c.codePointAt(0)) & 0x7fffffff, 7);
+  const all = Object.values(base.observations).filter((r) => r.payload.date != null);
+  const byTeacher = new Map();
+  for (const r of all) { if (!byTeacher.has(r.teacher_employee_id)) byTeacher.set(r.teacher_employee_id, []); byTeacher.get(r.teacher_employee_id).push(r); }
+  for (const list of byTeacher.values()) list.sort((a, b) => a.payload.date - b.payload.date);
+  for (const r of all) {
+    const step = stepOf(r.payload);
+    if (!step || new Date(r.payload.date * 1000) > today) continue;
+    const value = seed(r.external_id);
+    const cycle = {
+      id: `cycle:${r.external_id}`, district_id: "sample", observation_id: r.id, follow_up_observation_id: null,
+      teacher_employee_id: r.teacher_employee_id, observed_on: r.observed_on, observer_person_id: r.observer_person_id,
+      assigned_to: r.observer_person_id, action_step: step, feedback_on: null, follow_up_on: null, deleted_at: null,
+    };
+    const feedback = addSchoolDays(r.payload.date, value % 4);
+    if (value % 12 !== 0 && feedback <= today) cycle.feedback_on = day(feedback.getTime() / 1000);
+    if (cycle.feedback_on) {
+      const feedbackDate = new Date(`${cycle.feedback_on}T00:00:00`);
+      const next = byTeacher.get(r.teacher_employee_id).find((o) => o.id !== r.id && new Date(o.payload.date * 1000) > feedbackDate);
+      if (next && new Date(next.payload.date * 1000) <= addSchoolDays(feedbackDate.getTime() / 1000, 15) && new Date(next.payload.date * 1000) <= today) {
+        cycle.follow_up_observation_id = next.id;
+        cycle.follow_up_on = next.observed_on;
+      } else {
+        const followUp = addSchoolDays(feedbackDate.getTime() / 1000, 2 + (value % 6));
+        if (followUp <= today && value % 3 !== 0) cycle.follow_up_on = day(followUp.getTime() / 1000);
+      }
+    }
+    base.feedback_cycles[cycle.id] = cycle;
+  }
+  seedMessages();
+}
+
+/// A welcome message, and three of other observers' newest open cycles given to "you" as
+/// follow-ups, each with its message, so Action Required and the inbox have something in them.
+function seedMessages() {
+  const mine = personOf(me);
+  const now = Date.now();
+  base.messages["msg:welcome"] = message({
+    id: "msg:welcome", recipient_id: mine, sender_name: null, kind: "welcome", subject: "Welcome to the Sample District",
+    body: "Try it out: enter an observation in My Observations, give its follow-up to another observer, release it, and work on your feedback cycles under Feedback Cycles › Action Required. Messages like these arrive when someone assigns you a follow-up. Everything stays in this browser; Reset Sample Data starts over.",
+    created_at: new Date(now).toISOString(),
+  });
+  const open = Object.values(base.feedback_cycles)
+    .filter((c) => !c.follow_up_on && c.observer_person_id !== mine)
+    .sort((a, b) => (b.observed_on ?? "").localeCompare(a.observed_on ?? "")).slice(0, 3);
+  open.forEach((cycle, index) => {
+    cycle.assigned_to = mine;
+    const observation = base.observations[cycle.observation_id];
+    const teacher = displayFirstLast(nameOf(observation?.payload, "staffLastName", "staffFirstName"));
+    base.messages[`msg:${cycle.id}`] = message({
+      id: `msg:${cycle.id}`, recipient_id: mine, sender_name: nameOf(observation?.payload, "evaluatorLastName", "evaluatorFirstName"),
+      kind: "follow_up_assigned", subject: `Follow-up assigned: ${teacher}`,
+      body: `Action step: ${cycle.action_step} · Observed ${longDay(cycle.observed_on)}`,
+      observation_external_id: observation?.external_id ?? null, cycle_id: cycle.id,
+      created_at: new Date(now - (index + 1) * 3 * 3600000).toISOString(),
+    });
+  });
+}
+
+const displayFirstLast = (name) => { const [last, first] = name.split(",").map((p) => p.trim()); return first ? `${first} ${last}` : name; };
+const longDay = (text) => (text ? new Date(`${text}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" }) : "");
+function message(fields) {
+  return { district_id: "sample", sender_id: null, body: "", observation_external_id: null, cycle_id: null, read_at: null, deleted_at: null,
+    districts: { name: sampleDistrict.name, tea_number: null }, ...fields };
+}
+
+// MARK: The database's rules (0010–0013)
+
+function afterObservation(row, previous) {
+  const active = !row.deleted_at && !row.removed_on && row.entry_status !== "draft";
+  const step = stepOf(row.payload);
+  const existing = rows("feedback_cycles").find((c) => c.observation_id === row.id);
+  const chosen = row.payload?.entry?.followUpPersonID?.toLowerCase() ?? null;
+  const oldChosen = previous?.payload?.entry?.followUpPersonID?.toLowerCase() ?? null;
+  if (active && step) {
+    const assigned = existing && chosen === oldChosen ? existing.assigned_to : chosen ?? row.observer_person_id;
+    const cycle = { ...(existing ?? { id: `cycle:${row.external_id}`, district_id: "sample", follow_up_observation_id: null, feedback_on: null, follow_up_on: null }),
+      observation_id: row.id, teacher_employee_id: row.teacher_employee_id, observed_on: row.observed_on,
+      observer_person_id: row.observer_person_id, action_step: step, deleted_at: null, assigned_to: assigned };
+    writeCycle(cycle, existing);
+  } else if (existing && !existing.deleted_at && (!active || (!existing.feedback_on && !existing.follow_up_on))) {
+    write("feedback_cycles", { ...existing, deleted_at: new Date().toISOString() });
+  }
+  const linked = row.payload?.entry?.followUpCycleID;
+  if (active && linked) {
+    const cycle = find("feedback_cycles", linked);
+    if (cycle && cycle.teacher_employee_id === row.teacher_employee_id && cycle.observation_id !== row.id) {
+      write("feedback_cycles", { ...cycle, follow_up_observation_id: row.id, follow_up_on: row.observed_on });
+    }
+  }
+  if (!active) {
+    for (const cycle of rows("feedback_cycles").filter((c) => c.follow_up_observation_id === row.id)) {
+      write("feedback_cycles", { ...cycle, follow_up_observation_id: null, follow_up_on: null });
+    }
+  }
+}
+
+function writeCycle(next, previous) {
+  if (next.assigned_to) next.assigned_to = String(next.assigned_to).toLowerCase();
+  write("feedback_cycles", next);
+  // The assignee's message when someone else gives them a follow-up.
+  const actor = personOf(me);
+  if (next.assigned_to && next.assigned_to !== previous?.assigned_to && next.assigned_to !== actor && !next.deleted_at) {
+    const observation = find("observations", next.observation_id);
+    write("messages", message({
+      id: `msg:${next.id}:${Date.now()}`, recipient_id: next.assigned_to, sender_name: me, kind: "follow_up_assigned",
+      subject: `Follow-up assigned: ${displayFirstLast(nameOf(observation?.payload, "staffLastName", "staffFirstName"))}`,
+      body: `Action step: ${next.action_step} · Observed ${longDay(next.observed_on)}`,
+      observation_external_id: observation?.external_id ?? null, cycle_id: next.id, created_at: new Date().toISOString(),
+    }));
+  }
+}
+
+// MARK: The client the pages call
+
+class Query {
+  constructor(table) { this.table = table; this.op = "select"; this.filters = []; this.values = null; this.sort = null; this.max = null; this.one = false; }
+  select() { return this; }
+  insert(values) { this.op = "upsert"; this.values = values; return this; }
+  upsert(values) { this.op = "upsert"; this.values = values; return this; }
+  update(values) { this.op = "update"; this.values = values; return this; }
+  delete() { this.op = "delete"; return this; }
+  eq(column, value) { this.filters.push((r) => String(r[column] ?? "").toLowerCase() === String(value ?? "").toLowerCase()); return this; }
+  is(column, value) { this.filters.push((r) => (r[column] ?? null) === value); return this; }
+  in(column, values) { const set = new Set(values.map(String)); this.filters.push((r) => set.has(String(r[column]))); return this; }
+  gte(column, value) { this.filters.push((r) => (r[column] ?? "") >= value); return this; }
+  order(column, { ascending = true } = {}) { this.sort = { column, ascending }; return this; }
+  limit(count) { this.max = count; return this; }
+  range(from, to) { this.offset = from; this.max = to - from + 1; return this; }
+  single() { this.one = true; return this; }
+  then(resolve, reject) { try { resolve(this.run()); } catch (error) { (reject ?? resolve)({ data: null, error }); } }
+
+  run() {
+    // Only your own messages (the database's rule).
+    const visible = (r) => this.table !== "messages" || r.recipient_id === personOf(me);
+    const matching = () => rows(this.table).filter((r) => visible(r) && this.filters.every((f) => f(r)));
+    if (this.op === "select") {
+      let list = matching();
+      if (this.sort) list.sort((a, b) => String(a[this.sort.column] ?? "").localeCompare(String(b[this.sort.column] ?? "")) * (this.sort.ascending ? 1 : -1));
+      list = list.slice(this.offset ?? 0, this.max != null ? (this.offset ?? 0) + this.max : undefined);
+      return { data: this.one ? list[0] ?? null : list, error: null };
+    }
+    const changed = [];
+    if (this.op === "upsert") {
+      for (const value of [this.values].flat()) {
+        const previous = value.id ? find(this.table, value.id) : null;
+        const next = { ...(previous ?? { created_at: new Date().toISOString() }), ...value, id: value.id ?? crypto.randomUUID() };
+        this.apply(next, previous);
+        changed.push(next);
+      }
+    } else if (this.op === "update" || this.op === "delete") {
+      for (const previous of matching()) {
+        const next = this.op === "delete" ? { ...previous, deleted_at: new Date().toISOString() } : { ...previous, ...this.values };
+        this.apply(next, previous);
+        changed.push(next);
+      }
+    }
+    saveChanges();
+    return { data: this.one ? changed[0] ?? null : changed, error: this.one && !changed.length ? { message: "Not found" } : null };
+  }
+
+  apply(next, previous) {
+    if (this.table === "feedback_cycles") return writeCycle(next, previous);
+    write(this.table, next);
+    if (this.table === "observations") afterObservation(next, previous);
+  }
+}
+
+export const sampleClient = {
+  from: (table) => new Query(table),
+  rpc: async (name, params) => {
+    if (name === "follow_up_people") return { data: observers.map((o) => ({ person_id: personOf(o), name: o })), error: null };
+    if (name === "previous_action_steps") {
+      const list = rows("observations").filter((r) => r.teacher_employee_id === params.p_employee && !r.deleted_at && r.entry_status !== "draft" && stepOf(r.payload))
+        .sort((a, b) => (b.observed_on ?? "").localeCompare(a.observed_on ?? "")).slice(0, params.p_limit ?? 5);
+      return { data: list.map((r) => ({ observed_on: r.observed_on, action_steps: r.payload.actionSteps ?? [], next_action_step: r.payload.nextActionStep ?? null,
+        observer: nameOf(r.payload, "evaluatorLastName", "evaluatorFirstName") })), error: null };
+    }
+    return { data: null, error: { message: `${name} isn't in the sample` } };
+  },
+};
+
+/// The sample's records zone with the visitor's changes: observations (and drafts) and their
+/// feedback cycles in the shape the pages read.
+export function sampleZone(zone) {
+  const records = Object.fromEntries(Object.entries(zone.records).filter(([key]) => !key.startsWith("obs-") && !key.startsWith("til-")));
+  const observations = Object.fromEntries(rows("observations").filter((r) => !r.deleted_at).map((r) => [r.id, r]));
+  for (const r of Object.values(observations)) {
+    records[`obs-${r.external_id}`] = { payload: { ...r.payload, notes: r.feedback_to_teacher ?? "" }, rowID: r.id, districtID: "sample" };
+  }
+  const notes = rows("private_notes").filter((n) => !n.deleted_at && n.target_kind === "feedback_cycle");
+  for (const cycle of rows("feedback_cycles").filter((c) => !c.deleted_at)) {
+    const payload = cyclePayload(cycle, { observations, cycleNotes: notes });
+    if (payload) records[`til-${cycle.id}`] = { payload };
+  }
+  return { ...zone, records };
+}

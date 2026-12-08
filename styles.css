@@ -411,3 +411,24 @@ button.guide-level { text-align: left; font: inherit; font-size: 0.85rem; color:
 button.guide-level.chosen { border-color: var(--blue); }
 button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .follow-up-toggle { align-items: flex-start; padding: 8px 0; }
+
+/* Inbox (inbox.js) */
+.inbox-list { list-style: none; margin: 0; padding: 0; }
+.inbox-list li { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding: 4px 0; }
+.inbox-list li:first-child { border-top: none; }
+.inbox-row { align-items: flex-start; justify-content: flex-start; }
+.inbox-row .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; }
+.inbox-list li.unread .dot { background: var(--blue); }
+.inbox-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.inbox-top { display: flex; justify-content: space-between; gap: 12px; }
+.inbox-list li.read .inbox-top strong, .inbox-list li.read .inbox-subject { font-weight: normal; }
+.inbox-list li.unread .inbox-subject { font-weight: 600; }
+.inbox-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-actions { display: flex; gap: 16px; padding-left: 25px; font-size: 0.85rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+#page-list .badge { margin-left: auto; background: var(--blue); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.8rem; }
+
+/* The sample's "You are" bar (app.js sampleBar) */
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.sample-bar p { flex: 1; margin: 0; min-width: 240px; }
+#page-list button { display: flex; align-items: center; gap: 8px; }

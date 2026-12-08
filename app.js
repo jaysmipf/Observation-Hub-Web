@@ -31,6 +31,8 @@ import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { supabase } from "./account.js";
 import { myObservationsPage, configureObservations } from "./observe.js";
 import { peoplePage } from "./people.js";
+import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
+import { sampleClient, seedSample, sampleZone, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -150,15 +152,48 @@ async function startSample() {
   if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
   $("sync-status").textContent = "Loading the sample…";
   try {
-    rebuild(await loadSample());
-    state.data.ranking = sampleRanking(state.data);
-    state.data.hasRankingNumbers = state.data.ranking != null;
+    sampleFile = await loadSample();
+    seedSample(sampleFile.zones[sampleZoneKey()]);
+    refreshSample(false);
     $("sync-status").textContent = "Sample data";
   } catch (error) {
     $("sync-status").textContent = "";
     showError("Couldn't load the sample", error);
   }
   render();
+}
+
+/// The sample as loaded (before the visitor's changes), and its records zone's key.
+let sampleFile = null;
+const sampleZoneKey = () => Object.keys(sampleFile?.zones ?? {}).find((key) => key.endsWith("-Campus-All"));
+
+/// Rebuilds the sample's pages with the visitor's changes (kept in this browser by sampledb.js).
+async function refreshSample(renders = true) {
+  const key = sampleZoneKey();
+  rebuild({ zones: { ...sampleFile.zones, [key]: sampleZone(sampleFile.zones[key]) } });
+  state.data.ranking = sampleRanking(state.data);
+  state.data.hasRankingNumbers = state.data.ranking != null;
+  await loadInbox();
+  if (renders) render();
+}
+
+/// In the sample: who "you" are (one of the sample's observers) and Reset Sample Data.
+function sampleBar() {
+  if (!isSample) return null;
+  const select = el("select", { "aria-label": "You are", onChange: async () => {
+    setSampleMe(select.value);
+    seedSample(sampleFile.zones[sampleZoneKey()]);
+    await refreshSample();
+  } }, sampleObservers().map((name) => el("option", { value: name, selected: name === sampleMe() }, name)));
+  return el("section", { className: "card sample-bar" },
+    el("label", { className: "check" }, "You are:", select),
+    el("p", { className: "muted" }, "Try the sample as one of its observers: enter observations, assign follow-ups, and work on feedback cycles. Changes stay in this browser."),
+    el("button", { type: "button", className: "secondary destructive", onClick: async () => {
+      if (!confirm("Reset the sample? Everything you entered or changed in it is removed.")) return;
+      resetSample();
+      seedSample(sampleFile.zones[sampleZoneKey()]);
+      await refreshSample();
+    } }, "Reset Sample Data"));
 }
 
 // MARK: Observation Hub (Supabase)
@@ -218,6 +253,7 @@ async function refreshSupabase() {
     });
     remoteDistricts = cache.remote.list;
     rebuild(cache);
+    loadInbox(() => renderSidebar());
     $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
     $("sync-status").textContent = "";
@@ -253,7 +289,10 @@ async function refresh() {
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
   // Observers' entered observations, and teachers' own (Observation Hub only, not the sample).
-  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, shown: () => supabaseMode && !state.data.isAllDistricts, render: () => myObservationsPage({ data: state.data, rerender: render }) },
+  { key: "inbox", title: "Inbox", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => inboxPage({ data: state.data, rerender: render, header: sampleBar() }) },
+  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => { const page = myObservationsPage({ data: state.data, rerender: render }); const bar = sampleBar(); if (bar) page.prepend(bar); return page; } },
   { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
@@ -266,7 +305,7 @@ const pages = [
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
-  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => refreshSupabase() }) },
+  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()) }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
@@ -351,11 +390,12 @@ function renderSidebar() {
       section = page.section;
       list.append(el("li", { className: "section" }, section));
     }
+    const unread = page.key === "inbox" ? unreadCount() : 0;
     list.append(el("li", {}, el("button", {
       type: "button",
       "aria-current": page.key === state.page ? "page" : "false",
       onClick: () => openPage(page.key),
-    }, page.title)));
+    }, page.title, unread ? el("span", { className: "badge", "aria-label": `${unread} unread` }, String(unread)) : null)));
   }
 }
 
@@ -490,13 +530,17 @@ if (typeof matchMedia === "function") {
   });
 }
 
+/// The sample: everything open, as one of its observers.
+const sampleAccess = { isAdmin: true, seesWholeDistrict: true, seesCampuses: true, isObserver: true, seesObserverProfiles: true, hasRole: true,
+  teacherEmployeeIDs: [], isTeacher: false, isTeacherOnly: false };
+
 configureObservations({
-  supabase,
-  personID: () => personID,
-  personName: () => personName,
-  district: shownDistrict,
-  access: () => (supabaseMode ? currentAccess() : {}),
-  changed: () => refreshSupabase(),
+  supabase: isSample ? sampleClient : supabase,
+  personID: () => (isSample ? personOf(sampleMe()) : personID),
+  personName: () => (isSample ? sampleMe() : personName),
+  district: () => (isSample ? sampleDistrict : shownDistrict()),
+  access: () => (isSample ? sampleAccess : supabaseMode ? currentAccess() : {}),
+  changed: () => (isSample ? refreshSample() : refreshSupabase()),
 });
 
 if (isSample) startSample(); else startSupabase();

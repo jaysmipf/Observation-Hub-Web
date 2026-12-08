@@ -40,6 +40,15 @@ const articles = [
     ],
   },
   {
+    title: "Inbox",
+    body: [
+      "**Inbox** (under Observe) holds your messages, like email: who sent it, the subject, and when. Teachers get one when an observation of them is released. Observers and coaches get one when someone else assigns them a follow-up.",
+      "Unread messages are bold with a dot, and the sidebar shows how many. Opening one marks it read; **Mark as Unread** and **Remove** are beside each message, with **Mark All as Read** at the top. Read and unread are the same in the app.",
+      "A message opens its observation or feedback cycle. To give a follow-up to someone else, open the feedback cycle (**Reassign Follow-Up…**) and change **Assigned To**: they get a message.",
+      "In the public sample, choose who you are (one of the sample's observers) at the top of My Observations or Inbox, then enter observations, assign follow-ups, and work on feedback cycles. Everything stays in your browser; **Reset Sample Data** starts over.",
+    ],
+  },
+  {
     title: "People and Roles (District Admins)",
     body: [
       "**People** (under Manage) lists everyone with a role in the district, for its district admins and super admins. Click a person to see their roles, change each role's switches (saved at once), remove a role, or add another. **+ Add Person** gives someone a role: the whole district, a campus, or one teacher; teachers need their employee ID.",
