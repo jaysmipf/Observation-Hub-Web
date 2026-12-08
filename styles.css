@@ -385,3 +385,11 @@ button.destructive { color: #d70015; }
 .entry-text textarea { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); resize: vertical; text-align: left; }
 #entry-step select, .card > select { font: inherit; padding: 6px 8px; border-radius: 8px; max-width: 100%; }
 .entry-actions .dialog-buttons { margin-top: 8px; }
+
+/* People (people.js) */
+.role-card { border-top: 1px solid var(--line); padding: 12px 0; }
+.role-card h4 { margin: 0 0 8px; }
+.role-card .link { margin-top: 8px; }
+dialog.observation-sheet details { margin: 8px 0; }
+dialog.observation-sheet summary { cursor: pointer; font-weight: 600; }
+.card-title input[type="search"] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }

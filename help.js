@@ -31,6 +31,14 @@ const articles = [
     ],
   },
   {
+    title: "People and Roles (District Admins)",
+    body: [
+      "**People** (under Manage) lists everyone with a role in the district, for its district admins and super admins. Click a person to see their roles, change each role's switches (saved at once), remove a role, or add another. **+ Add Person** gives someone a role: the whole district, a campus, or one teacher; teachers need their employee ID.",
+      "Roles: **District Admin** (everything in the district, imports, people), **District User** (every campus, read only), **Campus User** (a campus or one teacher), **Observer** (enters observations, sees their own), **Instructional Coach** (a campus's or one teacher's observations and feedback cycles), and **Teacher** (their own released observations and feedback, never their tier or private notes). Switches: **T-TESS**, **Feedback Cycles**, **Leader Board Numbers**, and **All Observer Profiles**; leave one on Role Default, or turn it on or off.",
+      "**Upload User List…** reads a CSV or Excel file with one row per person per role: **Name** (Last, First), **Email**, **Role**, **Campus** (TEA numbers or names; separate several with semicolons), **Employee ID** for teachers, **Teacher IDs** to cover particular teachers, and **Yes**, **No**, or **Default** for each switch (a blank keeps what's set now). **Download Template…** gives the headings with examples. Before saving you see the new people, new roles, switch changes, rows that couldn't be read, and who isn't in the file; saving never removes anyone's roles.",
+    ],
+  },
+  {
     title: "Periods and Dates",
     body: [
       "**Period** (Week, Month, PM Routine) decides how charts group dates. Tiles show the latest period with its change from the one before.",

@@ -30,6 +30,7 @@ import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { supabase } from "./account.js";
 import { myObservationsPage, configureObservations } from "./observe.js";
+import { peoplePage } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -225,6 +226,13 @@ async function refreshSupabase() {
   render();
 }
 
+/// The one district shown (entering observations and People need one), as the database names it.
+function shownDistrict() {
+  if (state.data.isAllDistricts) return null;
+  const shown = state.data.districtChoice ? remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice) : remoteDistricts;
+  return shown.length === 1 ? shown[0] : null;
+}
+
 /// What the person's roles open in the shown district (or any of them, for All Districts).
 function currentAccess() {
   const access = (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region);
@@ -264,6 +272,9 @@ const pages = [
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
+  // District admins and super admins: the district's people and roles (the app's Manage › People).
+  { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => supabaseMode && !state.data.isAllDistricts,
+    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, rerender: render }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
@@ -483,12 +494,7 @@ configureObservations({
   supabase,
   personID: () => personID,
   personName: () => personName,
-  // The one district shown (entering needs one), as the database names it.
-  district: () => {
-    if (state.data.isAllDistricts) return null;
-    const shown = state.data.districtChoice ? remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice) : remoteDistricts;
-    return shown.length === 1 ? shown[0] : null;
-  },
+  district: shownDistrict,
   access: () => (supabaseMode ? currentAccess() : {}),
   changed: () => refreshSupabase(),
 });
