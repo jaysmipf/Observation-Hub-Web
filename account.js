@@ -69,6 +69,9 @@ function showSignIn(reason) {
 }
 
 function showStep(step) {
+  // While a code is being entered, only the code form shows.
+  $("provider-sign-in").hidden = step !== "email";
+  document.querySelector(".sign-in-or").hidden = step !== "email";
   $("email-form").hidden = step !== "email";
   $("code-form").hidden = step !== "code";
   (step === "email" ? $("sign-in-email") : $("sign-in-code"))?.focus();

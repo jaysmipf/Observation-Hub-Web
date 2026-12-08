@@ -10,49 +10,49 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=teal">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=64">
+  <link rel="stylesheet" href="styles.css?v=65">
   <script type="importmap">
     {
       "imports": {
-        "./account.js": "./account.js?v=64",
-        "./actionsteps.js": "./actionsteps.js?v=64",
-        "./app.js": "./app.js?v=64",
-        "./campusprofile.js": "./campusprofile.js?v=64",
-        "./config.js": "./config.js?v=64",
-        "./coverage.js": "./coverage.js?v=64",
-        "./cycles.js": "./cycles.js?v=64",
-        "./data.js": "./data.js?v=64",
-        "./datatable.js": "./datatable.js?v=64",
-        "./docstatus.js": "./docstatus.js?v=64",
-        "./filters.js": "./filters.js?v=64",
-        "./glance.js": "./glance.js?v=64",
-        "./help.js": "./help.js?v=64",
-        "./idle.js": "./idle.js?v=64",
-        "./guides.js": "./guides.js?v=64",
-        "./leaderboard.js": "./leaderboard.js?v=64",
-        "./licensing.js": "./licensing.js?v=64",
-        "./lookfors.js": "./lookfors.js?v=64",
-        "./metrics.js": "./metrics.js?v=64",
-        "./names.js": "./names.js?v=64",
-        "./observerprofile.js": "./observerprofile.js?v=64",
-        "./sample.js": "./sample.js?v=64",
-        "./settings.js": "./settings.js?v=64",
-        "./storage.js": "./storage.js?v=64",
-        "./teacherprofile.js": "./teacherprofile.js?v=64",
-        "./theme.js": "./theme.js?v=64",
-        "./trends.js": "./trends.js?v=64",
-        "./ttess.js": "./ttess.js?v=64",
-        "./remote.js": "./remote.js?v=64",
-        "./roles.js": "./roles.js?v=64",
-        "./observe.js": "./observe.js?v=64",
-        "./inbox.js": "./inbox.js?v=64",
-        "./sampledb.js": "./sampledb.js?v=64",
-        "./cycledetail.js": "./cycledetail.js?v=64",
-        "./people.js": "./people.js?v=64",
-        "./userlist.js": "./userlist.js?v=64",
-        "./entryform.js": "./entryform.js?v=64",
-        "./forms.js": "./forms.js?v=64",
-        "./ui.js": "./ui.js?v=64"
+        "./account.js": "./account.js?v=65",
+        "./actionsteps.js": "./actionsteps.js?v=65",
+        "./app.js": "./app.js?v=65",
+        "./campusprofile.js": "./campusprofile.js?v=65",
+        "./config.js": "./config.js?v=65",
+        "./coverage.js": "./coverage.js?v=65",
+        "./cycles.js": "./cycles.js?v=65",
+        "./data.js": "./data.js?v=65",
+        "./datatable.js": "./datatable.js?v=65",
+        "./docstatus.js": "./docstatus.js?v=65",
+        "./filters.js": "./filters.js?v=65",
+        "./glance.js": "./glance.js?v=65",
+        "./help.js": "./help.js?v=65",
+        "./idle.js": "./idle.js?v=65",
+        "./guides.js": "./guides.js?v=65",
+        "./leaderboard.js": "./leaderboard.js?v=65",
+        "./licensing.js": "./licensing.js?v=65",
+        "./lookfors.js": "./lookfors.js?v=65",
+        "./metrics.js": "./metrics.js?v=65",
+        "./names.js": "./names.js?v=65",
+        "./observerprofile.js": "./observerprofile.js?v=65",
+        "./sample.js": "./sample.js?v=65",
+        "./settings.js": "./settings.js?v=65",
+        "./storage.js": "./storage.js?v=65",
+        "./teacherprofile.js": "./teacherprofile.js?v=65",
+        "./theme.js": "./theme.js?v=65",
+        "./trends.js": "./trends.js?v=65",
+        "./ttess.js": "./ttess.js?v=65",
+        "./remote.js": "./remote.js?v=65",
+        "./roles.js": "./roles.js?v=65",
+        "./observe.js": "./observe.js?v=65",
+        "./inbox.js": "./inbox.js?v=65",
+        "./sampledb.js": "./sampledb.js?v=65",
+        "./cycledetail.js": "./cycledetail.js?v=65",
+        "./people.js": "./people.js?v=65",
+        "./userlist.js": "./userlist.js?v=65",
+        "./entryform.js": "./entryform.js?v=65",
+        "./forms.js": "./forms.js?v=65",
+        "./ui.js": "./ui.js?v=65"
       }
     }
   </script>
@@ -66,10 +66,10 @@
       <div id="provider-sign-in" class="provider-buttons">
         <button type="button" id="sign-in-google" class="secondary">Continue with Google</button>
         <button type="button" id="sign-in-apple" class="apple" hidden>Sign in with Apple</button>
-        <p class="muted small">Google and Apple work when their email is on your district's user list, or once you've added them in Settings.</p>
       </div>
+      <p class="sign-in-or" aria-hidden="true"><span>or</span></p>
       <form id="email-form" class="sign-in-form">
-        <p>Or sign in with the work email your district added to Observation Hub. We'll email you a code; there's no password.</p>
+        <p class="muted small">We'll email a sign-in code to your work email.</p>
         <label for="sign-in-email">Work Email</label>
         <input id="sign-in-email" type="email" autocomplete="email" required>
         <button type="submit">Send Code</button>
@@ -120,6 +120,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=64"></script>
+  <script type="module" src="app.js?v=65"></script>
 </body>
 </html>
