@@ -120,6 +120,12 @@ export function seedSample(zone) {
 /// A welcome message, and three of other observers' newest open cycles given to "you" as
 /// follow-ups, each with its message, so Action Required and the inbox have something in them.
 function seedMessages() {
+  const weekdaysAfter = (fromDay, to) => {
+    let count = 0;
+    const d = new Date(`${fromDay}T00:00:00`);
+    while (true) { d.setDate(d.getDate() + 1); if (d > to) break; if (d.getDay() !== 0 && d.getDay() !== 6) count += 1; }
+    return count;
+  };
   const mine = personOf(me);
   const now = Date.now();
   base.messages["msg:welcome"] = message({
@@ -142,6 +148,27 @@ function seedMessages() {
       created_at: new Date(now - (index + 1) * 3 * 3600000).toISOString(),
     });
   });
+
+  // Nudges, like the database's daily ones: your cycles delayed more than a school day (five newest).
+  const today = new Date();
+  Object.values(base.feedback_cycles)
+    .filter((c) => !c.follow_up_on && (c.assigned_to === mine || c.observer_person_id === mine))
+    .filter((c) => weekdaysAfter(c.feedback_on ?? c.observed_on, today) >= 3)
+    .sort((a, b) => (b.observed_on ?? "").localeCompare(a.observed_on ?? "")).slice(0, 5)
+    .forEach((cycle, index) => {
+      const observation = base.observations[cycle.observation_id];
+      const teacher = displayFirstLast(nameOf(observation?.payload, "staffLastName", "staffFirstName"));
+      const kind = cycle.feedback_on ? "follow_up_delayed" : "feedback_delayed";
+      base.messages[`msg:${kind}:${cycle.id}`] = message({
+        id: `msg:${kind}:${cycle.id}`, recipient_id: mine, sender_name: null, kind,
+        subject: `${kind === "feedback_delayed" ? "Feedback delayed" : "Follow-up delayed"}: ${teacher}`,
+        body: [kind === "feedback_delayed" ? "No feedback recorded since the observation"
+          : `No follow-up recorded since the feedback on ${new Date(`${cycle.feedback_on}T00:00:00`).toLocaleDateString(undefined, { month: "long", day: "numeric" })}`,
+          `Action step: ${cycle.action_step}`, `Observed ${longDay(cycle.observed_on)}`].join(" · "),
+        observation_external_id: observation?.external_id ?? null, cycle_id: cycle.id,
+        created_at: new Date(now - (index + 1) * 3600000 - 1800000).toISOString(),
+      });
+    });
 }
 
 const displayFirstLast = (name) => { const [last, first] = name.split(",").map((p) => p.trim()); return first ? `${first} ${last}` : name; };

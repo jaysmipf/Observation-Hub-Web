@@ -42,7 +42,7 @@ const articles = [
   {
     title: "Inbox",
     body: [
-      "**Inbox** (under Observe) holds your messages, like email: who sent it, the subject, and when. Teachers get one when an observation of them is released. Observers and coaches get one when someone else assigns them a follow-up.",
+      "**Inbox** (under Observe) holds your messages, like email: who sent it, the subject, and when. Teachers get one when an observation of them is released. Observers and coaches get one when someone else assigns them a follow-up. When a feedback cycle has been **Feedback Delayed** or **Follow-Up Delayed** for more than a school day, its assignee and its observer each get one nudge for that delay (sent on weekday mornings).",
       "Unread messages are bold with a dot, and the sidebar shows how many. Opening one marks it read; **Mark as Unread** and **Remove** are beside each message, with **Mark All as Read** at the top. Read and unread are the same in the app.",
       "A message opens its observation or feedback cycle. To give a follow-up to someone else, open the feedback cycle (**Reassign Follow-Up…**) and change **Assigned To**: they get a message.",
       "In the public sample, choose who you are (one of the sample's observers) at the top of My Observations or Inbox, then enter observations, assign follow-ups, and work on feedback cycles. Everything stays in your browser; **Reset Sample Data** starts over.",
