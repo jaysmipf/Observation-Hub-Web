@@ -197,8 +197,10 @@ export function openObservation(o) {
     } }, "Release to Teacher…");
     buttons.append(release);
   }
-  // District admins delete any observation, even a released one.
-  if (o.rowID && context.access().isAdmin) {
+  // District admins delete any observation, even a released one; an observer deletes their own
+  // until it's released.
+  const ownUnreleased = o.entry && o.entry.status !== "released" && sameID(o.entry.observerPersonID, context.personID());
+  if (o.rowID && (context.access().isAdmin || ownUnreleased)) {
     const remove = el("button", { type: "button", className: "secondary destructive", onClick: async () => {
       const warning = o.entry
         ? "Delete this observation? It's deleted from Observation Hub for everyone, the teacher included, with its private notes. This can't be undone."
@@ -252,7 +254,7 @@ async function releaseObservation(o) {
 
 /// Deletes an observation (district admins): its row and private notes are marked deleted, so
 /// every device and browser drops them at their next update.
-async function deleteObservation(o) {
+export async function deleteObservation(o) {
   const now = new Date().toISOString();
   const { error } = await context.supabase.from("observations").update({ deleted_at: now }).eq("id", o.rowID).select("id").single();
   if (error) return error;

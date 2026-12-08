@@ -527,12 +527,23 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     }
     done(true);
   } }, "Discard Draft") : null;
+  // A submitted (not released) observation can still be deleted by the observer who entered it.
+  const remove = !isDraft() ? el("button", { type: "button", className: "secondary destructive", onClick: async () => {
+    if (!confirm("Delete this observation? It's deleted from Observation Hub, with its feedback cycle and private notes. This can't be undone.")) return;
+    clearTimeout(saveTimer);
+    const id = await rowID("observation", district.id, record.id);
+    const now = new Date().toISOString();
+    const { error } = await supabase.from("observations").update({ deleted_at: now }).eq("id", id);
+    if (error) { status.textContent = `Couldn't delete it: ${error.message}`; return; }
+    await supabase.from("private_notes").update({ deleted_at: now }).eq("target_kind", "observation").eq("target_id", id).is("deleted_at", null);
+    done(true);
+  } }, "Delete Observation") : null;
   const back = el("button", { type: "button", className: "secondary", onClick: leave }, "‹ My Observations");
   const actions = el("section", { className: "card entry-actions" },
     el("p", { className: "muted" }, isDraft()
       ? "Drafts save as you go. Only you and your district's admins see them, and they count nowhere until you submit."
-      : "This observation counts on the dashboards. Release it from My Observations when you're ready for the teacher to see it."),
-    status, el("div", { className: "dialog-buttons" }, discard, back, submitButton));
+      : "This observation counts on the dashboards. Release it from My Observations when you're ready for the teacher to see it. Until then you can delete it."),
+    status, el("div", { className: "dialog-buttons" }, discard, remove, back, submitButton));
 
   renderLookFors();
   renderSteps();

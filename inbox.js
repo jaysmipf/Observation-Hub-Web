@@ -98,7 +98,7 @@ async function openMessage(m, { data, rerender }) {
   const node = el("dialog", { className: "observation-sheet" });
   const close = () => { node.close(); node.remove(); };
   const changed = async () => { await observationContext().changed(); };
-  node.append(
+  node.append(...[
     el("h3", {}, m.subject),
     el("dl", { className: "facts" },
       el("dt", {}, "From"), el("dd", {}, sender(m)),
@@ -111,7 +111,8 @@ async function openMessage(m, { data, rerender }) {
       observation ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openObservation(observation); } }, "Open Observation") : null,
       cycle ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openCycleFor(cycle, data, changed); } }, "Open Feedback Cycle") : null,
       cycle ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openCycleFor(cycle, data, changed); } }, "Reassign Follow-Up…") : null,
-      el("button", { type: "button", onClick: close }, "Done")));
+      el("button", { type: "button", onClick: close }, "Done")),
+  ].filter(Boolean));
   node.addEventListener("cancel", close);
   document.body.append(node);
   node.showModal();

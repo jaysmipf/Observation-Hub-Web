@@ -9,12 +9,11 @@ import { filters, dateBounds } from "./filters.js";
 import { actionRequiredCard } from "./cycledetail.js";
 
 export const statuses = [
-  { key: "In Progress", help: "Observation date listed" },
-  { key: "Feedback Delayed", help: "At least 2 school days since the observation date" },
-  { key: "Assigned", help: "Within two school days of the feedback date" },
-  { key: "Follow-Up Delayed", help: "2 school days have passed since the feedback date" },
-  { key: "Complete", help: "Follow up live date listed" },
-  { key: "Observation Date Blank", help: "No observation date entered" },
+  { key: "In Progress", help: "Waiting for feedback, within 2 school days of the observation" },
+  { key: "Feedback Delayed", help: "No feedback 2 or more school days after the observation" },
+  { key: "Assigned", help: "Feedback given; follow-up within 2 school days" },
+  { key: "Follow-Up Delayed", help: "No follow-up 2 or more school days after the feedback" },
+  { key: "Complete", help: "Feedback given and followed up" },
 ];
 
 const toDate = (seconds) => (seconds != null ? new Date(seconds * 1000) : null);
@@ -46,8 +45,9 @@ export function cycleRecord(raw, settings) {
 /// feedback; otherwise Assigned (feedback given) or In Progress.
 export function cycleStatus(record, allHolidays, today = new Date()) {
   const holidays = holidaysFor(record.campus, allHolidays);
-  if (!record.observationDate) return "Observation Date Blank";
   if (record.followUpDate) return "Complete";
+  // Cycles are made from observations, so a date is always there; without one, no delay is counted.
+  if (!record.observationDate) return record.feedbackDate ? "Assigned" : "In Progress";
   if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= 2) return "Feedback Delayed";
   if (record.feedbackDate && networkDays(record.feedbackDate, today, holidays) - 1 >= 2) return "Follow-Up Delayed";
   return record.feedbackDate ? "Assigned" : "In Progress";
