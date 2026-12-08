@@ -50,7 +50,11 @@ export async function startAccount({ onSignedIn, onSignedOut } = {}) {
     }, 0);
   });
   if (data.session) showAccount(data.session);
-  else showSignIn();
+  else {
+    showSignIn();
+    const refused = returnedError();
+    if (refused) showError(refused);
+  }
 }
 
 function showSignIn(reason) {
@@ -75,7 +79,46 @@ function showError(message) {
   $("sign-in-error").hidden = !message;
 }
 
+/// Where Google and Apple send people back to (this page).
+const returnURL = () => `${location.origin}${location.pathname}`;
+
+/// Continue with Google / Sign in with Apple: the provider's page, then back here signed in.
+async function signInWith(provider) {
+  showError(null);
+  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: returnURL() } });
+  if (error) showError(message(error));
+}
+
+/// Adds Google or Apple to the signed-in person, so it signs them in from now on.
+export async function linkProvider(provider) {
+  const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: returnURL() } });
+  return error ? message(error) : null;
+}
+
+/// The ways the signed-in person can sign in (email, google, apple).
+export async function signInMethods() {
+  const { data } = await supabase.auth.getUserIdentities();
+  return data?.identities ?? [];
+}
+
+export async function unlinkProvider(identity) {
+  const { error } = await supabase.auth.unlinkIdentity(identity);
+  return error ? message(error) : null;
+}
+
+/// A refusal coming back from Google or Apple (someone not on the user list) arrives in the address.
+function returnedError() {
+  const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  const description = params.get("error_description");
+  if (!description) return null;
+  history.replaceState(null, "", returnURL());
+  return message({ message: description.replaceAll("+", " ") });
+}
+
 function wireSignIn() {
+  $("sign-in-google").addEventListener("click", () => signInWith("google"));
+  $("sign-in-apple").hidden = !config.appleWebSignIn;
+  $("sign-in-apple").addEventListener("click", () => signInWith("apple"));
   $("email-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     await sendCode($("sign-in-email").value);
@@ -141,6 +184,8 @@ function message(error) {
   if (/expired|invalid/i.test(text)) return "That code didn't work. Check it, or send a new one.";
   if (/rate|seconds/i.test(text)) return "Codes can be sent once every 30 seconds. Wait a moment and try again.";
   if (/fetch|network/i.test(text)) return "Couldn't reach Observation Hub. Check your internet connection and try again.";
+  if (/user list/i.test(text)) return `${text} If you used Google or Apple with a personal email, sign in with your work email code instead, then add Google or Apple in Settings.`;
+  if (/manual linking/i.test(text)) return "Adding sign-in methods isn't turned on for Observation Hub yet.";
   return text;
 }
 

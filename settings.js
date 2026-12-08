@@ -98,7 +98,34 @@ export function settingsPage({ data, rerender, roles = null }) {
       ? el("ul", { className: "role-list" }, roles.map((role) => el("li", {}, el("strong", {}, roleTitles[role.role] ?? role.role), el("span", { className: "muted" }, place(role)))))
       : el("p", { className: "muted" }, "You don't have any roles yet. Ask your district's administrator."),
     el("p", { className: "muted small" }, "Roles come from your district's user list and decide which pages and data you see.")) : null;
-  return el("div", { className: "settings" }, rolesCard, display, youCard);
+  // Sign-in methods: email codes always; Google (and Apple, once set up) can be added.
+  const methodsCard = roles ? el("section", { className: "card" }, el("h3", {}, "Sign-In Methods"), el("p", { className: "muted" }, "Loading…")) : null;
+  if (methodsCard) fillSignInMethods(methodsCard, rerender);
+  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard);
+}
+
+async function fillSignInMethods(card, rerender) {
+  const { signInMethods, linkProvider, unlinkProvider } = await import("./account.js");
+  const { config } = await import("./config.js");
+  const identities = await signInMethods();
+  const status = el("p", { className: "muted", role: "status" });
+  const providers = [["google", "Google"], ...(config.appleWebSignIn ? [["apple", "Sign in with Apple"]] : [])];
+  const rows = providers.map(([provider, title]) => {
+    const identity = identities.find((i) => i.provider === provider);
+    return el("li", {}, el("strong", {}, title),
+      identity
+        ? el("button", { type: "button", className: "link destructive", onClick: async () => {
+            if (!confirm(`Remove ${title}? You can still sign in with your work email code.`)) return;
+            status.textContent = (await unlinkProvider(identity)) ?? "Removed.";
+            fillSignInMethods(card, rerender);
+          } }, "Remove…")
+        : el("button", { type: "button", className: "secondary", onClick: async () => {
+            status.textContent = (await linkProvider(provider)) ?? "";
+          } }, `Add ${title}`));
+  });
+  card.replaceChildren(el("h3", {}, "Sign-In Methods"),
+    el("ul", { className: "role-list" }, el("li", {}, el("strong", {}, "Email Code"), el("span", { className: "muted" }, "Always on")), ...rows),
+    el("p", { className: "muted small" }, "Add Google to sign in without an email code, even when its email isn't your work email."), status);
 }
 
 // MARK: Weekly goal card
