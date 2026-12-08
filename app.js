@@ -167,8 +167,9 @@ let supabaseMode = false;
 /// The person's roles in every district, and the districts they can see.
 let roleAssignments = [];
 let remoteDistricts = [];
-/// The signed-in person on the user list (`people.id`).
+/// The signed-in person on the user list (`people.id`) and their name there ("Last, First").
 let personID = null;
+let personName = "";
 
 function startSupabase() {
   supabaseMode = true;
@@ -186,10 +187,11 @@ function startSupabase() {
   });
 }
 
-async function supabaseSignedIn({ session, name, personID: id, assignments }) {
+async function supabaseSignedIn({ session, name, rawName, personID: id, assignments }) {
   isSignedIn = true;
   roleAssignments = assignments;
   personID = id;
+  personName = rawName ?? "";
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   $("user-name").textContent = name ? ` · ${name}` : "";
@@ -243,7 +245,7 @@ async function refresh() {
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
   // Observers' entered observations, and teachers' own (Observation Hub only, not the sample).
-  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, shown: () => supabaseMode && !state.data.isAllDistricts, render: () => myObservationsPage({ data: state.data }) },
+  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, shown: () => supabaseMode && !state.data.isAllDistricts, render: () => myObservationsPage({ data: state.data, rerender: render }) },
   { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
@@ -480,6 +482,13 @@ if (typeof matchMedia === "function") {
 configureObservations({
   supabase,
   personID: () => personID,
+  personName: () => personName,
+  // The one district shown (entering needs one), as the database names it.
+  district: () => {
+    if (state.data.isAllDistricts) return null;
+    const shown = state.data.districtChoice ? remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice) : remoteDistricts;
+    return shown.length === 1 ? shown[0] : null;
+  },
   access: () => (supabaseMode ? currentAccess() : {}),
   changed: () => refreshSupabase(),
 });

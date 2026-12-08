@@ -165,12 +165,12 @@ async function showAccount(session) {
   }
   if (shownUser === session.user.id) return;
   shownUser = session.user.id;
-  const { name, personID, assignments, error } = await loadRoles(session.user.id);
+  const { name, rawName, personID, assignments, error } = await loadRoles(session.user.id);
   if (error) {
     showSignIn(`Couldn't load your roles: ${error}`);
     return;
   }
-  handlers.onSignedIn?.({ session, name, personID, assignments });
+  handlers.onSignedIn?.({ session, name, rawName, personID, assignments });
 }
 
 /// The person's name and roles (the database returns only their own).
@@ -183,7 +183,7 @@ async function loadRoles(userID) {
     .select("id, role, esc_region, employee_id, all_observer_profiles, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
     .eq("person_id", person.id);
   if (rolesError) return { error: rolesError.message };
-  return { name: displayName(person.name), personID: person.id, assignments: assignments ?? [] };
+  return { name: displayName(person.name), rawName: person.name, personID: person.id, assignments: assignments ?? [] };
 }
 
 /// "Sample ISD · Sample High School", "Region 7", "Every District".

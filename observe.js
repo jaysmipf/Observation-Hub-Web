@@ -8,6 +8,10 @@ import { el, table } from "./ui.js";
 import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
+import { showEntryForm } from "./entryform.js";
+
+/// The observation open in the form (a new one, or the observer's draft or submitted one).
+let editing = null;
 
 /// Set by app.js: the database client, the signed-in person's ID, their access in the shown
 /// district, and a refresh after a change.
@@ -30,10 +34,38 @@ export function isReleasedToTeacher(o) {
 
 // MARK: My Observations
 
-export function myObservationsPage({ data }) {
+export function myObservationsPage({ data, rerender }) {
   const access = context.access();
   const me = context.personID();
   const page = el("div");
+  const district = context.district?.();
+  const canEnter = access.isObserver && district != null && me != null;
+  if (editing && canEnter) {
+    showEntryForm(page, {
+      data, supabase: context.supabase, district, personID: me, observer: context.personName?.() ?? "",
+      existing: editing.record, privateNotes: editing.privateNotes,
+      done: async (changed) => {
+        editing = null;
+        if (changed) await context.changed(); else rerender();
+      },
+    });
+    return page;
+  }
+  editing = null;
+  if (canEnter) {
+    page.append(el("div", { className: "page-actions" },
+      el("button", { type: "button", onClick: () => { editing = { record: null, privateNotes: "" }; rerender(); } }, "+ New Observation")));
+  }
+  /// Opens an entered observation: the form while it can change, else its details.
+  const open = async (o) => {
+    if (!canEnter || !o.entry || o.entry.status === "released" || !sameID(o.entry.observerPersonID, me)) return openObservation(o);
+    const { data: notes } = o.rowID
+      ? await context.supabase.from("private_notes").select("body").eq("target_kind", "observation").eq("target_id", o.rowID).is("deleted_at", null)
+      : { data: [] };
+    const { notes: feedback, ...record } = o.raw ?? {};
+    editing = { record: { ...record, notes: "" }, privateNotes: (notes ?? []).map((n) => n.body).join("\n\n") };
+    rerender();
+  };
   const entered = access.isObserver
     ? [...data.drafts, ...data.observations].filter((o) => o.entry && sameID(o.entry.observerPersonID, me)) : [];
   const mine = new Set(access.teacherEmployeeIDs ?? []);
@@ -52,7 +84,7 @@ export function myObservationsPage({ data }) {
   const rows = (list, title) => list.sort(newest).map((o) => ({
     cells: [title(o), day(o.date), formTitles[o.form] ?? o.form, o.school, format.score(observationMetrics([o]).average)],
     sort: [title(o), o.date?.getTime() ?? 0, o.form, o.school, observationMetrics([o]).average ?? -1],
-    onSelect: () => openObservation(o),
+    onSelect: () => open(o),
     hint: "Opens the observation",
   }));
   const columns = (first) => [{ title: first }, { title: "Date" }, { title: "Form" }, { title: "Campus" }, { title: "Average", numeric: true }];

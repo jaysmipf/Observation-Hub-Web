@@ -348,3 +348,40 @@ dialog.observation-sheet h4 { margin: 20px 0 6px; }
 button.destructive { color: #d70015; }
 @media (prefers-color-scheme: dark) { button.destructive { color: #ff6961; } }
 .dialog-buttons .destructive { margin-right: auto; }
+
+/* The observation form (entryform.js) */
+.page-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.entry-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.entry-top .spacer { flex: 1; }
+.entry-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
+.entry-grid .entry-field:first-child { grid-column: 1 / -1; }
+.entry-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.entry-field > span:first-child { color: var(--muted); }
+.entry-field input, .entry-field select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.entry-field input[type="search"] { width: 100%; box-sizing: border-box; }
+.look-for { padding: 12px 0; border-top: 1px solid var(--line); }
+.look-for:first-of-type { border-top: none; }
+.look-for h4 { margin: 0 0 4px; }
+.look-for p { margin: 0 0 8px; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 8px; }
+.segmented label { position: relative; }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented span { display: block; padding: 6px 14px; min-width: 2.2em; text-align: center; border-left: 1px solid var(--line); }
+.segmented label:first-child span { border-left: none; }
+.segmented input:checked + span { background: var(--blue); color: #fff; }
+.segmented input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: -2px; }
+.guide-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; font-size: 0.85rem; }
+@media (max-width: 760px) { .guide-levels { grid-template-columns: 1fr; } }
+.guide-level { padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--line) 50%, transparent); }
+.guide-level.chosen { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.guide-level.chosen strong { color: var(--blue); }
+.guide-level ul, .step-how ul { margin: 4px 0 0; padding-left: 18px; }
+.previous-steps { list-style: none; padding: 0; margin: 0; }
+.previous-steps li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.previous-steps li:first-child { border-top: none; }
+.step-how { margin-top: 10px; font-size: 0.9rem; }
+.entry-text { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.entry-text > span { font-weight: 600; font-size: 0.9rem; }
+.entry-text textarea { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); resize: vertical; text-align: left; }
+#entry-step select, .card > select { font: inherit; padding: 6px 8px; border-radius: 8px; max-width: 100%; }
+.entry-actions .dialog-buttons { margin-top: 8px; }
