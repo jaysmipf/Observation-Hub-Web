@@ -18,6 +18,19 @@ const articles = [
     ],
   },
   {
+    title: "Entering Observations",
+    body: [
+      "People with the **Observer** role enter observations in **My Observations** (in the app too). **+ New Observation** opens TEA's form: choose the teacher, and the form, grade, and subject fill in from their latest observation (change any of them). The start time is now and the end time 15 minutes later; both can be changed.",
+      "**Previous Action Steps** shows the teacher's five latest action steps with their dates and observers, for reference. Nothing is recorded about them here.",
+      "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; **Show the companion guide** at the top hides or shows it. **Classroom Culture** is on the forms when the district uses it.",
+      "If there is one, choose **one next action step** (optional) from the form's action step guide (its \"how\" shows below), or **Write My Own** as what to do and how.",
+      "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them.",
+      "Drafts save as you go once a teacher is chosen, and count nowhere until you **Submit**. Only you and the district's admins see them. A submitted observation counts on the dashboards; you can still change it and **Save Changes**. Open it and choose **Release to Teacher** when you're ready: the teacher then sees the scores, the action step, and the praise and area of growth, and it can't be changed.",
+      "Teachers find their released observations in **My Observations** under Observations of Your Classroom.",
+      "Click an observation's row in the Data Table's **Each Observation** view, or in a Teacher Profile's Observations, to see it. District admins can release an imported observation still marked \"Not Viewable\" there (it stays released whatever later uploads say), and can **Delete Observation**, even a released one; an imported one comes back if a later upload still includes it.",
+    ],
+  },
+  {
     title: "Periods and Dates",
     body: [
       "**Period** (Week, Month, PM Routine) decides how charts group dates. Tiles show the latest period with its change from the one before.",
