@@ -345,3 +345,6 @@ dialog.observation-sheet h4 { margin: 20px 0 6px; }
 .facts dd { margin: 0; }
 .facts dd.number { font-variant-numeric: tabular-nums; }
 .prewrap { white-space: pre-wrap; }
+button.destructive { color: #d70015; }
+@media (prefers-color-scheme: dark) { button.destructive { color: #ff6961; } }
+.dialog-buttons .destructive { margin-right: auto; }

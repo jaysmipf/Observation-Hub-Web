@@ -157,6 +157,26 @@ export function openObservation(o) {
     } }, "Release to Teacher…");
     buttons.append(release);
   }
+  // District admins delete any observation, even a released one.
+  if (o.rowID && context.access().isAdmin) {
+    const remove = el("button", { type: "button", className: "secondary destructive", onClick: async () => {
+      const warning = o.entry
+        ? "Delete this observation? It's deleted from Observation Hub for everyone, the teacher included, with its private notes. This can't be undone."
+        : "Delete this observation? It's deleted from Observation Hub for everyone, the teacher included. If a later upload still includes it, it comes back.";
+      if (!confirm(warning)) return;
+      remove.disabled = true;
+      status.textContent = "Deleting…";
+      const error = await deleteObservation(o);
+      if (error) {
+        status.textContent = `Couldn't delete it: ${error.message ?? error}`;
+        remove.disabled = false;
+        return;
+      }
+      close();
+      await context.changed();
+    } }, "Delete Observation…");
+    buttons.prepend(remove);
+  }
   buttons.append(el("button", { type: "button", onClick: close }, "Done"));
   dialog.append(el("h3", { id: "observation-title" }, firstLast(o.teacher) || "Observation"), body, status, buttons);
   dialog.addEventListener("cancel", close);
@@ -188,4 +208,15 @@ async function releaseObservation(o) {
   changes.payload = payload;
   const { error } = await context.supabase.from("observations").update(changes).eq("id", o.rowID).select("id").single();
   return error;
+}
+
+/// Deletes an observation (district admins): its row and private notes are marked deleted, so
+/// every device and browser drops them at their next update.
+async function deleteObservation(o) {
+  const now = new Date().toISOString();
+  const { error } = await context.supabase.from("observations").update({ deleted_at: now }).eq("id", o.rowID).select("id").single();
+  if (error) return error;
+  const notes = await context.supabase.from("private_notes").update({ deleted_at: now })
+    .eq("target_kind", "observation").eq("target_id", o.rowID).is("deleted_at", null);
+  return notes.error ?? null;
 }
