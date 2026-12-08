@@ -1,0 +1,147 @@
+// Feedback Cycles › Action Required and one cycle's window (the app's ActionRequiredCard and
+// CycleDetailView): the person's open cycles, and for a cycle who it's assigned to, the Feedback
+// Given date, the follow-up (an observation, or just a date), and private notes. The assignee,
+// the observer, and district admins change it; saving writes to Observation Hub.
+
+import { el } from "./ui.js";
+import { displayName } from "./names.js";
+import { observationContext } from "./observe.js";
+
+const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
+const day = (date) => date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "";
+const isoDay = (date) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/// Whether the cycle is this person's to work on: assigned to them, or from their observation.
+export function isMine(cycle, personID) {
+  return !!cycle && (sameID(cycle.assignedTo, personID) || sameID(cycle.observerPersonID, personID));
+}
+
+/// The person's open cycles, oldest first, as a card (nothing when there are none).
+export function actionRequiredCard(records, { data, changed }) {
+  const me = observationContext().personID();
+  const mine = records.filter((r) => r.cycle && r.status !== "Complete" && isMine(r.cycle, me))
+    .sort((a, b) => (a.observationDate?.getTime() ?? 0) - (b.observationDate?.getTime() ?? 0));
+  if (!mine.length) return null;
+  return el("section", { className: "card" },
+    el("h3", {}, "Action Required"),
+    el("p", { className: "muted" }, "Feedback cycles assigned to you, or from your observations, that aren't complete."),
+    el("ul", { className: "previous-steps action-required" }, mine.map((r) => el("li", {},
+      el("button", { type: "button", className: "row-button", onClick: () => openCycle(r, { data, changed }) },
+        el("div", {}, el("strong", {}, r.teacher || r.cycle.teacherEmployeeID),
+          el("div", { className: "muted" }, [r.actionStep, day(r.observationDate)].filter(Boolean).join(" · "))),
+        el("span", { className: /Delayed/.test(r.status) ? "delayed" : "muted" }, r.status))))));
+}
+
+/// One cycle in a window.
+export async function openCycle(record, { data, changed }) {
+  const context = observationContext();
+  const cycle = record.cycle;
+  const me = context.personID();
+  const canEdit = isMine(cycle, me) || context.access().isAdmin;
+  const district = context.district?.();
+  const status = el("p", { className: "muted", role: "status" });
+
+  // Assigned To: observers and instructional coaches in the district.
+  const assigned = el("select", { disabled: !canEdit, "aria-label": "Assigned To" }, el("option", { value: cycle.assignedTo ?? "" }, "Loading…"));
+  if (district) {
+    context.supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data: people }) => {
+      const list = people ?? [];
+      assigned.replaceChildren(
+        ...(cycle.assignedTo ? [] : [el("option", { value: "", selected: true }, "Unassigned")]),
+        ...list.map((p) => el("option", { value: p.person_id, selected: sameID(p.person_id, cycle.assignedTo) },
+          sameID(p.person_id, me) ? `Me (${displayName(p.name)})` : displayName(p.name))),
+        ...(cycle.assignedTo && !list.some((p) => sameID(p.person_id, cycle.assignedTo)) ? [el("option", { value: cycle.assignedTo, selected: true }, "Someone Else")] : []));
+    });
+  }
+
+  // Feedback Given
+  const feedbackOn = el("input", { type: "date", value: cycle.feedbackOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Feedback Given On" });
+  const feedbackGiven = el("input", { type: "checkbox", checked: !!cycle.feedbackOn, disabled: !canEdit });
+  const syncFeedback = () => { feedbackOn.hidden = !feedbackGiven.checked; };
+  feedbackGiven.addEventListener("change", syncFeedback);
+  syncFeedback();
+
+  // Follow-up: not yet, a date only, or one of the teacher's later observations.
+  const later = data.observations.filter((o) => o.employeeID === cycle.teacherEmployeeID && o.id !== cycle.observationID && o.rowID
+    && (!record.observationDate || (o.date && o.date >= record.observationDate)))
+    .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+  const currentFollowUp = cycle.followUpRowID ? `obs:${cycle.followUpRowID}` : cycle.followUpOn ? "date" : "";
+  const followUp = el("select", { disabled: !canEdit, "aria-label": "Follow-Up" },
+    el("option", { value: "", selected: currentFollowUp === "" }, "Not Yet"),
+    el("option", { value: "date", selected: currentFollowUp === "date" }, "Date Only"),
+    later.map((o) => el("option", { value: `obs:${o.rowID}`, selected: currentFollowUp === `obs:${o.rowID}` },
+      `Observation: ${day(o.date)} · ${o.observer}`)));
+  const followUpOn = el("input", { type: "date", value: cycle.followUpOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Followed Up On" });
+  const syncFollowUp = () => { followUpOn.hidden = followUp.value !== "date"; };
+  followUp.addEventListener("change", syncFollowUp);
+  syncFollowUp();
+
+  // Notes: yours to edit; others' (admins see everyone's) to read.
+  const mineNote = cycle.notes.find((n) => sameID(n.authorID, me))?.body ?? "";
+  const note = el("textarea", { rows: 4, value: mineNote, disabled: !canEdit, "aria-label": "Your Notes" });
+  const others = cycle.notes.filter((n) => !sameID(n.authorID, me));
+
+  const field = (label, ...controls) => el("label", { className: "entry-field" }, el("span", {}, label), ...controls);
+  const node = el("dialog", { className: "observation-sheet" },
+    el("h3", {}, "Feedback Cycle"),
+    el("dl", { className: "facts" }, [
+      ["Teacher", record.teacher || cycle.teacherEmployeeID], ["Campus", record.campus], ["Observer", record.observer],
+      ["Observed", day(record.observationDate)], ["Action Step", record.actionStep], ["Status", record.status],
+    ].filter(([, v]) => v).flatMap(([t, v]) => [el("dt", {}, t), el("dd", {}, v)])),
+    el("div", { className: "entry-grid" },
+      field("Assigned To", assigned),
+      el("label", { className: "entry-field" }, el("span", {}, "Feedback"), el("span", { className: "check" }, feedbackGiven, "Feedback Given"), feedbackOn),
+      field("Follow-Up", followUp, followUpOn)),
+    el("p", { className: "muted" }, "Choose the observation that followed up, or just the date. A new observation of this teacher also offers to complete this cycle. The cycle is complete with feedback given and a follow-up."),
+    el("label", { className: "entry-text" }, el("span", {}, "Your Notes"), note),
+    ...others.map((n) => el("p", { className: "prewrap" }, n.body)),
+    el("p", { className: "muted" }, "🔒 Private: only the writer and the district's admins see these."),
+    status,
+    el("div", { className: "dialog-buttons" },
+      el("button", { type: "button", className: "secondary", onClick: () => close() }, canEdit ? "Cancel" : "Done"),
+      canEdit ? el("button", { type: "button", onClick: save }, "Save") : null));
+  const close = () => { node.close(); node.remove(); };
+  node.addEventListener("cancel", close);
+  document.body.append(node);
+  node.showModal();
+
+  async function save() {
+    if (!district) { status.textContent = "Open one district to save feedback cycles."; return; }
+    status.textContent = "Saving…";
+    const changes = {
+      feedback_on: feedbackGiven.checked && feedbackOn.value ? feedbackOn.value : null,
+      ...(assigned.value && !sameID(assigned.value, cycle.assignedTo) ? { assigned_to: assigned.value } : {}),
+    };
+    if (followUp.value.startsWith("obs:")) {
+      const rowID = followUp.value.slice(4);
+      const observation = later.find((o) => o.rowID === rowID);
+      changes.follow_up_observation_id = rowID;
+      changes.follow_up_on = observation?.date ? isoDay(observation.date) : null;
+    } else {
+      changes.follow_up_observation_id = null;
+      changes.follow_up_on = followUp.value === "date" && followUpOn.value ? followUpOn.value : null;
+    }
+    const { error } = await context.supabase.from("feedback_cycles").update(changes).eq("id", cycle.id);
+    if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+    if (note.value.trim() !== mineNote.trim() && me) {
+      const noteError = await saveNote(context.supabase, { cycleID: cycle.id, district: district.id, author: me, body: note.value });
+      if (noteError) { status.textContent = `Couldn't save the note: ${noteError.message}`; return; }
+    }
+    close();
+    await changed();
+  }
+}
+
+/// This person's private note on a cycle (the app's CycleService.saveNote: one per cycle per writer).
+async function saveNote(supabase, { cycleID, district, author, body }) {
+  const { rowID } = await import("./entryform.js");
+  const id = await rowID("cycle-note", district, `${String(cycleID).toUpperCase()}|${String(author).toUpperCase()}`);
+  const text = body.trim();
+  const result = text
+    ? await supabase.from("private_notes").upsert({ id, district_id: district, deleted_at: null, target_kind: "feedback_cycle", target_id: cycleID, author_id: author, body: text }, { onConflict: "id" })
+    : await supabase.from("private_notes").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  return result.error ?? null;
+}

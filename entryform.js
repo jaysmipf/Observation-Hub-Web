@@ -11,6 +11,7 @@ import { lookFors } from "./metrics.js";
 import { compareValues } from "./filters.js";
 import { firstLast, displayName } from "./names.js";
 import { storage } from "./storage.js";
+import { isMine } from "./cycledetail.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
 const idPrefix = "APP-";
@@ -151,6 +152,12 @@ function teachers(data) {
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/// The teacher's open cycles this person can complete with a follow-up observation.
+function openCycles(data, employeeID, personID, ownID) {
+  return data.cycles.map((raw) => raw.cycle).filter((cycle) => cycle && cycle.teacherEmployeeID === employeeID
+    && !cycle.followUpOn && cycle.observationID !== ownID && isMine(cycle, personID));
+}
+
 function latestOf(data, employeeID) {
   return data.observations.filter((o) => o.employeeID === employeeID).sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))[0] ?? null;
 }
@@ -266,6 +273,9 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     gradeSelect.value = record.gradeLevel;
     subjectSelect.value = record.subject;
     title.textContent = firstLast(displayName(teacher.name)) || "New Observation";
+    // A new observation of a teacher with an open cycle of yours is its follow-up, unless unchecked.
+    const open = openCycles(data, teacher.employeeID, personID, record.id);
+    if (open.length) record.entry.followUpCycleID = open[0].id; else delete record.entry.followUpCycleID;
     loadPreviousSteps();
     edited();
   });
@@ -322,13 +332,22 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     const steps = [...local, ...remote].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
       .filter((s) => { const key = `${s.date?.toDateString()}|${s.name}`; return !seen.has(key) && seen.add(key); }).slice(0, 5);
     previous.hidden = false;
-    previous.replaceChildren(el("h3", {}, "Previous Action Steps"),
+    const toggles = openCycles(data, employeeID, personID, record.id).map((cycle) => el("label", { className: "check follow-up-toggle" },
+      el("input", { type: "checkbox", checked: record.entry.followUpCycleID === cycle.id, onChange: (event) => {
+        if (event.target.checked) record.entry.followUpCycleID = cycle.id;
+        else if (record.entry.followUpCycleID === cycle.id) delete record.entry.followUpCycleID;
+        loadPreviousSteps();
+        edited();
+      } }),
+      el("span", {}, el("strong", {}, `This Is the Follow-Up to the ${cycle.observedOn ? new Date(`${cycle.observedOn}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : "Earlier"} Observation`),
+        el("div", { className: "muted" }, cycle.actionStep))));
+    previous.replaceChildren(el("h3", {}, "Previous Action Steps"), ...toggles,
       steps.length
         ? el("ul", { className: "previous-steps" }, steps.map((s) => el("li", {},
             el("div", {}, s.name, s.observer ? el("div", { className: "muted" }, s.observer) : null),
             el("span", { className: "muted" }, s.date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "No Date"))))
         : el("p", { className: "muted" }, "No action steps yet."),
-      el("p", { className: "muted" }, "The teacher's latest action steps, for reference. Nothing is recorded about them here."));
+      el("p", { className: "muted" }, "The teacher's latest action steps, for reference. A checked follow-up completes that observation's feedback cycle when you submit."));
   }
 
   // Look-fors
@@ -354,24 +373,40 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
       return el("section", { className: "card" }, el("h3", {}, name), items.map((guide) => lookForRow(guide)));
     }));
   }
+  /// A look-for's score: with the companion guide shown, the guide's 1–4 boxes (and N/A) are
+  /// the choices; hidden, a plain N/A 1–4 control. Choosing the chosen box again clears it.
   function lookForRow(guide) {
-    const levels = el("div", { className: "guide-levels", hidden: !showsGuide });
-    const fillLevels = () => {
-      const chosen = scoreValue(guide.lookFor);
-      levels.replaceChildren(...[1, 2, 3, 4].map((value) => el("div", { className: `guide-level${chosen === value ? " chosen" : ""}` },
-        el("strong", {}, String(value)), el("ul", {}, (guide.levels[value - 1] ?? []).map((line) => el("li", {}, line))))));
-    };
-    fillLevels();
     const group = `score-${guide.lookFor.replace(/\W+/g, "-")}`;
-    const segments = el("div", { className: "segmented", role: "radiogroup", "aria-label": `${guide.lookFor} score` },
-      [["N/A", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4]].map(([label, value]) => el("label", {},
-        el("input", { type: "radio", name: group, value: String(value), checked: scoreValue(guide.lookFor) === value, onChange: () => {
-          record.scores[guide.lookFor] = value === 0 ? { notObserved: {} } : { rating: { _0: value } };
-          fillLevels();
-          edited();
-        } }),
-        el("span", {}, label))));
-    return el("div", { className: "look-for" }, el("h4", {}, guide.lookFor), el("p", { className: "muted" }, guide.description), segments, levels);
+    const host = el("div", { className: "score-choices" });
+    const choose = (value) => {
+      const current = scoreValue(guide.lookFor);
+      if (current === value && showsGuide) delete record.scores[guide.lookFor];
+      else record.scores[guide.lookFor] = value === 0 ? { notObserved: {} } : { rating: { _0: value } };
+      fill();
+      edited();
+    };
+    function fill() {
+      const chosen = scoreValue(guide.lookFor);
+      if (showsGuide) {
+        host.replaceChildren(el("div", { className: "guide-levels", role: "radiogroup", "aria-label": `${guide.lookFor} score` },
+          [0, 1, 2, 3, 4].map((value) => el("button", {
+            type: "button", role: "radio", "aria-checked": String(chosen === value),
+            className: `guide-level${value === 0 ? " not-observed" : ""}${chosen === value ? " chosen" : ""}`,
+            onClick: () => choose(value),
+          }, el("strong", {}, value === 0 ? "N/A" : String(value)),
+            value === 0 ? null : el("ul", {}, (guide.levels[value - 1] ?? []).map((line) => el("li", {}, line)))))));
+      } else {
+        host.replaceChildren(el("div", { className: "segmented", role: "radiogroup", "aria-label": `${guide.lookFor} score` },
+          [["N/A", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4]].map(([label, value]) => el("label", {},
+            el("input", { type: "radio", name: group, value: String(value), checked: chosen === value, onChange: () => choose(value) }),
+            el("span", {}, label)))));
+      }
+      host.classList.remove("appear");
+      void host.offsetWidth;
+      host.classList.add("appear");
+    }
+    fill();
+    return el("div", { className: "look-for" }, el("h4", {}, guide.lookFor), el("p", { className: "muted" }, guide.description), host);
   }
 
   // Next action step
@@ -417,6 +452,38 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     return el("label", { className: "entry-text" }, el("span", {}, label), area);
   }
 
+  // Follow-Up By: Me, None (no feedback cycle), or an observer or instructional coach.
+  const followUpBy = el("select", { "aria-label": "Follow-Up By" },
+    el("option", { value: "me", selected: !record.entry.noFollowUp && !record.entry.followUpPersonID }, "Me"),
+    el("option", { value: "none", selected: !!record.entry.noFollowUp }, "None"));
+  if (record.entry.followUpPersonID) followUpBy.append(el("option", { value: record.entry.followUpPersonID, selected: true }, "Someone Else"));
+  supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data: people }) => {
+    for (const person of people ?? []) {
+      if (String(person.person_id).toLowerCase() === String(personID).toLowerCase()) continue;
+      const value = String(person.person_id).toUpperCase();
+      const existing = [...followUpBy.options].find((o) => o.value.toUpperCase() === value);
+      if (existing) { existing.textContent = displayName(person.name); continue; }
+      followUpBy.append(el("option", { value, selected: record.entry.followUpPersonID?.toUpperCase() === value }, displayName(person.name)));
+    }
+  });
+  const followUpNote = el("p", { className: "muted" });
+  const syncFollowUpNote = () => {
+    followUpNote.textContent = record.entry.noFollowUp
+      ? "No feedback cycle: this observation won't appear on Feedback Cycles."
+      : "Who follows up on this observation's action step: you, an observer or instructional coach, or None for no feedback cycle.";
+  };
+  followUpBy.addEventListener("change", () => {
+    delete record.entry.noFollowUp;
+    delete record.entry.followUpPersonID;
+    if (followUpBy.value === "none") record.entry.noFollowUp = true;
+    else if (followUpBy.value !== "me") record.entry.followUpPersonID = followUpBy.value.toUpperCase();
+    syncFollowUpNote();
+    edited();
+  });
+  syncFollowUpNote();
+  const followUpCard = el("section", { className: "card" }, el("h3", {}, "Follow-Up"),
+    el("label", { className: "entry-field" }, el("span", {}, "Follow-Up By"), followUpBy), followUpNote);
+
   const feedback = el("section", { className: "card" }, el("h3", {}, "Feedback to Teacher"),
     textArea("Praise", record.entry.praise, (v) => { record.entry.praise = v; }),
     textArea("Area of Growth", record.entry.areaOfGrowth, (v) => { record.entry.areaOfGrowth = v; }),
@@ -461,7 +528,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   loadPreviousSteps();
   host.replaceChildren(el("div", { className: "entry-form" },
     el("div", { className: "entry-top" }, back.cloneNode(true), el("span", { className: "spacer" }), guideToggle),
-    header, previous, lookForHost, stepHost, feedback, notes, actions));
+    header, previous, lookForHost, stepHost, followUpCard, feedback, notes, actions));
   // The top "My Observations" button is a copy; give it the same action.
   host.querySelector(".entry-top button").addEventListener("click", leave);
 }

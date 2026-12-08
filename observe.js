@@ -21,6 +21,11 @@ export function configureObservations(values) {
   context = { ...context, ...values };
 }
 
+/// The database client, person, access, and district, for the other observation pages.
+export function observationContext() {
+  return context;
+}
+
 const formTitles = { "Content Agnostic": "Content Agnostic", Math: "Math", Comprehension: "RLA: Comprehension", "Foundational Skills": "RLA: K-3 Foundational Skills" };
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 const day = (date) => date?.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) ?? "";
@@ -185,6 +190,8 @@ export function openObservation(o) {
         return;
       }
       close();
+      // With an action step there's a feedback cycle: ask whether the feedback was given.
+      if (o.actionSteps.length || o.nextActionStep) await askFeedbackGiven(o);
       await context.changed();
     } }, "Release to Teacher…");
     buttons.append(release);
@@ -251,4 +258,33 @@ async function deleteObservation(o) {
   const notes = await context.supabase.from("private_notes").update({ deleted_at: now })
     .eq("target_kind", "observation").eq("target_id", o.rowID).is("deleted_at", null);
   return notes.error ?? null;
+}
+
+/// After releasing: "Have you given this feedback to the teacher?" Yes records today as the
+/// cycle's Feedback Given date (unless one is there); Not Yet leaves it for later.
+function askFeedbackGiven(o) {
+  return new Promise((resolve) => {
+    const node = el("dialog", { className: "welcome" });
+    const finish = async (given) => {
+      node.close();
+      node.remove();
+      if (given && o.rowID) {
+        const pad = (n) => String(n).padStart(2, "0");
+        const today = new Date();
+        await context.supabase.from("feedback_cycles")
+          .update({ feedback_on: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}` })
+          .eq("observation_id", o.rowID).is("feedback_on", null);
+      }
+      resolve();
+    };
+    node.append(
+      el("h3", {}, "Have you given this feedback to the teacher?"),
+      el("p", { className: "muted" }, "If you have, today is recorded as the feedback cycle's Feedback Given date. If not, record it on Feedback Cycles when you do."),
+      el("div", { className: "dialog-buttons" },
+        el("button", { type: "button", className: "secondary", onClick: () => finish(false) }, "Not Yet"),
+        el("button", { type: "button", onClick: () => finish(true) }, "Yes, Feedback Given Today")));
+    node.addEventListener("cancel", () => finish(false));
+    document.body.append(node);
+    node.showModal();
+  });
 }

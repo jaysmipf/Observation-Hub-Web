@@ -22,12 +22,21 @@ const articles = [
     body: [
       "People with the **Observer** role enter observations in **My Observations** (in the app too). **+ New Observation** opens TEA's form: choose the teacher, and the form, grade, and subject fill in from their latest observation (change any of them). The start time is now and the end time 15 minutes later; both can be changed.",
       "**Previous Action Steps** shows the teacher's five latest action steps with their dates and observers, for reference. Nothing is recorded about them here.",
-      "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; **Show the companion guide** at the top hides or shows it. **Classroom Culture** is on the forms when the district uses it.",
+      "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; with the companion guide shown, its descriptions are the choices (click one, with N/A beside them); **Show the companion guide** at the top switches to plain N/A 1–4 buttons. **Classroom Culture** is on the forms when the district uses it.",
       "If there is one, choose **one next action step** (optional) from the form's action step guide (its \"how\" shows below), or **Write My Own** as what to do and how.",
       "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them.",
       "Drafts save as you go once a teacher is chosen, and count nowhere until you **Submit**. Only you and the district's admins see them. A submitted observation counts on the dashboards; you can still change it and **Save Changes**. Open it and choose **Release to Teacher** when you're ready: the teacher then sees the scores, the action step, and the praise and area of growth, and it can't be changed.",
       "Teachers find their released observations in **My Observations** under Observations of Your Classroom.",
       "Click an observation's row in the Data Table's **Each Observation** view, or in a Teacher Profile's Observations, to see it. District admins can release an imported observation still marked \"Not Viewable\" there (it stays released whatever later uploads say), and can **Delete Observation**, even a released one; an imported one comes back if a later upload still includes it.",
+    ],
+  },
+  {
+    title: "Feedback Cycles",
+    body: [
+      "Every observation with a next action step (entered or imported) starts a feedback cycle. It's assigned to the **Follow-Up By** person chosen on the observation form (an observer or instructional coach), or the observer; **None** starts no cycle. It's complete with a **Feedback Given** date and a **follow-up**: an observation, or just a date.",
+      "Statuses count school days: **In Progress**, then **Feedback Delayed** 2 school days after the observation without feedback; **Assigned** once feedback is given, then **Follow-Up Delayed** 2 school days later without a follow-up; **Complete**.",
+      "**Action Required** at the top of Feedback Cycles lists your open cycles: assigned to you, or from your observations. Open one to change who it's assigned to, record when feedback was given, choose the follow-up observation (or just its date), and keep private notes (only the writer and the district's admins see them). When you release an observation, you're asked whether you've given the feedback; Yes records today.",
+      "Starting a new observation of a teacher with an open cycle of yours shows **This Is the Follow-Up to the … Observation** in Previous Action Steps, checked: submitting it completes that cycle.",
     ],
   },
   {

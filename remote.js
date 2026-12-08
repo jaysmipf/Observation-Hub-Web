@@ -5,6 +5,10 @@
 // this browser (IndexedDB, cleared at sign-out); later visits fetch only what changed.
 
 import { cachedZones, writeCache } from "./data.js";
+import { guideSteps } from "./guides.js";
+
+/// A feedback cycle's columns (made by the database from observations; 0010).
+const cycleColumns = "id, deleted_at, updated_at, payload, observation_id, follow_up_observation_id, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, follow_up_on";
 
 const pageSize = 1000;
 
@@ -48,21 +52,24 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress) {
   for (const [index, district] of list.entries()) {
     onProgress?.(index + 1, list.length);
     const kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {} };
-    const [observations, ttess, cycles, teachers, tiers, lists, settings] = await Promise.all([
+    const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes] = await Promise.all([
       fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, payload", district.id, { since: kept.cursor.observations }),
       fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.ttess }),
-      fetchRows(supabase, "feedback_cycles", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.cycles }),
+      fetchRows(supabase, "feedback_cycles", cycleColumns, district.id, { since: kept.cursor.cycles }),
       fetchRows(supabase, "teachers", "id, payload", district.id, { onlyCurrent: true }),
       fetchRows(supabase, "teacher_tiers", "id, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
       fetchRows(supabase, "teacher_lists", "id, list, employee_id, value", district.id, { onlyCurrent: true }),
       supabase.from("district_settings").select("settings").eq("district_id", district.id)
         .then(({ data, error }) => { if (error) throw error; return data?.[0]?.settings ?? null; }),
+      // Cycles' private notes this person can read (their own; everyone's for admins).
+      fetchRows(supabase, "private_notes", "id, target_id, author_id, body", district.id, { onlyCurrent: true })
+        .then((rows) => rows.filter((row) => row.target_id)),
     ]);
     const cursor = { ...kept.cursor };
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, cursor, teachers, tiers, lists, settings };
+    districts[district.id] = { ...kept, cursor, teachers, tiers, lists, settings, cycleNotes };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);
@@ -103,9 +110,42 @@ function zonesFor(list, districts) {
       if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload };
     }
     for (const row of Object.values(tables.cycles)) {
-      if (row.payload) records[`til-${row.id}`] = { payload: { ...row.payload, id: row.id } };
+      const payload = cyclePayload(row, tables);
+      if (payload) records[`til-${row.id}`] = { payload };
     }
     zones[`${prefix}-Campus-All`] = { zoneID: { zoneName: `${prefix}-Campus-All` }, own: true, records };
   }
   return zones;
+}
+
+const toSeconds = (day) => (day ? new Date(`${day}T00:00:00`).getTime() / 1000 : null);
+const stepCategory = new Map(guideSteps.map(([name, category]) => [name.toLowerCase(), category]));
+
+/// A feedback cycle as the pages read cycles (the tracker sheet's shape), filled in from its
+/// observation like the app's `record(for:)`, with the cycle's own fields beside it.
+function cyclePayload(row, tables) {
+  if (!row.action_step) return row.payload && Object.keys(row.payload).length ? { ...row.payload, id: row.id } : null;
+  const observation = row.observation_id ? tables.observations[row.observation_id]?.payload : null;
+  const followUp = row.follow_up_observation_id ? tables.observations[row.follow_up_observation_id]?.payload : null;
+  const name = (last, first) => [last, first].filter(Boolean).join(", ");
+  return {
+    id: row.id,
+    campus: observation?.school ?? "",
+    teacher: observation ? name(observation.staffLastName, observation.staffFirstName) : row.teacher_employee_id ?? "",
+    gradeLevel: observation?.gradeLevel ?? "",
+    subject: observation?.subject ?? "",
+    observer: observation ? name(observation.evaluatorLastName, observation.evaluatorFirstName) : "",
+    observationDate: observation?.date ?? toSeconds(row.observed_on),
+    actionStepCategory: stepCategory.get(row.action_step.toLowerCase()) ?? "",
+    actionStep: row.action_step,
+    feedbackDate: toSeconds(row.feedback_on),
+    followUpDate: toSeconds(row.follow_up_on),
+    notes: "",
+    cycle: {
+      id: row.id, observationRowID: row.observation_id, observationID: observation?.id ?? null, teacherEmployeeID: row.teacher_employee_id ?? "",
+      observerPersonID: row.observer_person_id, assignedTo: row.assigned_to, followUpRowID: row.follow_up_observation_id,
+      followUpObservationID: followUp?.id ?? null, feedbackOn: row.feedback_on, followUpOn: row.follow_up_on, actionStep: row.action_step,
+      notes: (tables.cycleNotes ?? []).filter((n) => n.target_id === row.id).map((n) => ({ authorID: n.author_id, body: n.body })),
+    },
+  };
 }

@@ -6,6 +6,7 @@ import { el, tile, headline, card, info, table, barChart, chartBox, seriesColor 
 import { networkDays, holidayDays, holidaysFor, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
+import { actionRequiredCard } from "./cycledetail.js";
 
 export const statuses = [
   { key: "In Progress", help: "Observation date listed" },
@@ -35,6 +36,8 @@ export function cycleRecord(raw, settings) {
     observationDate: toDate(raw.observationDate),
     feedbackDate: toDate(raw.feedbackDate),
     followUpDate: toDate(raw.followUpDate),
+    // Cycles from Observation Hub (assignee, observer, links, notes); none for tracker records.
+    cycle: raw.cycle ?? null,
   };
 }
 
@@ -135,7 +138,7 @@ function donut(label, slices, onSelect) {
   });
 }
 
-export function cyclesPage({ data, view, setView }) {
+export function cyclesPage({ data, view, setView, changed = async () => {} }) {
   const { settings } = data;
   const holidays = holidayDays(settings);
   const today = new Date();
@@ -145,8 +148,8 @@ export function cyclesPage({ data, view, setView }) {
     return record;
   });
   if (!all.length) {
-    return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Shared"),
-      el("p", { className: "muted" }, "Feedback cycle records appear here when the district shares them with you."));
+    return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Yet"),
+      el("p", { className: "muted" }, "Every observation with a next action step starts a feedback cycle. They appear here once observations are entered or imported."));
   }
   const choices = pageFilters(routinePeriods(settings));
   const records = filteredRecords(all, settings, view, choices);
@@ -176,6 +179,10 @@ export function cyclesPage({ data, view, setView }) {
     el("div", { className: "table-toolbar" }, pickers,
       chosen.length ? el("button", { type: "button", className: "link", onClick: () => setView(Object.fromEntries(choices.map((f) => [f.key, ""]))) }, "Clear These") : null,
       info("The Campus and Grade filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
+
+  // The person's own open cycles first (all of them, whatever this page's filters say).
+  const required = actionRequiredCard(all, { data, changed });
+  if (required) page.append(required);
 
   page.append(el("div", { className: "headline-row" },
     headline("Delayed", delayed.toLocaleString(), { caption: "Feedback or follow-up waiting longer than 2 school days" }),

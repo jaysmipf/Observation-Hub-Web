@@ -393,3 +393,21 @@ button.destructive { color: #d70015; }
 dialog.observation-sheet details { margin: 8px 0; }
 dialog.observation-sheet summary { cursor: pointer; font-weight: 600; }
 .card-title input[type="search"] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+
+/* Feedback Cycles › Action Required (cycledetail.js) */
+.action-required li { padding: 0; }
+.row-button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: none; color: var(--text); padding: 8px 4px; border-radius: 8px; }
+.row-button:hover { background: color-mix(in srgb, var(--line) 50%, transparent); }
+.row-button .delayed { color: #d70015; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .row-button .delayed { color: #ff6961; } }
+
+/* Scores as the companion guide's boxes (entryform.js) */
+.score-choices.appear { animation: score-appear 0.25s ease-out; }
+@keyframes score-appear { from { opacity: 0; transform: scale(0.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .score-choices.appear { animation: none; } }
+.guide-levels { grid-template-columns: 64px repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .guide-levels { grid-template-columns: 1fr; } }
+button.guide-level { text-align: left; font: inherit; font-size: 0.85rem; color: var(--text); border: 2px solid transparent; cursor: pointer; align-self: stretch; }
+button.guide-level.chosen { border-color: var(--blue); }
+button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.follow-up-toggle { align-items: flex-start; padding: 8px 0; }
