@@ -125,17 +125,20 @@ function setView(changes) {
 
 // MARK: Signing in
 
-/// The signed-in person's work email, shown above Sign Out.
+/// The signed-in person (name and work email), shown under the district like the app's sidebar.
 let signedInEmail = "";
+let signedInName = "";
 
 function showAccount() {
-  const label = $("account-email");
-  label.textContent = signedInEmail ? `Signed in as ${signedInEmail}` : "";
-  label.title = signedInEmail;
-  label.hidden = !signedInEmail || isSample;
+  $("account-name").textContent = signedInName || signedInEmail;
+  $("account-email").textContent = signedInName ? signedInEmail : "";
+  $("account-email").title = signedInEmail;
+  $("account-row").hidden = !signedInEmail || isSample;
 }
 
-$("sign-out").addEventListener("click", () => accountSignOut());
+$("sign-out").addEventListener("click", () => {
+  if (confirm("Sign out of Observation Hub?\n\nYour districts' data is removed from this browser until you sign in again.")) accountSignOut();
+});
 
 // MARK: The public sample
 
@@ -146,8 +149,7 @@ async function startSample() {
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   $("sample-banner").hidden = false;
-  $("sign-out").hidden = true;
-  $("user-name").textContent = " · Sample District";
+  $("account-row").hidden = true;
   // "/sample" redirects to "/?sample"; show the short address again.
   if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
   $("sync-status").textContent = "Loading the sample…";
@@ -214,6 +216,7 @@ function startSupabase() {
     onSignedOut: async () => {
       isSignedIn = false;
       signedInEmail = "";
+      signedInName = "";
       roleAssignments = [];
       personID = null;
       // A shared computer shouldn't keep the last person's data.
@@ -230,7 +233,7 @@ async function supabaseSignedIn({ session, name, rawName, personID: id, assignme
   personName = rawName ?? "";
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
-  $("user-name").textContent = name ? ` · ${name}` : "";
+  signedInName = name ?? "";
   signedInEmail = session.user.email ?? "";
   showAccount();
   showWelcomeIfNeeded();
@@ -382,11 +385,15 @@ function openPage(key) {
 
 function renderSidebar() {
   // With campuses from two or more districts: each district alone, or All Districts.
+  // The district is always named; with one district there's nothing to choose.
   const picker = $("district-picker");
   const { districts, districtChoice } = state.data;
-  picker.hidden = districts.length < 2;
+  const select = $("district-select");
+  picker.hidden = districts.length === 0;
+  select.hidden = districts.length < 2;
+  $("district-name").hidden = districts.length !== 1;
+  $("district-name").textContent = districts.length === 1 ? districts[0].name : "";
   if (districts.length >= 2) {
-    const select = $("district-select");
     select.replaceChildren(
       el("option", { value: "all", selected: districtChoice === "all" }, "All Districts"),
       ...districts.map((d) => el("option", { value: d.id, selected: districtChoice === d.id }, d.name)));

@@ -169,11 +169,11 @@ export function showWelcomeIfNeeded(sharedBy) {
   const row = (title, text) => el("div", { className: "welcome-row" }, el("strong", {}, title), el("p", { className: "muted" }, text));
   const dialog = el("dialog", { className: "welcome", "aria-labelledby": "welcome-title" },
     el("h2", { id: "welcome-title" }, "Welcome"),
-    el("p", {}, sharedBy ? `${sharedBy} shared Observation Hub with you.` : "Your district shared Observation Hub with you."),
-    row("View Only", "You can explore, filter, and export what's shared, but nothing you do changes the district's data."),
-    row("Always Current", "New observations appear as the district imports them."),
-    row("Private Details Stay Private", "You see only the campuses, teachers, or Leader Board chosen for you."),
-    row("Help Is in the Sidebar", "Help explains each page. Shared With You lists what's shared with you."),
+    el("p", {}, "Your district added you to Observation Hub."),
+    row("Your Roles Decide What You See", "Each role in each district opens its pages: observers enter observations, district admins manage people, and so on. Settings lists your roles."),
+    row("Always Current", "Observations, feedback cycles, and messages appear as they're entered or imported."),
+    row("Private Details Stay Private", "Private notes stay with their writer and the district's admins, and teachers see only what's released to them."),
+    row("Help Is in the Sidebar", "Help explains each page."),
     el("button", { type: "button", onClick: close }, "Get Started"));
   dialog.addEventListener("cancel", close);
   document.body.append(dialog);
