@@ -148,16 +148,42 @@ function showAccount() {
   const [last, first] = (signedInName || "").split(",").map((part) => part.trim());
   const initials = first && last ? `${first[0]}${last[0]}` : (signedInName || signedInEmail).slice(0, 1);
   $("account-initials").textContent = initials.toUpperCase();
-  $("account-row").title = [signedInName, signedInEmail].filter(Boolean).join(" · ");
+  $("account-initials").title = [signedInName, signedInEmail].filter(Boolean).join(" · ");
+  $("account-initials").setAttribute("aria-label", `Account: ${signedInName || signedInEmail}`);
   $("account-name").textContent = signedInName || signedInEmail;
   $("account-email").textContent = signedInName ? signedInEmail : "";
   $("account-email").title = signedInEmail;
   $("account-row").hidden = !signedInEmail || isSample;
 }
 
-$("sign-out").addEventListener("click", () => {
+function confirmSignOut() {
   if (confirm("Sign out of Observation Hub?\n\nYour districts' data is removed from this browser until you sign in again.")) accountSignOut();
+}
+$("sign-out").addEventListener("click", confirmSignOut);
+
+/// The collapsed sidebar's account menu (the initials): who's signed in, and Sign Out….
+function setAccountMenuOpen(open) {
+  const menu = $("account-menu");
+  if (open) {
+    const box = $("account-initials").getBoundingClientRect();
+    menu.style.left = `${box.right + 8}px`;
+    menu.style.top = `${box.top}px`;
+    menu.replaceChildren(
+      el("strong", {}, signedInName || signedInEmail),
+      signedInName ? el("span", { className: "muted small" }, signedInEmail) : null,
+      el("button", { type: "button", className: "secondary small", onClick: () => { setAccountMenuOpen(false); confirmSignOut(); } }, "Sign Out…"));
+  }
+  menu.hidden = !open;
+  $("account-initials").setAttribute("aria-expanded", String(open));
+}
+$("account-initials").addEventListener("click", (event) => {
+  event.stopPropagation();
+  setAccountMenuOpen($("account-menu").hidden);
 });
+document.addEventListener("click", (event) => {
+  if (!$("account-menu").hidden && !$("account-menu").contains(event.target)) setAccountMenuOpen(false);
+});
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") setAccountMenuOpen(false); });
 
 // MARK: The public sample
 
@@ -443,6 +469,7 @@ function setSidebarCollapsed(collapsed, redraw = true) {
   toggle.setAttribute("aria-label", title);
   toggle.setAttribute("aria-expanded", String(!collapsed));
   toggle.title = title;
+  if (!collapsed) setAccountMenuOpen(false);
   if (redraw) renderSidebar();
 }
 $("sidebar-toggle").addEventListener("click", () => setSidebarCollapsed(!sidebarIsCollapsed()));
@@ -452,7 +479,6 @@ $("district-icon").addEventListener("click", () => {
   if (!$("district-select").hidden) $("district-select").focus();
 });
 $("district-icon").append(icon("building-2", 20));
-document.querySelector("#sign-out .sign-out-icon").append(icon("log-out", 18));
 setSidebarCollapsed(storage.getItem(collapsedKey) === "true", false);
 
 function setMenuOpen(open) {
@@ -478,11 +504,15 @@ function renderSidebar() {
   const picker = $("district-picker");
   const { districts, districtChoice } = state.data;
   const select = $("district-select");
-  picker.hidden = districts.length === 0;
+  // One district (the data then lists none to choose from): its name from Observation Hub, or
+  // from its settings (the sample).
+  const onlyName = districts.length === 1 ? districts[0].name
+    : districts.length === 0 ? (remoteDistricts.length === 1 ? remoteDistricts[0].name : state.data.settings?.districtName) ?? (isSample ? "Sample District" : "") : "";
+  picker.hidden = districts.length < 2 && !onlyName;
   select.hidden = districts.length < 2;
-  $("district-name").hidden = districts.length !== 1;
-  $("district-name").textContent = districts.length === 1 ? districts[0].name : "";
-  const districtTitle = districts.length === 1 ? `District: ${districts[0].name}` : "Choose a District";
+  $("district-name").hidden = districts.length >= 2;
+  $("district-name").textContent = onlyName;
+  const districtTitle = districts.length >= 2 ? "Choose a District" : `District: ${onlyName}`;
   $("district-icon").title = districtTitle;
   $("district-icon").setAttribute("aria-label", districtTitle);
   if (districts.length >= 2) {

@@ -328,7 +328,7 @@ a.button-link { display: inline-block; background: var(--blue); color: #fff; pad
 
 /* The district menu for people with campuses from two or more districts. */
 .district-picker { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 12px; font-size: 0.8rem; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: 0.06em; }
-.district-name { margin: 0; font-size: 0.95rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
+.district-name { margin: 0; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 8px; font-size: 0.95rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
 .district-picker select { font-size: 0.95rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
 
 /* "No Apple Account?" on the sign-in page. */
@@ -457,8 +457,9 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 .sidebar-toggle:hover, .sidebar-icon-button:hover { background: var(--selected); color: var(--text); }
 .district-icon { display: none; }
 .account-initials { display: none; }
-.sign-out-icon { display: none; }
-#sign-out { display: inline-flex; align-items: center; gap: 6px; }
+.account-menu { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 4px; padding: 12px; min-width: 200px; max-width: 280px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15); }
+.account-menu .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu button { margin-top: 8px; align-self: flex-start; }
 .layout { transition: grid-template-columns 0.2s ease; }
 
 @media (min-width: 761px) {
@@ -470,17 +471,15 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
   .sidebar-collapsed .district-picker { padding: 8px 0; align-items: center; }
   .sidebar-collapsed .district-picker label, .sidebar-collapsed .district-picker select, .sidebar-collapsed .district-name { display: none !important; }
   .sidebar-collapsed .district-icon { display: inline-flex; color: var(--blue); }
-  /* Account: initials, then a sign-out icon. */
+  /* Account: initials, which open a menu with Sign Out…. */
   .sidebar-collapsed .account-row { flex-direction: column; padding: 0; gap: 6px; }
   .sidebar-collapsed .account-text { display: none; }
   .sidebar-collapsed .account-initials {
-    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+    display: inline-flex; padding: 0; border: none; cursor: pointer; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
     background: var(--selected); color: var(--text); font-size: 0.8rem; font-weight: 700;
   }
-  .sidebar-collapsed #sign-out { padding: 6px; background: none; color: var(--muted); }
-  .sidebar-collapsed #sign-out:hover { color: var(--text); background: var(--selected); }
-  .sidebar-collapsed .sign-out-icon { display: inline-flex; }
-  .sidebar-collapsed .sign-out-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar-collapsed #sign-out { display: none; }
+  .sidebar-collapsed .account-initials:hover { outline: 2px solid var(--blue); }
   .sidebar-collapsed #page-list { width: 100%; }
   .sidebar-collapsed #page-list button { justify-content: center; padding: 9px 0; position: relative; }
   .sidebar-collapsed #page-list .label,
