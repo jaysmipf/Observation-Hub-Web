@@ -118,6 +118,7 @@ const articles = [
       "Sign in with the **work email your district added** to Observation Hub's user list. Observation Hub emails you a 6-digit code from hello@teks.page; enter it to sign in. There's no password.",
       "Codes expire after 10 minutes, and a new one can be sent every 30 seconds. If a code hasn't arrived, check your junk or quarantine folder, or ask district IT to allow mail from hello@teks.page.",
       "If the page says your email isn't on the user list, ask your district's administrator to add you.",
+      "You can also use **Continue with Google** or **Sign in with Apple** when that account's email is the one on the user list. If yours uses a personal email, sign in once with your work email code, then add Google or Apple under **Settings › Sign-In Methods**.",
     ],
   },
 ];

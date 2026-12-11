@@ -2,9 +2,9 @@
 //
 // Sign-in and data come from Observation Hub's Supabase project (account.js, remote.js).
 export const config = {
-  // Sign in with Apple on the website needs an Apple Services ID and key set up in Supabase; it
-  // stays off until then (Google and email codes work without it).
-  appleWebSignIn: false,
+  // Sign in with Apple on the website: Services ID com.solid.education.observationhub.web, first in
+  // Supabase's Apple Client IDs (web sign-in uses the first). Its secret key lasts 6 months.
+  appleWebSignIn: true,
   // Observation Hub's Supabase project and its publishable key (public by design; the database's
   // row level security decides what each signed-in person reads). Never put a secret key here.
   supabaseURL: "https://isjohcfvjgxvcacdvswk.supabase.co",
