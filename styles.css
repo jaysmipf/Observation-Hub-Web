@@ -442,3 +442,57 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 .provider-buttons button { width: 100%; }
 .provider-buttons button.apple { background: #000; color: #fff; }
 @media (prefers-color-scheme: dark) { .provider-buttons button.apple { background: #fff; color: #000; } }
+
+/* Sidebar icons (icons.js, Lucide) and the icon-only sidebar (app.js setSidebarCollapsed). */
+.icon { flex: none; }
+#page-list button .icon { color: var(--blue); }
+#page-list button[aria-current="page"] .icon { color: var(--blue); }
+#page-list button .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-top { display: flex; align-items: center; gap: 8px; }
+.sidebar-top h1 { flex: 1; min-width: 0; margin-top: 0; }
+.sidebar-toggle, .sidebar-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 36px; height: 36px; padding: 0; border-radius: 8px; background: none; color: var(--muted);
+}
+.sidebar-toggle:hover, .sidebar-icon-button:hover { background: var(--selected); color: var(--text); }
+.district-icon { display: none; }
+.account-initials { display: none; }
+.sign-out-icon { display: none; }
+#sign-out { display: inline-flex; align-items: center; gap: 6px; }
+.layout { transition: grid-template-columns 0.2s ease; }
+
+@media (min-width: 761px) {
+  .layout.sidebar-collapsed { grid-template-columns: 64px 1fr; }
+  .sidebar-collapsed .sidebar { padding: 16px 8px; align-items: center; }
+  .sidebar-collapsed .sidebar-top { flex-direction: column; }
+  .sidebar-collapsed .sidebar-top h1 { display: none; }
+  /* District: its icon (its name on hover); clicking it opens the full sidebar to choose. */
+  .sidebar-collapsed .district-picker { padding: 8px 0; align-items: center; }
+  .sidebar-collapsed .district-picker label, .sidebar-collapsed .district-picker select, .sidebar-collapsed .district-name { display: none !important; }
+  .sidebar-collapsed .district-icon { display: inline-flex; color: var(--blue); }
+  /* Account: initials, then a sign-out icon. */
+  .sidebar-collapsed .account-row { flex-direction: column; padding: 0; gap: 6px; }
+  .sidebar-collapsed .account-text { display: none; }
+  .sidebar-collapsed .account-initials {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--selected); color: var(--text); font-size: 0.8rem; font-weight: 700;
+  }
+  .sidebar-collapsed #sign-out { padding: 6px; background: none; color: var(--muted); }
+  .sidebar-collapsed #sign-out:hover { color: var(--text); background: var(--selected); }
+  .sidebar-collapsed .sign-out-icon { display: inline-flex; }
+  .sidebar-collapsed .sign-out-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar-collapsed #page-list { width: 100%; }
+  .sidebar-collapsed #page-list button { justify-content: center; padding: 9px 0; position: relative; }
+  .sidebar-collapsed #page-list .label,
+  .sidebar-collapsed .section-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar-collapsed .sidebar .section { padding: 0; margin: 8px 6px; height: 0; }
+  .sidebar-collapsed .sidebar .section:first-child { display: none; }
+  /* The unread count sits on the Inbox icon. */
+  .sidebar-collapsed #page-list .badge {
+    position: absolute; top: 2px; right: 6px; margin: 0; padding: 0 5px; min-width: 16px; line-height: 16px;
+    font-size: 0.7rem; text-align: center;
+  }
+}
+/* Phones: the drawer is always full; the collapse button isn't needed there. */
+@media (max-width: 760px) { .sidebar-toggle { display: none; } }
+@media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
