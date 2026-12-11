@@ -49,7 +49,11 @@ function byWeekday(items) {
 export function observerProfilePage({ data, view, setView, openTeacher }) {
   const { settings } = data;
   const access = observerAccess(data);
-  if (!access) return el("p", { className: "muted" }, "Observer profiles weren't shared with you.");
+  if (!access) {
+    return el("p", { className: "muted" }, data.myAccess && "observer" in data.myAccess
+      ? "Your profile (My Profile) appears here once there are observations by you."
+      : "Observer profiles aren't part of your roles.");
+  }
   const pool = applyFilters(data.observations, settings, null, { datesOnly: true });
   const ttessPool = filteredTTESS(data, { datesOnly: true });
   const names = [...new Set([...data.observations, ...data.ttess].map((o) => o.observer).filter(Boolean))].sort((a, b) => a.localeCompare(b));

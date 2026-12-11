@@ -27,6 +27,19 @@ async function fetchRows(supabase, table, columns, districtID, { since = null, o
   }
 }
 
+/// Every page of a regional-totals function's rows (observations or T-TESS without teachers,
+/// `regional_observations` / `regional_ttess`, 0017), oldest change first.
+async function fetchRegional(supabase, fn, districtID, since) {
+  const rows = [];
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase.rpc(fn, { p_district: districtID, p_since: since ?? null })
+      .order("updated_at").order("id").range(start, start + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+  }
+}
+
 /// Applies changed rows to the kept ones (by ID), returning the latest change time.
 function merge(kept, rows) {
   let latest = null;
@@ -43,18 +56,24 @@ export function districtKey(district) {
 }
 
 /// Downloads what changed since the last visit for every district the person can see, and
-/// returns the pages' cache (kept in this browser under `cacheKey`).
-export async function loadRemoteCache(supabase, cacheKey, onProgress) {
+/// returns the pages' cache (kept in this browser under `cacheKey`). `totalsOnly(district)`: the
+/// person is a regional user there without Teacher Data, so observations and T-TESS come
+/// without teachers (from their own functions; switching downloads everything again).
+export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false) {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
   const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region").order("name");
   if (error) throw error;
   const districts = {};
   for (const [index, district] of list.entries()) {
     onProgress?.(index + 1, list.length);
-    const kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {} };
+    const regional = totalsOnly(district);
+    let kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {} };
+    if ((kept.regional ?? false) !== regional) kept = { observations: {}, ttess: {}, cycles: {}, cursor: {}, regional };
     const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes] = await Promise.all([
-      fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, payload", district.id, { since: kept.cursor.observations }),
-      fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.ttess }),
+      regional ? fetchRegional(supabase, "regional_observations", district.id, kept.cursor.observations)
+        : fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, payload", district.id, { since: kept.cursor.observations }),
+      regional ? fetchRegional(supabase, "regional_ttess", district.id, kept.cursor.ttess)
+        : fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.ttess }),
       fetchRows(supabase, "feedback_cycles", cycleColumns, district.id, { since: kept.cursor.cycles }),
       fetchRows(supabase, "teachers", "id, payload", district.id, { onlyCurrent: true }),
       fetchRows(supabase, "teacher_tiers", "id, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
@@ -69,7 +88,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress) {
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, cursor, teachers, tiers, lists, settings, cycleNotes };
+    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);

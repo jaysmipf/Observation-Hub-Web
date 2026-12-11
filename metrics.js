@@ -317,7 +317,8 @@ export const districtGrouping = { key: "district", title: "District", plural: "D
 
 /// The Group By choices offered: District first in All Districts.
 export function availableGroupings(settings) {
-  return settings?.isAllDistricts ? [districtGrouping, ...groupings] : groupings;
+  const shown = settings?.anonymousTeachers ? groupings.filter((g) => g.key !== "teacher") : groupings;
+  return settings?.isAllDistricts ? [districtGrouping, ...shown] : shown;
 }
 
 /// The Group By choices on Trends' table (FilterDimension.groupings in the app).

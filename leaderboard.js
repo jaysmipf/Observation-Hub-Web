@@ -1,12 +1,13 @@
-// Leader Board for people it's shared with (the app's SharedLeadershipBoardView): every
-// campus's rank from the district for the latest week, month, or PM Routine, and for this
-// person's own campuses, their leaders' observations toward the goal. Other campuses show
-// numbers only when the district chose Include Numbers, and never their leaders' names.
+// Leader Board: every campus's rank for the latest week, month, or PM Routine, and for campuses
+// whose data this person has, their leaders' observations toward the goal. Campus users and
+// coaches rank from the database's leader counts. Without Leader Board Numbers (roles.js), other
+// campuses show only their rank.
 
 import { el, info } from "./ui.js";
 import { networkDays, holidayDays, addDays, grainNames } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { displayName, firstLast } from "./names.js";
+import { showsLeaderBoardNumbers } from "./roles.js";
 
 const rankings = [
   { key: "perLeader", title: "Campuses by Per Leader" },
@@ -36,19 +37,26 @@ export function leaderBoardPage({ data, view, setView }) {
       el("p", { className: "muted" }, "The district's Leader Board appears here once it's shared with you and synced.")));
     return page;
   }
+  // Campuses whose observations are here (their leaders' cards), and whose numbers show.
   const myCampuses = new Set(observations.map((o) => o.school));
+  const access = data.boardAccess;
+  const own = new Set(access?.ownCampuses?.length ? access.ownCampuses : myCampuses);
+  const numbersFor = (campus) => showsLeaderBoardNumbers(access, campus);
+  const hidesSome = board.campuses.some((entry) => !numbersFor(entry.campus));
   const picker = el("select", { "aria-label": "Rank", onChange: (e) => setView({ boardRanking: e.target.value }) },
     rankings.map((r) => el("option", { value: r.key, selected: r.key === rankBy }, r.title)));
   const start = new Date(board.start * 1000);
   const end = new Date(board.end * 1000);
 
-  page.append(el("p", { className: "caption-line" }, `${board.label} · ranks from the district. Details are shown for your campuses.`));
+  page.append(el("p", { className: "caption-line" }, `${board.label}${hidesSome ? " · Other campuses show only their rank." : ""}`));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rankings"), picker,
-      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${data.hasRankingNumbers ? "Each campus's counts are shared, but not its leaders" : "Only ranks are shared"}; your own campuses show their leaders and counts. The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
+      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${hidesSome ? "Other campuses show only their rank (their numbers are for people with Leader Board Numbers on); your campuses show their leaders and counts." : "Campuses whose observations you see show their leaders."} The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
     el("div", { className: "board" }, board.campuses.map((entry) => {
-      const mine = myCampuses.has(entry.campus);
-      const numbers = entryNumbers(entry, rankBy);
+      const mine = own.has(entry.campus);
+      const shown = numbersFor(entry.campus);
+      const numbers = shown ? entryNumbers(entry, rankBy) : null;
+      const opens = shown && myCampuses.has(entry.campus);
       const details = el("details", { className: "board-row" },
         el("summary", { "aria-label": `Number ${entry.rank}, ${entry.campus}` },
           el("span", { className: `rank rank-${Math.min(entry.rank, 4)}` }, String(entry.rank)),
@@ -56,8 +64,8 @@ export function leaderBoardPage({ data, view, setView }) {
             numbers?.secondary ? el("span", { className: "muted small" }, numbers.secondary) : null),
           numbers?.primary ? el("span", { className: "board-value" }, numbers.primary) : null,
           mine ? el("span", { className: "muted small" }, "Your Campus") : null),
-        mine ? leaders(entry.campus, start, end, settings, observations, data.ttess) : null);
-      if (!mine) details.addEventListener("click", (e) => e.preventDefault());
+        opens ? leaders(entry.campus, start, end, settings, observations, data.ttess) : null);
+      if (!opens) details.addEventListener("click", (e) => e.preventDefault());
       return details;
     }))));
   return page;

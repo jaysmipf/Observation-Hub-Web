@@ -100,7 +100,8 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     leaderBoard: () => {
       const board = data.ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
       if (!board) return empty;
-      const mine = new Set(data.observations.map((o) => o.school));
+      // The person's own campuses (campus users and coaches), else the campuses in their data.
+      const mine = new Set(data.boardAccess?.ownCampuses?.length ? data.boardAccess.ownCampuses : data.observations.map((o) => o.school));
       // Best first; ties by name, so a redraw can't swap them.
       const list = board.campuses.filter((c) => mine.has(c.campus)).sort((a, b) => a.rank - b.rank || a.campus.localeCompare(b.campus));
       const total = board.campuses.length;

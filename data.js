@@ -186,6 +186,9 @@ export function buildData(cache, districtChoice = "all") {
     zone.label = teacherNames.get(id) ?? `Employee ${id}`;
   }
   zones.sort((a, b) => a.district.localeCompare(b.district) || a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
+  // Regional totals come without teachers (and no roster): no Teacher filter, grouping, or lists.
+  settings.anonymousTeachers = observations.length + ttess.length > 0 && !(settings.roster?.length)
+    && [...observations, ...ttess].every((o) => !o.teacher || o.teacher === "Unknown");
   // Like the app: with only teachers shared (no campus), just Teacher Profile (and the board).
   const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
   const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));

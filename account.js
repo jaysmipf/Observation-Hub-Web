@@ -237,7 +237,7 @@ async function loadRoles(userID) {
   const person = people?.[0];
   if (!person) return { name: "", personID: null, assignments: [] };
   const { data: assignments, error: rolesError } = await supabase.from("assignments")
-    .select("id, role, esc_region, employee_id, all_observer_profiles, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
+    .select("id, role, esc_region, employee_id, all_observer_profiles, leader_board_numbers, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
     .eq("person_id", person.id);
   if (rolesError) return { error: rolesError.message };
   return { name: displayName(person.name), rawName: person.name, personID: person.id, assignments: assignments ?? [] };

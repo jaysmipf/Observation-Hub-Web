@@ -23,11 +23,12 @@ import { settingsPage } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
-import { isSample, loadSample, sampleRanking } from "./sample.js";
+import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
+import { displayName } from "./names.js";
 import { supabase } from "./account.js";
 import { myObservationsPage, configureObservations } from "./observe.js";
 import { peoplePage } from "./people.js";
@@ -57,11 +58,21 @@ const districtKey = "observationHubDistrict";
 function rebuild(cache) {
   lastCache = cache;
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
-  // Observation Hub: Observer Profiles follow the person's roles (every observer, or none yet).
-  if (supabaseMode) state.data.myAccess = currentAccess().seesObserverProfiles ? { canSeeObserverProfiles: true } : null;
-  // The admin's own district has no shared Leader Board copy; its ranks are worked out here.
+  // Observation Hub: Observer Profiles follow the person's roles (every observer; an observer's
+  // own, My Profile; or none).
+  if (supabaseMode) {
+    const access = currentAccess();
+    state.data.myAccess = access.seesObserverProfiles ? { canSeeObserverProfiles: true }
+      : access.isObserver ? { observer: myObserverName() } : null;
+    state.data.boardAccess = access;
+  }
+  // The admin's own district has no shared Leader Board copy; its ranks are worked out here
+  // (from the database's leader counts for campus users and coaches).
   if (state.data.ownsDistrict && !state.data.ranking) {
-    state.data.ranking = sampleRanking(state.data);
+    const district = shownDistrict();
+    const remote = supabaseMode && district && state.data.boardAccess?.usesLeaderBoardCounts
+      ? (grain, period) => leaderCounts.get(leaderCountKey(district, grain, period)) ?? null : undefined;
+    state.data.ranking = sampleRanking(state.data, remote);
     state.data.hasRankingNumbers = state.data.ranking != null;
   }
   checkLicense(state.data);
@@ -115,6 +126,8 @@ function chooseDistrict(choice) {
   save();
   rebuild(lastCache);
   render();
+  // Campus users' and coaches' Leader Boards rank every campus from the database's counts.
+  if (supabaseMode && isSignedIn) loadLeaderCounts().then((loaded) => { if (loaded) { rebuild(lastCache); render(); } });
 }
 
 function setView(changes) {
@@ -263,9 +276,10 @@ async function refreshSupabase() {
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
       $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
-    });
+    }, (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).seesTotalsOnly);
     remoteDistricts = cache.remote.list;
     rebuild(cache);
+    if (await loadLeaderCounts()) rebuild(cache);
     loadInbox(() => renderSidebar());
     $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
@@ -273,6 +287,39 @@ async function refreshSupabase() {
     showError("Couldn't update the district's data", error);
   }
   render();
+}
+
+/// The observer in the data who is the signed-in person (by name, or the observations they
+/// entered), for My Profile; "" when there's none yet.
+function myObserverName() {
+  const names = [...new Set([...state.data.observations, ...state.data.ttess].map((o) => o.observer).filter(Boolean))];
+  const wanted = displayName(personName).trim().toLowerCase();
+  const byName = wanted ? names.find((n) => displayName(n).trim().toLowerCase() === wanted) : null;
+  if (byName) return byName;
+  const entered = [...state.data.observations].find((o) => o.entry?.observerPersonID?.toLowerCase() === (personID ?? "").toLowerCase());
+  return entered?.observer ?? "";
+}
+
+/// Every campus leader's counts for a board's dates (`leader_board_counts`), by district, grain, and dates.
+const leaderCounts = new Map();
+const leaderCountKey = (district, grain, period) => `${district.id}|${grain}|${period.start.getTime()}|${period.end.getTime()}`;
+const dayText = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/// Downloads the leader counts the shown district's boards need (campus users and coaches);
+/// returns whether any arrived.
+async function loadLeaderCounts() {
+  const district = shownDistrict();
+  if (!district || !state.data.boardAccess?.usesLeaderBoardCounts) return false;
+  let loaded = false;
+  for (const { grain, latest } of rankingPeriods(state.data)) {
+    const { start, end } = latest.period;
+    const last = new Date(end.getTime() - 1000);
+    const { data, error } = await supabase.rpc("leader_board_counts", { p_district: district.id, p_from: dayText(start), p_to: dayText(last) });
+    if (error) continue;
+    leaderCounts.set(leaderCountKey(district, grain, latest.period), data ?? []);
+    loaded = true;
+  }
+  return loaded;
 }
 
 /// The one district shown (entering observations and People need one), as the database names it.

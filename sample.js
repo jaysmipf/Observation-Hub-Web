@@ -60,20 +60,37 @@ function shift(value, days) {
 /// The Leader Board's ranks with numbers, worked out like the app's LeadershipRanking.make: the
 /// latest week, month, and PM Routine with scored observations; each campus's leaders' observations
 /// at that campus; ranked per full-time leader or by total; ties share a rank.
-export function sampleRanking(data) {
+/// The latest week, month, and PM Routine with scored observations here: the boards' dates.
+export function rankingPeriods(data) {
+  const scored = data.observations.filter((o) => !hasNoScores(o));
+  const routines = routinePeriods(data.settings);
+  return ["week", "month", "pmRoutine"].flatMap((grain) => {
+    const latest = buckets(scored, grain, routines).at(-1);
+    return latest ? [{ grain, latest }] : [];
+  });
+}
+
+/// `remoteCounts(grain, period)`: the database's leader counts for those dates
+/// (`leader_board_counts`), for campus users and coaches, who have only their own campuses' data.
+export function sampleRanking(data, remoteCounts = () => null) {
   const leaders = data.settings.leaders ?? [];
   if (!leaders.length) return null;
   const key = (name) => displayName(name).trim().toLowerCase();
-  const scored = data.observations.filter((o) => !hasNoScores(o));
-  const routines = routinePeriods(data.settings);
   const boards = [];
-  for (const grain of ["week", "month", "pmRoutine"]) {
-    const latest = buckets(scored, grain, routines).at(-1);
-    if (!latest) continue;
+  for (const { grain, latest } of rankingPeriods(data)) {
     const counts = new Map();
-    for (const o of latest.observations) {
-      const place = `${key(o.observer)}|${o.school}`;
-      counts.set(place, (counts.get(place) ?? 0) + 1);
+    const remote = remoteCounts(grain, latest.period);
+    if (remote) {
+      // Scored observations only, like the local count below.
+      for (const row of remote.filter((r) => r.kind === "observation" && r.scored)) {
+        const place = `${key(row.observer)}|${row.campus}`;
+        counts.set(place, (counts.get(place) ?? 0) + row.count);
+      }
+    } else {
+      for (const o of latest.observations) {
+        const place = `${key(o.observer)}|${o.school}`;
+        counts.set(place, (counts.get(place) ?? 0) + 1);
+      }
     }
     const campuses = new Map();
     for (const leader of leaders) {
