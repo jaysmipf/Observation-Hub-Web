@@ -25,14 +25,27 @@ export function actionRequiredCard(records, { data, changed }) {
   const mine = records.filter((r) => r.cycle && r.status !== "Complete" && isMine(r.cycle, me))
     .sort((a, b) => (a.observationDate?.getTime() ?? 0) - (b.observationDate?.getTime() ?? 0));
   if (!mine.length) return null;
-  return el("section", { className: "card" },
-    el("h3", {}, "Action Required"),
-    el("p", { className: "muted" }, "Feedback cycles assigned to you, or from your observations, that aren't complete."),
-    el("ul", { className: "previous-steps action-required" }, mine.map((r) => el("li", {},
+  // The oldest five until Show All, like the app, so the card doesn't push the charts down.
+  const limit = 5;
+  let showsAll = false;
+  const list = el("ul", { className: "previous-steps action-required" });
+  const toggle = el("button", { type: "button", className: "link show-all", onClick: () => { showsAll = !showsAll; fill(); } });
+  function fill() {
+    const shown = showsAll ? mine : mine.slice(0, limit);
+    list.replaceChildren(...shown.map((r) => el("li", {},
       el("button", { type: "button", className: "row-button", onClick: () => openCycle(r, { data, changed }) },
         el("div", {}, el("strong", {}, r.teacher || r.cycle.teacherEmployeeID),
           el("div", { className: "muted" }, [r.actionStep, day(r.observationDate)].filter(Boolean).join(" · "))),
-        el("span", { className: /Delayed/.test(r.status) ? "delayed" : "muted" }, r.status))))));
+        el("span", { className: /Delayed/.test(r.status) ? "delayed" : "muted" }, r.status)))));
+    toggle.textContent = showsAll ? "▴ Show Fewer" : `▾ Show All ${mine.length.toLocaleString()}`;
+    toggle.setAttribute("aria-expanded", String(showsAll));
+  }
+  fill();
+  return el("section", { className: "card" },
+    el("h3", {}, "Action Required"),
+    el("p", { className: "muted" }, "Feedback cycles assigned to you, or from your observations, that aren't complete."),
+    list,
+    ...(mine.length > limit ? [toggle] : []));
 }
 
 /// One cycle in a window.

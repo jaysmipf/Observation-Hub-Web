@@ -58,7 +58,7 @@ const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].fil
 // MARK: Starting point
 
 /// The sample's observations as rows, and their feedback cycles made the way the app's sample
-/// makes them (SampleDataLoader.cycles: feedback within 0–3 school days except every 12th; the
+/// makes them (SampleDataLoader.cycles: feedback on the Document Status date, else within 0–3 school days except every 12th; the
 /// teacher's next observation within 15 school days as the follow-up, else often a date).
 export function seedSample(zone) {
   base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
@@ -99,8 +99,16 @@ export function seedSample(zone) {
       teacher_employee_id: r.teacher_employee_id, observed_on: r.observed_on, observer_person_id: r.observer_person_id,
       assigned_to: r.observer_person_id, action_step: step, feedback_on: null, follow_up_on: null, deleted_at: null,
     };
-    const feedback = addSchoolDays(r.payload.date, value % 4);
-    if (value % 12 !== 0 && feedback <= today) cycle.feedback_on = day(feedback.getTime() / 1000);
+    // Like Observation Hub (0016): the Document Status date ("Viewable on …" / "Viewed on …") is
+    // when the teacher got the feedback.
+    const given = statusDate(r.payload.documentStatus);
+    const observed = new Date(r.payload.date * 1000); observed.setHours(0, 0, 0, 0);
+    if (given && given >= observed && given <= today) {
+      cycle.feedback_on = day(given.getTime() / 1000);
+    } else if (!/^(viewed|viewable|not viewable)/i.test(r.payload.documentStatus ?? "")) {
+      const feedback = addSchoolDays(r.payload.date, value % 4);
+      if (value % 12 !== 0 && feedback <= today) cycle.feedback_on = day(feedback.getTime() / 1000);
+    }
     if (cycle.feedback_on) {
       const feedbackDate = new Date(`${cycle.feedback_on}T00:00:00`);
       const next = byTeacher.get(r.teacher_employee_id).find((o) => o.id !== r.id && new Date(o.payload.date * 1000) > feedbackDate);
@@ -115,6 +123,21 @@ export function seedSample(zone) {
     base.feedback_cycles[cycle.id] = cycle;
   }
   seedMessages();
+}
+
+/// The date in a Document Status ("Viewed on 08/24/2026", "Viewable on 8/4/26"), as the database
+/// reads it (private.document_status_date); null for "Not Viewable" or none.
+export function statusDate(status) {
+  if (/^not viewable/i.test(status ?? "")) return null;
+  const iso = /\son\s+(\d{4})-(\d{1,2})-(\d{1,2})/i.exec(status ?? "");
+  const us = /\son\s+(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}(?:\d{2})?)\b/i.exec(status ?? "");
+  let y, m, d;
+  if (iso) [y, m, d] = [+iso[1], +iso[2], +iso[3]];
+  else if (us) [m, d, y] = [+us[1], +us[2], +us[3] < 100 ? +us[3] + 2000 : +us[3]];
+  else return null;
+  if (y < 2000 || y > 2099) return null;
+  const date = new Date(y, m - 1, d);
+  return date.getMonth() === m - 1 && date.getDate() === d ? date : null;
 }
 
 /// A welcome message, and three of other observers' newest open cycles given to "you" as
