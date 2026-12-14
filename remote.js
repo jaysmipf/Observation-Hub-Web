@@ -59,7 +59,7 @@ export function districtKey(district) {
 /// returns the pages' cache (kept in this browser under `cacheKey`). `totalsOnly(district)`: the
 /// person is a regional user there without Teacher Data, so observations and T-TESS come
 /// without teachers (from their own functions; switching downloads everything again).
-/// `isAdmin(district)`: also download who's waiting for an email or Activate (`pending_roles`).
+/// `isAdmin(district)`: also download who's waiting for an email or activation (`pending_roles`).
 export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false) {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
   const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region").order("name");
@@ -90,7 +90,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
       // Cycles' private notes this person can read (their own; everyone's for admins).
       fetchRows(supabase, "private_notes", "id, target_id, author_id, body", district.id, { onlyCurrent: true })
         .then((rows) => rows.filter((row) => row.target_id)),
-      // People waiting for an email or Activate (admins), for Feedback Cycles' note.
+      // People waiting for an email or activation (admins), for Feedback Cycles' note.
       isAdmin(district)
         ? fetchRows(supabase, "pending_roles", "id, updated_at, role, person_id, people!pending_roles_person_id_fkey(name, email)", district.id)
           .then((rows) => rows.map((row) => ({ personID: row.person_id, role: row.role, name: row.people?.name ?? "", hasEmail: !!row.people?.email })))

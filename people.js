@@ -1,6 +1,6 @@
 // Manage › People on the website (the app's PeopleView): everyone with a role in the district,
 // for its district admins and super admins, grouped by role (most access first; a person under
-// each role they hold), with people made from uploads who are waiting for an email or Activate.
+// each role they hold), with people made from uploads who are waiting for an email or activation.
 // Add people and roles, set each role's switches, change what a role covers, merge two records
 // for one person, give emails, activate, remove roles by hand, and upload a user list (CSV or
 // Excel). Nothing is removed by an upload.
@@ -20,8 +20,8 @@ const plurals = {
   super_admin: "Super Admins", regional_user: "Regional Users", district_admin: "District Admins", district_user: "District Users",
   campus_user: "Campus Users", instructional_coach: "Instructional Coaches", observer: "Observers", teacher: "Teachers",
 };
-const statusTitles = { waiting: "Waiting for Email", activate: "Needs Activate", ready: "Hasn't Signed In", active: "Active" };
-const filters = [["everyone", "Everyone"], ["waiting", "Waiting for Email"], ["activate", "Needs Activate"], ["ready", "Hasn't Signed In"]];
+const statusTitles = { waiting: "Waiting for Email", activate: "Needs Activation", ready: "Hasn't Signed In", active: "Active" };
+const filters = [["everyone", "Everyone"], ["waiting", "Waiting for Email"], ["activate", "Needs Activation"], ["ready", "Hasn't Signed In"]];
 
 /// Where someone is in getting access (the app's DistrictMember.Status).
 const statusOf = (member) => (!member.email ? "waiting" : member.roles.some((r) => r.pending) ? "activate" : member.signedIn ? "active" : "ready");
@@ -161,7 +161,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
         el("button", { type: "button", className: "secondary", onClick: () => openAddEmails(waiting, context) }, "Add Emails…"),
         el("button", { type: "button", className: "secondary", onClick: () => downloadMissingEmails(waiting) }, "Download People Missing Emails…"))) : null,
     activate.length ? el("div", { className: "setting" },
-      el("p", {}, el("strong", {}, `${activate.length.toLocaleString()} ${activate.length === 1 ? "person needs" : "people need"} Activate`)),
+      el("p", {}, el("strong", {}, `${activate.length.toLocaleString()} ${activate.length === 1 ? "person needs" : "people need"} activation`)),
       el("p", { className: "muted small" }, "Their email came from an export. Nothing opens for them until you activate them."),
       el("button", { type: "button", className: "secondary", onClick: async () => {
         if (!confirm(`Activate ${activate.length.toLocaleString()} ${activate.length === 1 ? "person" : "people"}? They can sign in with the email from the export and see what their roles allow.`)) return;
@@ -205,7 +205,7 @@ function switchSelect(value, role, key, onChange) {
   return select;
 }
 
-/// One person: what they get (Effective Access), their email or Activate, Observed At, each
+/// One person: what they get (Effective Access), their email or activation, Observed At, each
 /// role with its switches, waiting roles, Change Covers, Add Role, Same Person As, and removing.
 function openPerson(personID, context) {
   const member = loaded.members.find((m) => m.id === personID);

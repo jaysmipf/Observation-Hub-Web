@@ -61,7 +61,7 @@ function rebuild(cache) {
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
   // Signed in to a district from Observation Hub: "your" observations are the ones you own.
   state.data.myPersonID = supabaseMode && !isSample && personID && !state.data.isAllDistricts ? personID : null;
-  // Admins: people waiting for an email or Activate in the shown district (Feedback Cycles' note).
+  // Admins: people waiting for an email or activation in the shown district (Feedback Cycles' note).
   const shownRemote = supabaseMode ? shownDistrict() : null;
   state.data.waitingPeople = shownRemote ? cache?.remote?.districts?.[shownRemote.id]?.waiting ?? [] : [];
   // Observation Hub: Observer Profiles follow the person's roles (every observer; an observer's

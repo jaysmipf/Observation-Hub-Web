@@ -183,7 +183,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
   // The person's own open cycles first (all of them, whatever this page's filters say).
   const required = actionRequiredCard(all, { data, changed });
   if (required) page.append(required);
-  // Admins: open cycles assigned to someone who can't sign in yet (waiting for an email or Activate).
+  // Admins: open cycles assigned to someone who can't sign in yet (waiting for an email or activation).
   const waitingIDs = new Set((data.waitingPeople ?? []).map((p) => String(p.personID).toLowerCase()));
   const stuck = waitingIDs.size ? all.filter((r) => r.status !== "Complete" && r.cycle?.assignedTo && waitingIDs.has(String(r.cycle.assignedTo).toLowerCase())) : [];
   if (stuck.length) {
