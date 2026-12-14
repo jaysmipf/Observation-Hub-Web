@@ -20,14 +20,21 @@ const articles = [
   {
     title: "Entering Observations",
     body: [
-      "People with the **Observer** role enter observations in **My Observations** (in the app too). **+ New Observation** opens TEA's form: choose the teacher, and the form, grade, and subject fill in from their latest observation (change any of them). The start time is now and the end time 15 minutes later; both can be changed.",
+      "People with the **Observer** role enter observations in **Observations** (in the app too). **+ New Observation** opens TEA's form: choose the teacher, and the form, grade, and subject fill in from their latest observation (change any of them). The start time is now and the end time 15 minutes later; both can be changed.",
       "**Previous Action Steps** shows the teacher's five latest action steps with their dates and observers, for reference. Nothing is recorded about them here.",
       "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; with the companion guide shown, its descriptions are the choices (click one, with N/A beside them); **Show the companion guide** at the top switches to plain N/A 1–4 buttons. **Classroom Culture** is on the forms when the district uses it.",
       "If there is one, choose **one next action step** (optional) from the form's action step guide (its \"how\" shows below), or **Write My Own** as what to do and how.",
       "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them.",
       "Drafts save as you go once a teacher is chosen, and count nowhere until you **Submit**. Only you and the district's admins see them. A submitted observation counts on the dashboards; you can still change it and **Save Changes**. Open it and choose **Release to Teacher** when you're ready: the teacher then sees the scores, the action step, and the praise and area of growth, and it can't be changed.",
-      "Teachers find their released observations in **My Observations** under Observations of Your Classroom.",
+      "Teachers find their released observations in **Observations** (Your Classroom).",
       "Click an observation's row in the Data Table's **Each Observation** view, or in a Teacher Profile's Observations, to see it. District admins can release an imported observation still marked \"Not Viewable\" there (it stays released whatever later uploads say), and can **Delete Observation**, even a released one; an imported one comes back if a later upload still includes it.",
+    ],
+  },
+  {
+    title: "Observations and Evaluations",
+    body: [
+      "**Observations** (under Observe) lists every observation your roles let you see, newest first. Choose a view: **All**, **My Campus** (campus users and coaches), **Mine** (observations you did, with your drafts), **My Follow-Ups** (feedback cycles assigned to you that aren't complete), **Not Released**, **Delayed** (feedback or follow-up running late), or **Your Classroom** (teachers). Search by teacher, campus, observer, action step, or who it's assigned to, and use the filters. Each row shows the feedback cycle's status and who it's assigned to; click one to open it. Observers start new observations here with **+ New Observation**.",
+      "**Evaluations** lists T-TESS evaluations the same way (for people with the T-TESS switch): **All**, **My Campus**, **Mine** (evaluations you did as the appraiser), **Not Released**, and **Your Classroom**. Click one to see its ratings by domain. Evaluations arrive from uploads for now.",
     ],
   },
   {
@@ -46,7 +53,7 @@ const articles = [
       "**Inbox** (under Observe) holds your messages, like email: who sent it, the subject, and when. Teachers get one when an observation of them is released. Observers and coaches get one when someone else assigns them a follow-up. When a feedback cycle has been **Feedback Delayed** or **Follow-Up Delayed** for more than a school day, its assignee and its observer each get one nudge for that delay (sent on weekday mornings).",
       "Unread messages are bold with a dot, and the sidebar shows how many. Opening one marks it read; **Mark as Unread** and **Remove** are beside each message, with **Mark All as Read** at the top. Read and unread are the same in the app.",
       "A message opens its observation or feedback cycle. To give a follow-up to someone else, open the feedback cycle (**Reassign Follow-Up…**) and change **Assigned To**: they get a message.",
-      "In the public sample, choose who you are (one of the sample's observers) at the top of My Observations or Inbox, then enter observations, assign follow-ups, and work on feedback cycles. Everything stays in your browser; **Reset Sample Data** starts over.",
+      "In the public sample, choose who you are (one of the sample's observers) at the top of Observations or Inbox, then enter observations, assign follow-ups, and work on feedback cycles. Everything stays in your browser; **Reset Sample Data** starts over.",
     ],
   },
   {

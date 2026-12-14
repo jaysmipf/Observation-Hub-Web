@@ -1,6 +1,6 @@
-// My Observations and one observation's details (the app's MyObservationsView and
-// ObservationDetailView). Observers list the observations they entered (drafts, not released,
-// released); teachers see their own classroom's once released. Opening an observation shows its
+// Observations and Evaluations (the app's ObservationsView and EvaluationsView), and one
+// observation's details (ObservationDetailView): every observation (or T-TESS evaluation) the
+// person can see, with quick views by role; observers enter observations here. Opening an observation shows its
 // scores, action step, feedback, and (for those the database lets read them) private notes;
 // district admins, and an observer for their own, release it to the teacher here.
 
@@ -9,6 +9,10 @@ import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
 import { showEntryForm } from "./entryform.js";
+import { applyFilters } from "./filters.js";
+import { holidayDays } from "./metrics.js";
+import { cycleRecord, cycleStatus, assigneeName } from "./cycles.js";
+import { storage } from "./storage.js";
 
 /// The observation open in the form (a new one, or the observer's draft or submitted one).
 let editing = null;
@@ -37,9 +41,66 @@ export function isReleasedToTeacher(o) {
   return documentState(o) !== "notReleased";
 }
 
-// MARK: My Observations
+// MARK: Observations
 
-export function myObservationsPage({ data, rerender }) {
+/// The quick views (the app's ObservationListScope): which a person has, and where they start.
+const observationScopes = {
+  all: ["All", "Every observation your roles let you see."],
+  myCampus: ["My Campus", "Observations at your campuses."],
+  mine: ["Mine", "Observations you did, with your drafts."],
+  followUps: ["My Follow-Ups", "Observations whose feedback cycle is assigned to you and isn't complete."],
+  notReleased: ["Not Released", "Observations the teacher can't see yet."],
+  delayed: ["Delayed", "Feedback or follow-up running late."],
+  classroom: ["Your Classroom", "Observations of your classroom, once released."],
+};
+const evaluationScopes = {
+  all: ["All", "Every T-TESS evaluation your roles let you see."],
+  myCampus: ["My Campus", "Evaluations at your campuses."],
+  mine: ["Mine", "Evaluations you did as the appraiser."],
+  notReleased: ["Not Released", "Evaluations the teacher can't see yet."],
+  classroom: ["Your Classroom", "Evaluations of your classroom, once released."],
+};
+
+function availableScopes(access, evaluations = false) {
+  if (access.isTeacherOnly) return ["classroom"];
+  const scopes = ["all"];
+  const campusOnly = access.seesCampuses && !access.seesWholeDistrict && (access.ownCampuses ?? []).length > 0;
+  if (campusOnly) scopes.push("myCampus");
+  if (access.isObserver) scopes.push("mine");
+  scopes.push(...(evaluations ? ["notReleased"] : ["followUps", "notReleased", "delayed"]));
+  if (access.isTeacher) scopes.push("classroom");
+  return scopes;
+}
+
+function defaultScope(access) {
+  if (access.isTeacherOnly) return "classroom";
+  if (access.seesWholeDistrict) return "all";
+  if (access.seesCampuses && (access.ownCampuses ?? []).length) return "myCampus";
+  if (access.isObserver) return "mine";
+  return "all";
+}
+
+/// The chosen view (kept in this browser), if this person has it; else their role's default.
+function chosenScope(key, access, evaluations = false) {
+  const scopes = availableScopes(access, evaluations);
+  const saved = storage.getItem(key);
+  return scopes.includes(saved) ? saved : defaultScope(access);
+}
+
+let observationSearch = "";
+let evaluationSearch = "";
+
+/// Whether an observation is the signed-in person's: its owner, who entered it, or (in the sample) by name.
+function isMineObservation(o, me) {
+  if (sameID(o.ownerID, me) || sameID(o.entry?.observerPersonID, me)) return true;
+  const name = context.personName?.();
+  return !o.ownerID && !!name && firstLast(o.observer).toLowerCase() === firstLast(name).toLowerCase();
+}
+
+/// Observe › Observations: every observation the person can see, with quick views, a search,
+/// and the filters; a row opens the observation. Observers start new ones here, and their drafts
+/// sit at the top of Mine. Replaces My Observations.
+export function observationsPage({ data, rerender }) {
   const access = context.access();
   const me = context.personID();
   const page = el("div");
@@ -57,11 +118,7 @@ export function myObservationsPage({ data, rerender }) {
     return page;
   }
   editing = null;
-  if (canEnter) {
-    page.append(el("div", { className: "page-actions" },
-      el("button", { type: "button", onClick: () => { editing = { record: null, privateNotes: "" }; rerender(); } }, "+ New Observation")));
-  }
-  /// Opens an entered observation: the form while it can change, else its details.
+  /// Opens an observation: the observer's own unreleased entry in the form, else its details.
   const open = async (o) => {
     if (!canEnter || !o.entry || o.entry.status === "released" || !sameID(o.entry.observerPersonID, me)) return openObservation(o);
     const { data: notes } = o.rowID
@@ -71,45 +128,176 @@ export function myObservationsPage({ data, rerender }) {
     editing = { record: { ...record, notes: "" }, privateNotes: (notes ?? []).map((n) => n.body).join("\n\n") };
     rerender();
   };
-  const entered = access.isObserver
-    ? [...data.drafts, ...data.observations].filter((o) => o.entry && sameID(o.entry.observerPersonID, me)) : [];
-  const mine = new Set(access.teacherEmployeeIDs ?? []);
-  const ofMyClassroom = access.isTeacher
-    ? data.observations.filter((o) => mine.has(o.employeeID) && isReleasedToTeacher(o)) : [];
-  const newest = (a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0) || String(b.beginTime).localeCompare(String(a.beginTime));
 
-  if (!entered.length && !ofMyClassroom.length) {
-    page.append(el("section", { className: "card" },
-      el("h3", {}, "No Observations Yet"),
-      el("p", { className: "muted" }, access.isObserver
-        ? "Observations you enter are listed here. Drafts are saved as you go, and teachers see an observation only after you release it."
-        : "Observations of your classroom appear here after your observer releases them.")));
-    return page;
+  const scope = chosenScope("observationHubObservationsScope", access);
+  const scopeMenu = el("select", { "aria-label": "Show", onChange: () => { storage.setItem("observationHubObservationsScope", scopeMenu.value); rerender(); } },
+    availableScopes(access).map((key) => el("option", { value: key, selected: key === scope }, observationScopes[key][0])));
+  const searchBox = el("input", { type: "search", placeholder: "Teacher, Campus, Observer, or Action Step", "aria-label": "Search Observations", value: observationSearch });
+  const count = el("span", { className: "muted small" });
+  const host = el("div");
+
+  // Each observation's feedback cycle, status, and who it's assigned to.
+  const holidays = holidayDays(data.settings);
+  const today = new Date();
+  const cycles = new Map();
+  for (const raw of data.cycles ?? []) {
+    if (!raw.cycle?.observationRowID) continue;
+    const record = cycleRecord(raw, data.settings);
+    record.status = cycleStatus(record, holidays, today);
+    cycles.set(String(raw.cycle.observationRowID).toLowerCase(), record);
   }
-  const rows = (list, title) => list.sort(newest).map((o) => ({
-    cells: [title(o), day(o.date), formTitles[o.form] ?? o.form, o.school, format.score(observationMetrics([o]).average)],
-    sort: [title(o), o.date?.getTime() ?? 0, o.form, o.school, observationMetrics([o]).average ?? -1],
-    onSelect: () => open(o),
-    hint: "Opens the observation",
-  }));
-  const columns = (first) => [{ title: first }, { title: "Date" }, { title: "Form" }, { title: "Campus" }, { title: "Average", numeric: true }];
-  if (ofMyClassroom.length) {
-    page.append(el("section", { className: "card" }, el("h3", {}, "Observations of Your Classroom"),
-      el("p", { className: "muted" }, "Released to you by your observers: scores, action steps, and feedback."),
-      table(columns("Observer"), rows(ofMyClassroom, (o) => o.observer))));
+  const classroom = new Set(access.teacherEmployeeIDs ?? []);
+  const ownCampuses = new Set(access.ownCampuses ?? []);
+  const filtered = applyFilters(data.observations, data.settings);
+  const rowsFor = () => {
+    const query = observationSearch.trim().toLowerCase();
+    return filtered.flatMap((o) => {
+      const cycle = o.rowID ? cycles.get(String(o.rowID).toLowerCase()) : null;
+      const keep = {
+        all: true,
+        myCampus: ownCampuses.has(o.school),
+        mine: isMineObservation(o, me),
+        followUps: !!cycle && cycle.status !== "Complete" && sameID(cycle.cycle?.assignedTo, me),
+        notReleased: !isReleasedToTeacher(o),
+        delayed: !!cycle && /Delayed$/.test(cycle.status),
+        classroom: classroom.has(o.employeeID) && isReleasedToTeacher(o),
+      }[scope];
+      if (!keep) return [];
+      const step = o.actionSteps[0]?.name ?? o.nextActionStep ?? "";
+      const assignee = cycle ? assigneeName(cycle, data) : "";
+      if (query && ![o.teacher, o.school, o.observer, step, assignee].some((v) => (v ?? "").toLowerCase().includes(query))) return [];
+      return [{ o, cycle, step, assignee }];
+    }).sort((a, b) => (b.o.date?.getTime() ?? 0) - (a.o.date?.getTime() ?? 0));
+  };
+  const fill = () => {
+    const rows = rowsFor();
+    count.textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? "Observation" : "Observations"}`;
+    host.replaceChildren(rows.length
+      ? table([{ title: "Date" }, { title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Average", numeric: true },
+        { title: "Next Action Step" }, { title: "Released" }, { title: "Feedback Cycle" }, { title: "Assigned To" }],
+        rows.map(({ o, cycle, step, assignee }) => {
+          const average = observationMetrics([o]).average;
+          return {
+            cells: [day(o.date), o.teacher || "–", o.school, o.observer, format.score(average), step || "–",
+              isReleasedToTeacher(o) ? "Released" : "Not Released", cycle?.status ?? "–", assignee || "–"],
+            sort: [o.date?.getTime() ?? 0, o.teacher, o.school, o.observer, average ?? -1, step, isReleasedToTeacher(o) ? 1 : 0, cycle?.status ?? "", assignee],
+            tints: cycle && /Delayed$/.test(cycle.status) ? { 7: "late" } : {},
+            onSelect: () => open(o), hint: "Opens the observation",
+          };
+        }), { limit: 50 })
+      : el("p", { className: "muted" }, observationSearch ? `No observations match “${observationSearch}”.` : {
+        mine: "Observations you do are listed here. Drafts are saved as you go, and teachers see an observation only after you release it.",
+        followUps: "No open feedback cycles are assigned to you.", notReleased: "Every observation in these filters has been released.",
+        delayed: "Nothing is late.", classroom: "Observations of your classroom appear here after your observer releases them.",
+      }[scope] ?? "No observations in these filters."));
+  };
+  searchBox.addEventListener("input", () => { observationSearch = searchBox.value; fill(); });
+  fill();
+
+  if (canEnter) {
+    page.append(el("div", { className: "page-actions" },
+      el("button", { type: "button", onClick: () => { editing = { record: null, privateNotes: "" }; rerender(); } }, "+ New Observation")));
   }
-  const sections = [
-    ["draft", "Drafts", "Only you and your district's admins see drafts, and they count nowhere until submitted."],
-    ["submitted", "Not Released", "These count on the dashboards. Teachers see them after you release them."],
-    ["released", "Released", "The teacher can see these. A released observation can't be changed."],
-  ];
-  for (const [status, title, note] of sections) {
-    const list = entered.filter((o) => o.entry.status === status);
-    if (!list.length) continue;
-    page.append(el("section", { className: "card" }, el("h3", {}, title), el("p", { className: "muted" }, note),
-      table(columns("Teacher"), rows(list, (o) => o.teacher || "No Teacher Chosen"))));
+  // Drafts sit at the top of Mine.
+  const drafts = scope === "mine" ? data.drafts.filter((o) => o.entry && sameID(o.entry.observerPersonID, me)) : [];
+  if (drafts.length) {
+    page.append(el("section", { className: "card" }, el("h3", {}, "Drafts"),
+      el("p", { className: "muted" }, "Only you and your district's admins see drafts, and they count nowhere until submitted."),
+      table([{ title: "Teacher" }, { title: "Date" }, { title: "Campus" }], drafts.map((o) => ({
+        cells: [o.teacher || "No Teacher Chosen", day(o.date), o.school], sort: [o.teacher, o.date?.getTime() ?? 0, o.school],
+        onSelect: () => open(o), hint: "Opens the draft",
+      })))));
   }
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, scopeMenu, el("span", { className: "muted small" }, observationScopes[scope][1]), el("span", { className: "spacer" }), count),
+    el("div", { className: "page-actions" }, searchBox),
+    host));
   return page;
+}
+
+// MARK: Evaluations
+
+/// Observe › Evaluations: every T-TESS evaluation the person can see, laid out like Observations;
+/// a row opens its ratings. (Entering evaluations comes later.)
+export function evaluationsPage({ data, rerender }) {
+  const access = context.access();
+  const me = context.personID();
+  const page = el("div");
+  const scope = chosenScope("observationHubEvaluationsScope", access, true);
+  const scopeMenu = el("select", { "aria-label": "Show", onChange: () => { storage.setItem("observationHubEvaluationsScope", scopeMenu.value); rerender(); } },
+    availableScopes(access, true).map((key) => el("option", { value: key, selected: key === scope }, evaluationScopes[key][0])));
+  const searchBox = el("input", { type: "search", placeholder: "Teacher, Campus, or Appraiser", "aria-label": "Search Evaluations", value: evaluationSearch });
+  const count = el("span", { className: "muted small" });
+  const host = el("div");
+  const classroom = new Set(access.teacherEmployeeIDs ?? []);
+  const ownCampuses = new Set(access.ownCampuses ?? []);
+  const rated = (t) => Object.values(t.ratings ?? {}).some((r) => r >= 1 && r <= 5);
+  const filtered = applyFilters(data.ttess, data.settings, null, { rated });
+  const average = (t) => {
+    const values = Object.values(t.ratings ?? {}).filter((r) => r >= 1 && r <= 5);
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  };
+  const fill = () => {
+    const query = evaluationSearch.trim().toLowerCase();
+    const rows = filtered.filter((t) => ({
+      all: true, myCampus: ownCampuses.has(t.school), mine: isMineObservation(t, me),
+      notReleased: !isReleasedToTeacher(t), classroom: classroom.has(t.employeeID) && isReleasedToTeacher(t),
+    }[scope]) && (!query || [t.teacher, t.school, t.observer].some((v) => (v ?? "").toLowerCase().includes(query))))
+      .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+    count.textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? "Evaluation" : "Evaluations"}`;
+    host.replaceChildren(rows.length
+      ? table([{ title: "Date" }, { title: "Teacher" }, { title: "Campus" }, { title: "Appraiser" }, { title: "Average Rating", numeric: true },
+        { title: "Dimensions Rated", numeric: true }, { title: "Released" }],
+        rows.map((t) => {
+          const value = average(t);
+          const ratedCount = Object.values(t.ratings ?? {}).filter((r) => r >= 1 && r <= 5).length;
+          return {
+            cells: [day(t.date), t.teacher || "–", t.school, t.observer, value == null ? "–" : value.toFixed(2), String(ratedCount),
+              isReleasedToTeacher(t) ? "Released" : "Not Released"],
+            sort: [t.date?.getTime() ?? 0, t.teacher, t.school, t.observer, value ?? -1, ratedCount, isReleasedToTeacher(t) ? 1 : 0],
+            onSelect: () => openEvaluation(t), hint: "Opens the evaluation",
+          };
+        }), { limit: 50 })
+      : el("p", { className: "muted" }, evaluationSearch ? `No evaluations match “${evaluationSearch}”.` : "No T-TESS evaluations in these filters."));
+  };
+  searchBox.addEventListener("input", () => { evaluationSearch = searchBox.value; fill(); });
+  fill();
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, scopeMenu, el("span", { className: "muted small" }, evaluationScopes[scope][1]), el("span", { className: "spacer" }), count),
+    el("div", { className: "page-actions" }, searchBox),
+    host));
+  return page;
+}
+
+const dimensionNames = {
+  "1.1": "Standards & Alignment", "1.2": "Data & Assessment", "1.3": "Knowledge of Students", "1.4": "Activities",
+  "2.1": "Achieving Expectations", "2.2": "Content Knowledge & Expertise", "2.3": "Communication", "2.4": "Differentiation", "2.5": "Monitor & Adjust",
+  "3.1": "Classroom Environment, Routines & Procedures", "3.2": "Managing Student Behavior", "3.3": "Classroom Culture",
+};
+const domainNames = { 1: "Planning", 2: "Instruction", 3: "Learning Environment" };
+const ratingNames = ["", "Improvement Needed", "Developing", "Proficient", "Accomplished", "Distinguished"];
+
+/// One T-TESS evaluation in a dialog: who, when, each dimension's rating by domain.
+function openEvaluation(t) {
+  const dialog = el("dialog", { className: "observation-sheet" });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const body = el("div", { className: "observation-body" });
+  const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
+    ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"]].filter(([, v]) => v);
+  body.append(el("dl", { className: "facts" }, facts.flatMap(([title, value]) => [el("dt", {}, title), el("dd", {}, value)])));
+  for (const domain of [1, 2, 3]) {
+    const codes = Object.keys(dimensionNames).filter((code) => code.startsWith(`${domain}.`) && t.ratings?.[code] != null);
+    if (!codes.length) continue;
+    body.append(el("h4", {}, domainNames[domain]), el("dl", { className: "facts" }, codes.flatMap((code) => {
+      const rating = t.ratings[code];
+      return [el("dt", {}, `${code} ${dimensionNames[code]}`), el("dd", { className: "number" }, `${rating} · ${ratingNames[rating] ?? ""}`)];
+    })));
+  }
+  dialog.append(el("h3", {}, firstLast(t.teacher)), body,
+    el("div", { className: "dialog-buttons" }, el("button", { type: "button", onClick: close }, "Done")));
+  dialog.addEventListener("cancel", close);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // MARK: One observation

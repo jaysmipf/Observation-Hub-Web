@@ -184,7 +184,7 @@ function formLookFors(form, withCulture) {
 }
 
 /// Shows the form in `host`, for a new observation or one of the observer's drafts or
-/// submitted ones. `done` returns to My Observations (after a refresh when something saved).
+/// submitted ones. `done` returns to Observations (after a refresh when something saved).
 export function showEntryForm(host, { data, supabase, district, personID, observer, existing = null, privateNotes = "", done }) {
   let record = existing ? structuredClone(existing) : null;
   let notesText = privateNotes;
@@ -538,11 +538,11 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     await supabase.from("private_notes").update({ deleted_at: now }).eq("target_kind", "observation").eq("target_id", id).is("deleted_at", null);
     done(true);
   } }, "Delete Observation") : null;
-  const back = el("button", { type: "button", className: "secondary", onClick: leave }, "‹ My Observations");
+  const back = el("button", { type: "button", className: "secondary", onClick: leave }, "‹ Observations");
   const actions = el("section", { className: "card entry-actions" },
     el("p", { className: "muted" }, isDraft()
       ? "Drafts save as you go. Only you and your district's admins see them, and they count nowhere until you submit."
-      : "This observation counts on the dashboards. Release it from My Observations when you're ready for the teacher to see it. Until then you can delete it."),
+      : "This observation counts on the dashboards. Release it from Observations when you're ready for the teacher to see it. Until then you can delete it."),
     status, el("div", { className: "dialog-buttons" }, discard, remove, back, submitButton));
 
   renderLookFors();
@@ -551,6 +551,6 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   host.replaceChildren(el("div", { className: "entry-form" },
     el("div", { className: "entry-top" }, back.cloneNode(true), el("span", { className: "spacer" }), guideToggle),
     header, previous, lookForHost, stepHost, followUpCard, feedback, notes, actions));
-  // The top "My Observations" button is a copy; give it the same action.
+  // The top "Observations" button is a copy; give it the same action.
   host.querySelector(".entry-top button").addEventListener("click", leave);
 }

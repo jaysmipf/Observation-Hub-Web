@@ -31,7 +31,7 @@ import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName } from "./names.js";
 import { supabase } from "./account.js";
-import { myObservationsPage, configureObservations } from "./observe.js";
+import { observationsPage, evaluationsPage, configureObservations } from "./observe.js";
 import { peoplePage } from "./people.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
 import { sampleClient, seedSample, sampleZone, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
@@ -400,8 +400,11 @@ const pages = [
   // Observers' entered observations, and teachers' own (Observation Hub only, not the sample).
   { key: "inbox", title: "Inbox", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => inboxPage({ data: state.data, rerender: render, header: sampleBar() }) },
-  { key: "myObservations", title: "My Observations", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
-    render: () => { const page = myObservationsPage({ data: state.data, rerender: render }); const bar = sampleBar(); if (bar) page.prepend(bar); return page; } },
+  { key: "myObservations", title: "Observations", section: "Observe", usesFilters: true, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => { const page = observationsPage({ data: state.data, rerender: render }); const bar = sampleBar(); if (bar) page.prepend(bar); return page; } },
+  { key: "evaluations", title: "Evaluations", section: "Observe", usesFilters: true, ttess: true, hasData: () => true,
+    shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts && state.data.ttess.length > 0,
+    render: () => evaluationsPage({ data: state.data, rerender: render }) },
   { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
@@ -467,7 +470,7 @@ function openTeacher(employeeID) {
 
 /// Each page's icon (Lucide, chosen to match the app's SF Symbols).
 const pageIcons = {
-  inbox: "inbox", myObservations: "square-pen", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
+  inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "repeat", coverage: "user-search", ttessTrends: "chart-spline", ttessDimensions: "chart-column",

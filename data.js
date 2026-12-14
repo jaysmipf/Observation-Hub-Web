@@ -93,7 +93,7 @@ export function buildData(cache, districtChoice = "all") {
   const named = (campus, id) => (isAllDistricts && campus && (owners.get(campus)?.size ?? 0) > 1 ? `${campus} (${districtName(id)})` : campus);
 
   const observations = [];
-  // Observations entered in the app and still drafts: they count nowhere (My Observations lists them).
+  // Observations entered in the app and still drafts: they count nowhere (Observations lists them under Mine).
   const drafts = [];
   const ttess = [];
   const cycles = [];

@@ -66,7 +66,9 @@ const dashboards = new Set(["glance", "trends", "lookFors", "dataTable", "docume
 export function pageAllowed(key, access) {
   if (["settings", "help", "plan"].includes(key)) return true;
   // Observers enter observations; teachers see their own classroom's once released.
-  if (key === "myObservations") return access.isObserver || access.isTeacher;
+  // Everyone with a role finds the observations (and T-TESS evaluations) they can see; regional
+  // users without teacher data see totals only.
+  if (key === "myObservations" || key === "evaluations") return access.hasRole && !access.seesTotalsOnly;
   if (key === "inbox") return access.hasRole;
   // District admins and super admins manage the district's people.
   if (key === "people") return access.isAdmin;

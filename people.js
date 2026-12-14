@@ -440,7 +440,7 @@ function openRolesGuide() {
       `Switches: ${applicableSwitches(role).map((s) => `${s.title} ${switchDefault(s.key, role) ? "On" : "Off"}`).join(", ")}`) : null));
   const pages = [["At a Glance, Trends, Look-Fors, Data Table", "trends"], ["T-TESS Pages (with the T-TESS switch)", "ttessTrends"],
     ["Leader Board, Campus Profile, Coverage", "leaderBoard"], ["Teacher Profile", "teacherProfile"], ["Observer Profile", "observerProfile"],
-    ["Feedback Cycles", "feedbackCycles"], ["My Observations", "myObservations"], ["Inbox", "inbox"], ["People", "people"]];
+    ["Feedback Cycles", "feedbackCycles"], ["Observations", "myObservations"], ["Evaluations (with the T-TESS switch)", "evaluations"], ["Inbox", "inbox"], ["People", "people"]];
   const roles = ["district_admin", "district_user", "campus_user", "instructional_coach", "observer", "teacher"];
   const accessFor = (role) => roleAccess([{ role, districts: { tea_number: "000000" }, campuses: sample(role).campuses, employee_id: sample(role).employee_id }], "000000", null);
   const accesses = roles.map(accessFor);
