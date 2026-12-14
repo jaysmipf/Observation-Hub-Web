@@ -155,7 +155,7 @@ export function buildData(cache, districtChoice = "all") {
         if (item.details?.removedOn != null) continue;
         counts.ttess += 1;
         label ||= item.details?.school;
-        if (keep) ttess.push({ ...observation(item.details), school: note(item.details?.school), ratings: item.ratings ?? {} });
+        if (keep) ttess.push({ ...observation(item.details), ownerID: record.ownerID ?? null, school: note(item.details?.school), ratings: item.ratings ?? {} });
       } else if (name.startsWith("til-")) {
         counts.cycles += 1;
         label ||= item.campus;
@@ -287,6 +287,8 @@ function observation(item, record = null) {
     entry: item.entry ?? null,
     releasedInApp: item.releasedInApp ?? null,
     rowID: record?.rowID ?? null,
+    // Who it belongs to in Observation Hub (the database links uploads to people), or who entered it.
+    ownerID: record?.ownerID ?? item.entry?.observerPersonID ?? null,
     districtID: record?.districtID ?? null,
     raw: record ? item : null,
   };

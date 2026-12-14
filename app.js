@@ -19,7 +19,7 @@ import { teacherProfilePage } from "./teacherprofile.js";
 import { observerProfilePage, observerAccess } from "./observerprofile.js";
 import { coveragePage } from "./coverage.js";
 import { actionStepsPage } from "./actionsteps.js";
-import { settingsPage } from "./settings.js";
+import { settingsPage, identity } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
@@ -59,6 +59,11 @@ const districtKey = "observationHubDistrict";
 function rebuild(cache) {
   lastCache = cache;
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
+  // Signed in to a district from Observation Hub: "your" observations are the ones you own.
+  state.data.myPersonID = supabaseMode && !isSample && personID && !state.data.isAllDistricts ? personID : null;
+  // Admins: people waiting for an email or Activate in the shown district (Feedback Cycles' note).
+  const shownRemote = supabaseMode ? shownDistrict() : null;
+  state.data.waitingPeople = shownRemote ? cache?.remote?.districts?.[shownRemote.id]?.waiting ?? [] : [];
   // Observation Hub: Observer Profiles follow the person's roles (every observer; an observer's
   // own, My Profile; or none).
   if (supabaseMode) {
@@ -308,7 +313,8 @@ async function refreshSupabase() {
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
       $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
-    }, (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).seesTotalsOnly);
+    }, (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).seesTotalsOnly,
+    (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin);
     remoteDistricts = cache.remote.list;
     rebuild(cache);
     if (await loadLeaderCounts()) rebuild(cache);
@@ -324,6 +330,9 @@ async function refreshSupabase() {
 /// The observer in the data who is the signed-in person (by name, or the observations they
 /// entered), for My Profile; "" when there's none yet.
 function myObserverName() {
+  // The spelling of the observations they own (any spelling an export used).
+  const owned = identity(state.data);
+  if (owned.byPerson && owned.name) return owned.name;
   const names = [...new Set([...state.data.observations, ...state.data.ttess].map((o) => o.observer).filter(Boolean))];
   const wanted = displayName(personName).trim().toLowerCase();
   const byName = wanted ? names.find((n) => displayName(n).trim().toLowerCase() === wanted) : null;
@@ -405,7 +414,8 @@ const pages = [
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   // District admins and super admins: the district's people and roles (the app's Manage › People).
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => supabaseMode && !state.data.isAllDistricts,
-    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, rerender: render, rolesChanged: () => refreshSupabase() }) },
+    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
+      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), rerender: render, rolesChanged: () => refreshSupabase() }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];

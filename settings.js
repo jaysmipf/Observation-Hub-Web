@@ -29,11 +29,31 @@ function saveYou(changes) {
 
 const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
+/// Who "you" are: signed in to a district from Observation Hub (`data.myPersonID`), your
+/// observations are the ones you own, named by the spelling you use most (no setting needed);
+/// otherwise (the sample) the observer chosen as Your Name. The app's MyObserver.
+export function identity(data) {
+  const me = you();
+  if (data.myPersonID) {
+    const person = String(data.myPersonID).toLowerCase();
+    const isMine = (o) => !!o.ownerID && String(o.ownerID).toLowerCase() === person;
+    const counts = new Map();
+    for (const o of data.observations) if (isMine(o)) counts.set(o.observer, (counts.get(o.observer) ?? 0) + 1);
+    const name = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? "";
+    return { byPerson: true, personID: person, name, isMine };
+  }
+  return { byPerson: false, personID: null, name: me.name, isMine: (o) => same(o.observer, me.name) };
+}
+
 /// A campus leader's goal follows the Leader Board: Goal per Leader × their share (half time
 /// is half), rounded up. Anyone else uses the goal they set (WeeklyGoal.effectiveGoal).
-export function effectiveGoal(settings) {
+export function effectiveGoal(data) {
+  const { settings } = data;
   const me = you();
-  const listings = settings.leaders.filter((l) => same(displayName(l.name), me.name));
+  const who = identity(data);
+  const listings = settings.leaders.filter((l) => (who.byPerson && l.personID
+    ? String(l.personID).toLowerCase() === who.personID
+    : !!who.name && same(displayName(l.name), displayName(who.name))));
   if (!listings.length) return { goal: me.goal, followsLeaderGoal: false };
   const share = Math.min(listings.reduce((sum, l) => sum + (l.timeShare ?? 1), 0), 1);
   return { goal: Math.ceil((settings.leaderWeeklyGoal ?? 8) * share), followsLeaderGoal: true };
@@ -75,17 +95,23 @@ export function settingsPage({ data, rerender, roles = null }) {
 
   // You
   const observers = [...new Set([...data.observations, ...data.ttess].map((o) => o.observer).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const goal = effectiveGoal(settings);
+  const goal = effectiveGoal(data);
+  const who = identity(data);
   const youCard = el("section", { className: "card" },
     el("h3", {}, "Your Name and Goal"),
-    el("div", { className: "setting" },
-      el("label", { className: "check" }, "Your Name",
-        el("select", { onChange: (e) => { saveYou({ name: e.target.value }); rerender(); } },
-          el("option", { value: "", selected: !me.name }, "Not Set"),
-          observers.map((o) => el("option", { value: o, selected: same(o, me.name) }, o)))),
-      el("p", { className: "muted small" }, "Choose yourself if you observe, to see your weekly goal on At a Glance.")),
-    me.name ? toggle("Show Weekly Observation Goal", me.showGoal, (v) => { saveYou({ showGoal: v }); rerender(); }) : null,
-    me.name && me.showGoal ? el("div", { className: "setting" },
+    who.byPerson
+      // Signed in: your observations are the ones linked to you, however an export spells your name.
+      ? el("div", { className: "setting" },
+        el("p", {}, el("strong", {}, "Your Name: "), who.name ? displayName(who.name) : "No Observations Yet"),
+        el("p", { className: "muted small" }, "Your observations are the ones linked to you in Observation Hub, however an export spells your name."))
+      : el("div", { className: "setting" },
+        el("label", { className: "check" }, "Your Name",
+          el("select", { onChange: (e) => { saveYou({ name: e.target.value }); rerender(); } },
+            el("option", { value: "", selected: !me.name }, "Not Set"),
+            observers.map((o) => el("option", { value: o, selected: same(o, me.name) }, o)))),
+        el("p", { className: "muted small" }, "Choose yourself if you observe, to see your weekly goal on At a Glance.")),
+    who.name ? toggle("Show Weekly Observation Goal", me.showGoal, (v) => { saveYou({ showGoal: v }); rerender(); }) : null,
+    who.name && me.showGoal ? el("div", { className: "setting" },
       goal.followsLeaderGoal
         ? el("p", {}, `Goal: ${goal.goal} observations per week, the Leader Board's goal for your role.`)
         : el("label", { className: "check" }, "Observations per Week",
@@ -141,9 +167,10 @@ const mondayOf = (date) => {
 /// The dashboard's filters don't apply (WeeklyGoalCard in the app).
 export function weeklyGoalCard(data) {
   const me = you();
-  if (!me.name || !me.showGoal) return null;
-  const { goal } = effectiveGoal(data.settings);
-  const mine = data.observations.filter((o) => same(o.observer, me.name) && o.date && !hasNoScores(o));
+  const who = identity(data);
+  if (!who.name || !me.showGoal) return null;
+  const { goal } = effectiveGoal(data);
+  const mine = data.observations.filter((o) => who.isMine(o) && o.date && !hasNoScores(o));
   const thisWeek = mondayOf(new Date());
   const weeks = Array.from({ length: 6 }, (_, i) => { const d = new Date(thisWeek); d.setDate(d.getDate() - 7 * (5 - i)); return d; });
   const counts = weeks.map((start) => {
@@ -162,7 +189,7 @@ export function weeklyGoalCard(data) {
         el("h3", {}, "Weekly Observation Goal"),
         el("div", { className: "goal-count" }, `${done} of ${goal}`),
         met ? el("span", { className: "goal-met" }, "Goal met") : el("div", { className: "muted" }, `${goal - done} to go this week`),
-        el("div", { className: "muted small" }, firstLast(me.name)))),
+        el("div", { className: "muted small" }, firstLast(who.name)))),
     el("div", { className: "goal-chart" },
       chartBox({
         label: "Last 6 weeks",

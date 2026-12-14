@@ -59,7 +59,8 @@ export function districtKey(district) {
 /// returns the pages' cache (kept in this browser under `cacheKey`). `totalsOnly(district)`: the
 /// person is a regional user there without Teacher Data, so observations and T-TESS come
 /// without teachers (from their own functions; switching downloads everything again).
-export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false) {
+/// `isAdmin(district)`: also download who's waiting for an email or Activate (`pending_roles`).
+export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false) {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
   const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region").order("name");
   if (error) throw error;
@@ -67,13 +68,19 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
   for (const [index, district] of list.entries()) {
     onProgress?.(index + 1, list.length);
     const regional = totalsOnly(district);
-    let kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {} };
-    if ((kept.regional ?? false) !== regional) kept = { observations: {}, ttess: {}, cycles: {}, cursor: {}, regional };
-    const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes] = await Promise.all([
+    let kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {}, owners: 1 };
+    if ((kept.regional ?? false) !== regional) kept = { observations: {}, ttess: {}, cycles: {}, cursor: {}, regional, owners: 1 };
+    // Observations and T-TESS come with their owners (`observer_person_id`): a copy kept from
+    // before that downloads them once more in full.
+    if (kept.owners !== 1) {
+      const { observations: _o, ttess: _t, ...cursor } = kept.cursor;
+      kept = { ...kept, observations: {}, ttess: {}, cursor, owners: 1 };
+    }
+    const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes, waiting] = await Promise.all([
       regional ? fetchRegional(supabase, "regional_observations", district.id, kept.cursor.observations)
-        : fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, payload", district.id, { since: kept.cursor.observations }),
+        : fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, observer_person_id, payload", district.id, { since: kept.cursor.observations }),
       regional ? fetchRegional(supabase, "regional_ttess", district.id, kept.cursor.ttess)
-        : fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, payload", district.id, { since: kept.cursor.ttess }),
+        : fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, observer_person_id, payload", district.id, { since: kept.cursor.ttess }),
       fetchRows(supabase, "feedback_cycles", cycleColumns, district.id, { since: kept.cursor.cycles }),
       fetchRows(supabase, "teachers", "id, payload", district.id, { onlyCurrent: true }),
       fetchRows(supabase, "teacher_tiers", "id, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
@@ -83,12 +90,17 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
       // Cycles' private notes this person can read (their own; everyone's for admins).
       fetchRows(supabase, "private_notes", "id, target_id, author_id, body", district.id, { onlyCurrent: true })
         .then((rows) => rows.filter((row) => row.target_id)),
+      // People waiting for an email or Activate (admins), for Feedback Cycles' note.
+      isAdmin(district)
+        ? fetchRows(supabase, "pending_roles", "id, updated_at, role, person_id, people!pending_roles_person_id_fkey(name, email)", district.id)
+          .then((rows) => rows.map((row) => ({ personID: row.person_id, role: row.role, name: row.people?.name ?? "", hasEmail: !!row.people?.email })))
+        : Promise.resolve([]),
     ]);
     const cursor = { ...kept.cursor };
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes };
+    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes, waiting };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);
@@ -123,10 +135,10 @@ function zonesFor(list, districts) {
     const records = {};
     for (const row of Object.values(tables.observations)) {
       // The row's ID and district come along, for opening private notes and releasing.
-      if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" }, rowID: row.id, districtID: district.id };
+      if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" }, rowID: row.id, districtID: district.id, ownerID: row.observer_person_id ?? null };
     }
     for (const row of Object.values(tables.ttess)) {
-      if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload };
+      if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload, ownerID: row.observer_person_id ?? null };
     }
     for (const row of Object.values(tables.cycles)) {
       const payload = cyclePayload(row, tables);

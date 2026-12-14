@@ -1,36 +1,83 @@
 // Manage › People on the website (the app's PeopleView): everyone with a role in the district,
-// for its district admins and super admins. Add people and roles, set each role's switches,
-// remove roles by hand, and upload a user list (CSV or Excel). Nothing is removed by an upload.
+// for its district admins and super admins, grouped by role (most access first; a person under
+// each role they hold), with people made from uploads who are waiting for an email or Activate.
+// Add people and roles, set each role's switches, change what a role covers, merge two records
+// for one person, give emails, activate, remove roles by hand, and upload a user list (CSV or
+// Excel). Nothing is removed by an upload.
 
 import { el, table } from "./ui.js";
 import { displayName } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
   fileRows, previewUserList, templateCSV } from "./userlist.js";
+import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
 
-const selection = "id, role, district_id, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
+const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
+const pendingSelection = "id, role, district_id, campus_id, employee_id, campuses(name, tea_number), people!pending_roles_person_id_fkey(id, name, email, user_id)";
 
-/// The loaded district: its campuses and members, kept until another district is shown.
-let loaded = { districtID: null, campuses: [], members: [], error: null, loading: false };
+/// The role sections, most access first.
+const sectionOrder = ["super_admin", "regional_user", "district_admin", "district_user", "campus_user", "instructional_coach", "observer", "teacher"];
+const plurals = {
+  super_admin: "Super Admins", regional_user: "Regional Users", district_admin: "District Admins", district_user: "District Users",
+  campus_user: "Campus Users", instructional_coach: "Instructional Coaches", observer: "Observers", teacher: "Teachers",
+};
+const statusTitles = { waiting: "Waiting for Email", activate: "Needs Activate", ready: "Hasn't Signed In", active: "Active" };
+const filters = [["everyone", "Everyone"], ["waiting", "Waiting for Email"], ["activate", "Needs Activate"], ["ready", "Hasn't Signed In"]];
+
+/// Where someone is in getting access (the app's DistrictMember.Status).
+const statusOf = (member) => (!member.email ? "waiting" : member.roles.some((r) => r.pending) ? "activate" : member.signedIn ? "active" : "ready");
+/// A role row's own status: a waiting role shows what it waits for.
+const rowStatus = (member, role) => (role.pending ? (member.email ? "activate" : "waiting") : statusOf(member));
+const coversCampuses = (role) => ["observer", "campus_user", "instructional_coach"].includes(role.role) && !role.employee_id;
+const isEmail = (text) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text);
+const placeText = (role) => (role.role === "super_admin" ? "Every District" : role.esc_region != null && !role.district_id ? `Region ${role.esc_region}` : placeOf(role));
+
+/// The loaded district: its campuses, members, and where each person observed.
+let loaded = { districtID: null, campuses: [], members: [], observed: new Map(), error: null, loading: false };
 let search = "";
+let filter = "everyone";
+
+/// Every page of a query (the database answers at most 1,000 rows at a time).
+async function everyPage(query) {
+  const rows = [];
+  for (let start = 0; ; start += 1000) {
+    const { data, error } = await query().range(start, start + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
 
 async function load(supabase, district) {
   loaded = { ...loaded, districtID: district.id, loading: true, error: null };
-  const [campuses, roles] = await Promise.all([
-    supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id).order("name"),
-    supabase.from("assignments").select(selection).eq("district_id", district.id),
-  ]);
-  const error = campuses.error ?? roles.error;
-  if (error) { loaded = { ...loaded, loading: false, error: error.message }; return; }
-  const byPerson = new Map();
-  for (const role of roles.data ?? []) {
-    const person = role.people;
-    if (!person) continue;
-    if (!byPerson.has(person.id)) byPerson.set(person.id, { id: person.id, name: person.name, email: person.email, signedIn: person.user_id != null, roles: [] });
-    byPerson.get(person.id).roles.push(role);
+  try {
+    const wider = district.esc_region != null ? `role.eq.super_admin,esc_region.eq.${district.esc_region}` : "role.eq.super_admin";
+    const [campuses, roles, others, pending, observed] = await Promise.all([
+      supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id).order("name")
+        .then(({ data, error }) => { if (error) throw error; return data ?? []; }),
+      everyPage(() => supabase.from("assignments").select(selection).eq("district_id", district.id).order("id")),
+      everyPage(() => supabase.from("assignments").select(selection).or(wider).order("id")),
+      everyPage(() => supabase.from("pending_roles").select(pendingSelection).eq("district_id", district.id).order("id")),
+      everyPage(() => supabase.rpc("observed_campuses", { p_district: district.id }).order("person_id").order("campus_id")).catch(() => []),
+    ]);
+    const byPerson = new Map();
+    for (const role of [...roles, ...others, ...pending.map((r) => ({ ...r, pending: true }))]) {
+      const person = role.people;
+      if (!person) continue;
+      if (!byPerson.has(person.id)) byPerson.set(person.id, { id: person.id, name: person.name, email: person.email ?? "", signedIn: person.user_id != null, roles: [] });
+      byPerson.get(person.id).roles.push(role);
+    }
+    const members = [...byPerson.values()]
+      .map((m) => ({ ...m, roles: m.roles.sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || sortRoles(a, b)) }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const observedMap = new Map();
+    for (const row of observed) {
+      if (!observedMap.has(row.person_id)) observedMap.set(row.person_id, new Map());
+      observedMap.get(row.person_id).set(row.campus_id, row.observations);
+    }
+    loaded = { districtID: district.id, campuses, members, observed: observedMap, error: null, loading: false };
+  } catch (error) {
+    loaded = { ...loaded, loading: false, error: error.message };
   }
-  const members = [...byPerson.values()].map((m) => ({ ...m, roles: m.roles.sort(sortRoles) }))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  loaded = { districtID: district.id, campuses: campuses.data ?? [], members, error: null, loading: false };
 }
 
 async function saveEntries(supabase, entries) {
@@ -38,7 +85,16 @@ async function saveEntries(supabase, entries) {
   return { result: data, error };
 }
 
-export function peoplePage({ supabase, district, access, settings, rerender, rolesChanged = async () => {} }) {
+/// "Sample High School (12) and Sample Elementary (3)": where someone observed, most first.
+function observedText(personID) {
+  const counts = loaded.observed.get(personID);
+  if (!counts?.size) return null;
+  const names = new Map(loaded.campuses.map((c) => [c.id, c.name]));
+  const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${names.get(id) ?? "Unknown Campus"} (${n.toLocaleString()})`);
+  return new Intl.ListFormat(undefined, { type: "conjunction" }).format(parts);
+}
+
+export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, rerender, rolesChanged = async () => {} }) {
   const page = el("div");
   if (!district) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Choose a District"), el("p", { className: "muted" }, "Choose one district in the District menu to manage its people.")));
@@ -49,7 +105,8 @@ export function peoplePage({ supabase, district, access, settings, rerender, rol
       el("p", { className: "muted" }, "Ask your district's administrator to add or change people and roles.")));
     return page;
   }
-  // After a change: the list again, and the signed-in person's own roles (theirs may have changed).
+  // After a change: the list again, and the signed-in person's own roles and the district's data
+  // (merges and emails move who owns what).
   const reload = async () => { await load(supabase, district); await rolesChanged(); rerender(); };
   if (loaded.districtID !== district.id && !loaded.loading) {
     load(supabase, district).then(rerender);
@@ -63,32 +120,68 @@ export function peoplePage({ supabase, district, access, settings, rerender, rol
       el("button", { type: "button", onClick: reload }, "Try Again")));
     return page;
   }
-  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, reload };
+  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, reload };
   const searchBox = el("input", { type: "search", placeholder: "Search People", "aria-label": "Search People", value: search });
+  const filterBox = el("select", { "aria-label": "Show", onChange: () => { filter = filterBox.value; fill(); } },
+    filters.map(([value, title]) => el("option", { value, selected: value === filter }, title)));
   const host = el("div");
   const fill = () => {
     const query = search.trim().toLowerCase();
-    const shown = query ? loaded.members.filter((m) => m.name.toLowerCase().includes(query) || m.email.includes(query)
-      || m.roles.some((r) => roleTitles[r.role].toLowerCase().includes(query) || placeOf(r).toLowerCase().includes(query))) : loaded.members;
-    host.replaceChildren(shown.length
-      ? table([{ title: "Name" }, { title: "Email" }, { title: "Roles" }, { title: "Signed In" }],
-          shown.map((m) => ({
-            cells: [displayName(m.name), m.email, m.roles.map((r) => `${roleTitles[r.role]} · ${placeOf(r)}`).join("; "), m.signedIn ? "Yes" : "Not Yet"],
-            onSelect: () => openPerson(m, context), hint: "Opens their roles",
-          })), { limit: 50 })
-      : el("p", { className: "muted" }, query ? "No matching people." : "No one has a role in this district yet."));
+    const sections = sectionOrder.map((role) => {
+      const rows = loaded.members.filter((m) => filter === "everyone" || statusOf(m) === filter).flatMap((m) =>
+        m.roles.filter((r) => r.role === role).map((r) => ({ member: m, role: r })))
+        .filter(({ member, role }) => !query || member.name.toLowerCase().includes(query) || member.email.includes(query)
+          || placeText(role).toLowerCase().includes(query));
+      return { role, rows };
+    }).filter((s) => s.rows.length);
+    host.replaceChildren(...(sections.length ? sections.map(({ role, rows }) => el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, `${plurals[role]} · ${rows.length.toLocaleString()}`)),
+      table([{ title: "Name" }, { title: "Covers" }, { title: "Email" }, { title: "Status" }],
+        rows.map(({ member, role: r }) => {
+          const status = rowStatus(member, r);
+          return {
+            cells: [displayName(member.name), placeText(r), member.email || "–", status === "active" ? "Active" : statusTitles[status]],
+            onSelect: () => openPerson(member.id, context), hint: "Opens what they get and their roles",
+          };
+        }), { limit: query ? null : 10 })))
+      : [el("section", { className: "card" }, el("p", { className: "muted" }, loaded.members.length ? "No matching people." : "No one has a role in this district yet."))]));
   };
   searchBox.addEventListener("input", () => { search = searchBox.value; fill(); });
   fill();
+
+  // People who need something before they can sign in.
+  const waiting = loaded.members.filter((m) => statusOf(m) === "waiting");
+  const activate = loaded.members.filter((m) => statusOf(m) === "activate");
+  const attention = waiting.length || activate.length ? el("section", { className: "card attention" },
+    el("h3", {}, "Needs Your Attention"),
+    waiting.length ? el("div", { className: "setting" },
+      el("p", {}, el("strong", {}, `${waiting.length.toLocaleString()} ${waiting.length === 1 ? "person is" : "people are"} waiting for an email`)),
+      el("p", { className: "muted small" }, "Made from uploaded observations and rosters, so their observations are already linked to them. They can't sign in until you add their email."),
+      el("div", { className: "page-actions" },
+        el("button", { type: "button", className: "secondary", onClick: () => openAddEmails(waiting, context) }, "Add Emails…"),
+        el("button", { type: "button", className: "secondary", onClick: () => downloadMissingEmails(waiting) }, "Download People Missing Emails…"))) : null,
+    activate.length ? el("div", { className: "setting" },
+      el("p", {}, el("strong", {}, `${activate.length.toLocaleString()} ${activate.length === 1 ? "person needs" : "people need"} Activate`)),
+      el("p", { className: "muted small" }, "Their email came from an export. Nothing opens for them until you activate them."),
+      el("button", { type: "button", className: "secondary", onClick: async () => {
+        if (!confirm(`Activate ${activate.length.toLocaleString()} ${activate.length === 1 ? "person" : "people"}? They can sign in with the email from the export and see what their roles allow.`)) return;
+        const { error } = await supabase.rpc("activate_people", { p_district: district.id, p_people: null });
+        if (error) { alert(`Couldn't activate them: ${error.message}`); return; }
+        await reload();
+      } }, "Activate All…")) : null) : null;
+
   page.append(
     el("div", { className: "page-actions" },
       el("button", { type: "button", className: "secondary", onClick: reload }, "Refresh"),
+      el("button", { type: "button", className: "secondary", onClick: () => openRolesGuide() }, "Roles"),
       el("button", { type: "button", className: "secondary", onClick: () => openUpload(context) }, "Upload User List…"),
       el("button", { type: "button", onClick: () => openRoleEditor(context, null) }, "+ Add Person")),
+    attention,
     el("section", { className: "card" },
-      el("div", { className: "card-title" }, el("h3", {}, `${district.name} · ${loaded.members.length.toLocaleString()} ${loaded.members.length === 1 ? "person" : "people"}`), searchBox),
-      host,
-      el("p", { className: "muted" }, "Each person sees only what their roles allow. Roles are never removed automatically; open a person to remove one.")));
+      el("div", { className: "card-title" }, el("h3", {}, `${district.name} · ${loaded.members.length.toLocaleString()} ${loaded.members.length === 1 ? "person" : "people"}`),
+        el("span", { className: "spacer" }), filterBox, searchBox),
+      el("p", { className: "muted" }, "People are listed under each role they hold, most access first. Each person sees only what their roles allow; open a person to see everything they get. Roles are never removed automatically.")),
+    host);
   return page;
 }
 
@@ -112,65 +205,300 @@ function switchSelect(value, role, key, onChange) {
   return select;
 }
 
-/// One person's roles in the district: switches (saved at once), Remove This Role, Add Role.
-function openPerson(member, context) {
+/// One person: what they get (Effective Access), their email or Activate, Observed At, each
+/// role with its switches, waiting roles, Change Covers, Add Role, Same Person As, and removing.
+function openPerson(personID, context) {
+  const member = loaded.members.find((m) => m.id === personID);
+  if (!member) return;
   const status = el("p", { className: "muted", role: "status" });
-  const roles = member.roles.map((role) => {
-    const switches = applicableSwitches(role.role).map((s) => el("label", { className: "entry-field" },
+  let close = () => {};
+  const run = async (work) => {
+    status.textContent = "Saving…";
+    const error = await work();
+    if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+    close();
+    await context.reload();
+  };
+  const active = member.roles.filter((r) => !r.pending);
+  const pending = member.roles.filter((r) => r.pending);
+  const personStatus = statusOf(member);
+
+  const access = active.length
+    ? el("dl", { className: "effective-access" }, effectiveAccess(active).flatMap((line) => [
+      el("dt", {}, line.title),
+      el("dd", {}, line.value,
+        line.source ? el("span", { className: "muted small" }, ` · From ${line.source}`) : null,
+        line.note ? el("div", { className: "muted small" }, `ⓘ ${line.note}`) : null)]))
+    : el("p", { className: "muted" }, member.email ? "Nothing yet. Their roles start when you activate them." : "Nothing yet. Their roles start when they have an email.");
+
+  const emailInput = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org" });
+  const observed = observedText(member.id);
+  const emailPart = member.email
+    ? el("div", {},
+      el("p", { className: "muted" }, `${member.email} · ${member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
+      personStatus === "activate" ? el("div", {},
+        el("p", { className: "muted small" }, "This email came from an export. Nothing opens for them until you activate them."),
+        el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error) },
+          `Activate ${displayName(member.name)}`)) : null)
+    : el("div", {},
+      el("label", { className: "entry-field" }, el("span", {}, "Work Email"), emailInput),
+      el("p", { className: "muted small" }, "Made from an upload; their observations are already linked to them. Adding their email lets them sign in and starts their roles. If another district already has this email, they become that person."),
+      el("button", { type: "button", onClick: () => {
+        const email = emailInput.value.trim().toLowerCase();
+        if (!isEmail(email)) { status.textContent = "Enter their work email."; return; }
+        run(async () => (await context.supabase.rpc("merge_into_email", { p_person: member.id, p_email: email })).error);
+      } }, "Save Email"));
+
+  const roleCard = (role) => {
+    const switches = role.pending ? [] : applicableSwitches(role.role).map((s) => el("label", { className: "entry-field" },
       el("span", { title: s.explanation }, s.title),
       switchSelect(role[s.key], role.role, s.key, async (value) => {
         status.textContent = "Saving…";
-        const entry = { email: member.email, name: member.name, role: role.role, district_id: context.district.id,
+        const entry = { email: member.email, name: member.name, role: role.role,
+          ...(role.district_id ? { district_id: role.district_id } : { esc_region: role.esc_region }),
           ...(role.campus_id ? { campus_id: role.campus_id } : {}), ...(role.employee_id ? { employee_id: role.employee_id } : {}), [s.key]: value };
         const { error } = await saveEntries(context.supabase, [entry]);
         status.textContent = error ? `Couldn't save: ${error.message}` : "Saved";
         if (!error) role[s.key] = value;
       })));
     return el("section", { className: "role-card" },
-      el("h4", {}, `${roleTitles[role.role]} · ${placeOf(role)}`),
+      el("h4", {}, `${roleTitles[role.role]} · ${placeText(role)}${role.pending ? " (Waiting)" : ""}`),
+      role.pending ? el("p", { className: "muted small" }, member.email
+        ? "Starts when you activate them, with the role's default switches."
+        : "Starts when they have an email, with the role's default switches.") : null,
       switches.length ? el("div", { className: "entry-grid" }, switches) : null,
-      el("button", { type: "button", className: "link destructive", onClick: async () => {
-        if (!confirm(`Remove ${displayName(member.name)}'s ${roleTitles[role.role]} role (${placeOf(role)})? They lose what it gave them.`)) return;
-        const { error } = await context.supabase.from("assignments").delete().eq("id", role.id);
-        if (error) { status.textContent = `Couldn't remove it: ${error.message}`; return; }
+      coversCampuses(role) ? el("button", { type: "button", className: "link", onClick: () => { close(); openCovers(member, role, context); } }, "Change Covers…") : null,
+      role.role === "super_admin" ? null : el("button", { type: "button", className: "link destructive", onClick: async () => {
+        if (!confirm(role.pending
+          ? `Remove ${displayName(member.name)}'s waiting ${roleTitles[role.role]} role (${placeText(role)})?`
+          : `Remove ${displayName(member.name)}'s ${roleTitles[role.role]} role (${placeText(role)})? They lose what it gave them.`)) return;
+        run(async () => (await context.supabase.from(role.pending ? "pending_roles" : "assignments").delete().eq("id", role.id)).error);
+      } }, "Remove This Role…"));
+  };
+
+  ({ close } = dialog(displayName(member.name),
+    el("h4", {}, "Effective Access"), access,
+    el("p", { className: "muted small" }, "Everything their roles give together. The role that gives more access wins, each switch within its own role's campus or teachers."),
+    observed ? el("p", {}, el("strong", {}, "Observed At: "), observed) : null,
+    emailPart,
+    ...active.map(roleCard), ...pending.map(roleCard), status,
+    el("div", { className: "dialog-buttons" },
+      member.email ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openRoleEditor(context, member); } }, "Add Role…") : null,
+      el("button", { type: "button", className: "secondary", onClick: () => { close(); openSamePerson(member, context); } }, "Same Person As…"),
+      member.email ? null : el("button", { type: "button", className: "secondary destructive", onClick: async () => {
+        if (!confirm(`Remove ${displayName(member.name)}? Their observations stay but aren't linked to anyone, and later uploads with this name won't add them again.`)) return;
+        run(async () => (await context.supabase.from("people").delete().eq("id", member.id)).error);
+      } }, "Remove Person…"),
+      el("button", { type: "button", onClick: async () => { close(); await context.reload(); } }, "Done"))));
+}
+
+/// Change Covers: the whole district, or chosen campuses (with a shortcut to where they
+/// observed). Every role of that kind the person has (active, or waiting) changes together.
+function openCovers(member, role, context) {
+  const roles = [role, ...member.roles.filter((r) => r.id !== role.id && r.role === role.role && !!r.pending === !!role.pending && coversCampuses(r))];
+  const whole = el("select", {}, el("option", { value: "whole", selected: roles.some((r) => !r.campus_id) }, "Whole District"),
+    el("option", { value: "campuses", selected: !roles.some((r) => !r.campus_id) }, "Chosen Campuses"));
+  const chosen = new Set(roles.map((r) => r.campus_id).filter(Boolean));
+  const boxes = context.campuses.map((c) => el("label", { className: "check" },
+    el("input", { type: "checkbox", checked: chosen.has(c.id), onChange: (e) => { if (e.target.checked) chosen.add(c.id); else chosen.delete(c.id); } }), c.name));
+  const list = el("div", { className: "campus-list" }, boxes);
+  const observedIDs = [...(loaded.observed.get(member.id) ?? new Map()).keys()];
+  const shortcut = observedIDs.length ? el("button", { type: "button", className: "link", onClick: () => {
+    chosen.clear();
+    observedIDs.forEach((id) => chosen.add(id));
+    boxes.forEach((box, index) => { box.querySelector("input").checked = chosen.has(context.campuses[index].id); });
+  } }, "Choose the Campuses They Observed At") : null;
+  const campusPart = el("div", {}, shortcut, list);
+  const refresh = () => { campusPart.hidden = whole.value === "whole"; };
+  whole.addEventListener("change", refresh);
+  refresh();
+  const status = el("p", { className: "muted", role: "status" });
+  const observed = observedText(member.id);
+  const { close } = dialog(`${roleTitles[role.role]} Covers · ${displayName(member.name)}`,
+    el("label", { className: "entry-field" }, el("span", {}, "Covers"), whole),
+    observed ? el("p", {}, el("strong", {}, "Observed At: "), observed) : null,
+    el("p", { className: "muted small" }, role.role === "observer"
+      ? "Where they can enter observations. They see only their own observations either way."
+      : "Which campuses' teachers and pages this role sees."),
+    campusPart, status,
+    el("div", { className: "dialog-buttons" },
+      el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"),
+      el("button", { type: "button", onClick: async () => {
+        const campuses = whole.value === "whole" ? [] : [...chosen];
+        if (whole.value !== "whole" && !campuses.length) { status.textContent = "Choose at least one campus."; return; }
+        status.textContent = "Saving…";
+        const { error } = await context.supabase.rpc("change_role_covers", { p_role: roles[0].id, p_campuses: campuses });
+        if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+        // The person's other roles of this kind that aren't in the new set go.
+        for (const other of roles.slice(1)) {
+          const kept = campuses.length ? campuses.includes(other.campus_id) : !other.campus_id;
+          if (kept) continue;
+          const { error: removeError } = await context.supabase.from(other.pending ? "pending_roles" : "assignments").delete().eq("id", other.id);
+          if (removeError) { status.textContent = `Couldn't save: ${removeError.message}`; return; }
+        }
         close();
         await context.reload();
-      } }, "Remove This Role…"));
+      } }, "Save")));
+}
+
+/// Same Person As: choose the other record this person is; everything moves to one record (the
+/// one with an email is kept).
+function openSamePerson(member, context) {
+  const others = context.members.filter((m) => m.id !== member.id && !(member.email && m.email));
+  const search = el("input", { type: "search", placeholder: "Search People", "aria-label": "Search People" });
+  const host = el("div");
+  const status = el("p", { className: "muted", role: "status" });
+  let close = () => {};
+  const fill = () => {
+    const query = search.value.trim().toLowerCase();
+    const shown = others.filter((m) => !query || m.name.toLowerCase().includes(query) || m.email.includes(query));
+    host.replaceChildren(shown.length
+      ? table([{ title: "Name" }, { title: "Roles" }, { title: "Status" }], shown.map((m) => ({
+        cells: [displayName(m.name), m.roles.map((r) => `${roleTitles[r.role]} · ${placeText(r)}`).join("; "), statusTitles[statusOf(m)]],
+        onSelect: async () => {
+          if (!confirm(`Merge ${displayName(member.name)} and ${displayName(m.name)}? Their roles, observations, feedback cycles, and messages become one person's, and future uploads with either spelling go to them. This can't be undone.`)) return;
+          status.textContent = "Merging…";
+          const { error } = await context.supabase.rpc("merge_people", { p_keep: m.id, p_drop: member.id });
+          if (error) { status.textContent = `Couldn't merge: ${error.message}`; return; }
+          close();
+          await context.reload();
+        },
+        hint: "Merges them",
+      })), { limit: 20 })
+      : el("p", { className: "muted" }, "Only someone without an email can be merged with someone who has one."));
+  };
+  search.addEventListener("input", fill);
+  fill();
+  ({ close } = dialog(`${displayName(member.name)} Is the Same Person As…`, search, host, status,
+    el("div", { className: "dialog-buttons" }, el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"))));
+}
+
+/// Add Emails: everyone waiting for an email, each with a field.
+function openAddEmails(waiting, context) {
+  const inputs = new Map();
+  const rows = waiting.map((m) => {
+    const input = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org", "aria-label": `${displayName(m.name)}'s work email` });
+    inputs.set(m.id, input);
+    return el("label", { className: "entry-field" },
+      el("span", {}, displayName(m.name), el("span", { className: "muted small" }, ` · ${m.roles.map((r) => `${roleTitles[r.role]} · ${placeText(r)}`).join("; ")}`)), input);
   });
-  const { close } = dialog(displayName(member.name),
-    el("p", { className: "muted" }, `${member.email} · ${member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
-    ...roles, status,
+  const status = el("p", { className: "muted", role: "status" });
+  const { close } = dialog("Add Emails",
+    el("p", { className: "muted" }, "Each person you give an email can sign in with it and a code, and sees what their roles allow. Leave a field empty to skip that person."),
+    el("div", { className: "add-emails" }, rows), status,
     el("div", { className: "dialog-buttons" },
-      el("button", { type: "button", className: "secondary", onClick: () => { close(); openRoleEditor(context, member); } }, "Add Role…"),
-      el("button", { type: "button", onClick: async () => { close(); await context.reload(); } }, "Done")));
+      el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"),
+      el("button", { type: "button", onClick: async () => {
+        const typed = [...inputs].map(([id, input]) => [id, input.value.trim().toLowerCase()]).filter(([, email]) => email);
+        const bad = typed.filter(([, email]) => !isEmail(email));
+        if (bad.length) { status.textContent = `${bad.length} ${bad.length === 1 ? "email isn't" : "emails aren't"} complete.`; return; }
+        const failures = [];
+        for (const [index, [id, email]] of typed.entries()) {
+          status.textContent = `Saving ${index + 1} of ${typed.length}…`;
+          const { error } = await context.supabase.rpc("merge_into_email", { p_person: id, p_email: email });
+          if (error) failures.push(`${displayName(waiting.find((m) => m.id === id)?.name ?? "")}: ${error.message}`);
+        }
+        if (failures.length) { status.textContent = `Couldn't save: ${failures.join("; ")}`; return; }
+        close();
+        await context.reload();
+      } }, "Save")));
+}
+
+/// A user list (CSV) of everyone waiting for an email with everything but the emails filled in,
+/// for Upload User List.
+function downloadMissingEmails(waiting) {
+  const field = (text) => (/[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
+  const rows = [["Name", "Email", "Role", "Campus", "Employee ID"],
+    ...waiting.flatMap((m) => m.roles.filter((r) => r.pending).map((r) => [m.name, "", roleTitles[r.role], r.campuses?.name ?? "", r.role === "teacher" ? r.employee_id ?? "" : ""]))];
+  const csv = "﻿" + rows.map((row) => row.map(field).join(",")).join("\r\n");
+  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "People Missing Emails.csv" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+/// Roles: what each role is for and sees, its switches' defaults, and the pages by role
+/// (from roles.js, the rules the pages use).
+const purposes = {
+  super_admin: "Runs Observation Hub: sets up districts and regional users. An observer in every district.",
+  regional_user: "An education service center: totals for chosen districts or a whole region, with teachers only when Teacher Data is on.",
+  district_admin: "Runs the district: imports data, manages people, and changes every setting.",
+  district_user: "Sees every campus's pages, read only.",
+  campus_user: "A principal or campus leader: their campus's pages and teachers (or one teacher's), and assigns follow-up.",
+  instructional_coach: "Their campus's (or one teacher's) observations and feedback cycles; takes follow-ups.",
+  observer: "Enters observations at their campus (or for one teacher) and sees their own.",
+  teacher: "Their own released observations and feedback. Never their tier or private notes.",
+};
+
+function openRolesGuide() {
+  const sample = (role) => ({ role, campuses: ["campus_user", "instructional_coach", "observer"].includes(role) ? { name: "Their Campus" } : null,
+    employee_id: role === "teacher" ? "ID" : null });
+  const sees = (role) => effectiveAccess([sample(role)]).find((l) => l.title === "Observations")?.value ?? "None";
+  const cards = sectionOrder.map((role) => el("section", { className: "role-card" },
+    el("h4", {}, roleTitles[role]), el("p", {}, purposes[role]),
+    el("p", { className: "muted small" }, `Sees: ${sees(role)}`),
+    applicableSwitches(role).length ? el("p", { className: "muted small" },
+      `Switches: ${applicableSwitches(role).map((s) => `${s.title} ${switchDefault(s.key, role) ? "On" : "Off"}`).join(", ")}`) : null));
+  const pages = [["At a Glance, Trends, Look-Fors, Data Table", "trends"], ["T-TESS Pages (with the T-TESS switch)", "ttessTrends"],
+    ["Leader Board, Campus Profile, Coverage", "leaderBoard"], ["Teacher Profile", "teacherProfile"], ["Observer Profile", "observerProfile"],
+    ["Feedback Cycles", "feedbackCycles"], ["My Observations", "myObservations"], ["Inbox", "inbox"], ["People", "people"]];
+  const roles = ["district_admin", "district_user", "campus_user", "instructional_coach", "observer", "teacher"];
+  const accessFor = (role) => roleAccess([{ role, districts: { tea_number: "000000" }, campuses: sample(role).campuses, employee_id: sample(role).employee_id }], "000000", null);
+  const accesses = roles.map(accessFor);
+  const grid = table([{ title: "Page" }, ...roles.map((r) => ({ title: roleTitles[r] }))],
+    pages.map(([title, key]) => ({ cells: [title, ...accesses.map((a) => {
+      if (!pageAllowed(key, a)) return "–";
+      return key === "observerProfile" && a.seesOnlyOwnObserverProfile ? "Their Own" : "✓";
+    })] })), { limit: null });
+  const { close } = dialog("Roles", ...cards,
+    el("h4", {}, "Pages by Role"), grid,
+    el("p", { className: "muted small" }, "Someone with several roles gets the most any of them gives, each switch within its own role's campus or teachers. A teacher never sees their own tier."),
+    el("div", { className: "dialog-buttons" }, el("button", { type: "button", onClick: () => close() }, "Done")));
 }
 
 /// Adds a person with a role, or another role for someone on the list: the role, what it
-/// covers (the whole district, a campus, or one teacher), and its switches.
+/// covers (the whole district, a campus, or one teacher; for regional users this district or
+/// the whole region), and its switches. Teachers are chosen by name and campus.
 function openRoleEditor(context, member) {
   const email = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org" });
   const name = el("input", { type: "text", placeholder: "Last, First" });
-  const role = el("select", {}, districtRoles.map((r) => el("option", { value: r, selected: r === "campus_user" }, roleTitles[r])));
+  const roleChoices = [...(context.isSuperAdmin ? ["regional_user"] : []), ...districtRoles];
+  const role = el("select", {}, roleChoices.map((r) => el("option", { value: r, selected: r === "campus_user" }, roleTitles[r])));
   const covers = el("select", {});
   const campus = el("select", {}, context.campuses.map((c) => el("option", { value: c.id }, c.name)));
-  const employee = el("input", { type: "text", placeholder: "Employee ID" });
+  // Teachers in the data and on the roster, chosen by name and campus (or an ID typed in).
+  const teachers = knownTeachers(context.data);
+  const listID = `teachers-${Math.random().toString(36).slice(2)}`;
+  const employee = el("input", { type: "text", list: listID, placeholder: "Name, campus, or employee ID" });
+  const teacherList = el("datalist", { id: listID }, teachers.map((t) => el("option", { value: t.employeeID }, `${displayName(t.name)} · ${t.campus || "No Campus"}`)));
+  const chosenTeacher = el("p", { className: "muted small" });
+  employee.addEventListener("input", () => {
+    const teacher = teachers.find((t) => t.employeeID === employee.value.trim());
+    chosenTeacher.textContent = teacher ? `${displayName(teacher.name)} · ${teacher.campus || "No Campus"} · ${teacher.employeeID}` : "";
+    if (teacher && role.value === "teacher") {
+      if (!member && !name.value.trim()) name.value = teacher.name;
+      const match = context.campuses.find((c) => c.name === teacher.campus);
+      if (match) campus.value = match.id;
+    }
+  });
   const switchHost = el("div", { className: "entry-grid" });
   const settingsChosen = {};
   const coversField = el("label", { className: "entry-field" }, el("span", {}, "Covers"), covers);
   const campusField = el("label", { className: "entry-field" }, el("span", {}, "Campus"), campus);
-  const employeeField = el("label", { className: "entry-field" }, el("span", {}, "Employee ID"), employee);
+  const employeeField = el("label", { className: "entry-field" }, el("span", {}, "Teacher"), employee, teacherList, chosenTeacher);
   const status = el("p", { className: "muted", role: "status" });
+  const region = context.district.esc_region;
 
   function refresh() {
     const r = role.value;
-    const choices = r === "teacher" ? [] : ["campus_user", "observer", "instructional_coach"].includes(r) ? ["district", "campus", "teacher"] : ["district"];
+    const choices = r === "teacher" ? [] : r === "regional_user" ? ["district", ...(region != null ? ["region"] : [])]
+      : ["campus_user", "observer", "instructional_coach"].includes(r) ? ["district", "campus", "teacher"] : ["district"];
     const current = covers.value;
     covers.replaceChildren(...choices.map((c) => el("option", { value: c, selected: c === current || (c === "campus" && !choices.includes(current)) },
-      { district: "Whole District", campus: "A Campus", teacher: "One Teacher" }[c])));
+      { district: r === "regional_user" ? "This District" : "Whole District", campus: "A Campus", teacher: "One Teacher", region: `Every District in Region ${region}` }[c])));
     coversField.hidden = choices.length <= 1;
     campusField.hidden = !(r === "teacher" || covers.value === "campus");
     employeeField.hidden = !(r === "teacher" || covers.value === "teacher");
-    employeeField.querySelector("span").textContent = r === "teacher" ? "Their Employee ID" : "Teacher's Employee ID";
+    employeeField.querySelector("span").textContent = r === "teacher" ? "Teacher (Their Employee ID)" : "Teacher Covered";
     switchHost.replaceChildren(...applicableSwitches(r).map((s) => el("label", { className: "entry-field" }, el("span", { title: s.explanation }, s.title),
       switchSelect(settingsChosen[s.key], r, s.key, (value) => { settingsChosen[s.key] = value; }))));
   }
@@ -191,11 +519,12 @@ function openRoleEditor(context, member) {
           email: (member?.email ?? email.value).trim().toLowerCase(), name: (member?.name ?? name.value).trim(),
           role: role.value, district_id: context.district.id,
         };
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(entry.email)) { status.textContent = "Enter their work email."; return; }
+        if (!isEmail(entry.email)) { status.textContent = "Enter their work email."; return; }
         if (!entry.name) { status.textContent = "Enter their name as Last, First."; return; }
         const r = role.value;
+        if (r === "regional_user" && covers.value === "region") { delete entry.district_id; entry.esc_region = region; }
         if (r === "teacher" || covers.value === "teacher") {
-          if (!employee.value.trim()) { status.textContent = "Enter the employee ID."; return; }
+          if (!employee.value.trim()) { status.textContent = "Choose the teacher or enter the employee ID."; return; }
           entry.employee_id = employee.value.trim();
         }
         if ((r === "teacher" || covers.value === "campus") && campus.value) entry.campus_id = campus.value;
@@ -208,8 +537,22 @@ function openRoleEditor(context, member) {
       } }, "Save")));
 }
 
-/// Upload User List: read a CSV or Excel file, show what it would do, then save.
+/// Everyone who can be observed: teachers in the data and on the roster (the app's observableTeachers).
+function knownTeachers(data) {
+  const byID = new Map();
+  for (const o of [...(data?.observations ?? []), ...(data?.ttess ?? [])]) {
+    if (o.employeeID && !byID.has(o.employeeID)) byID.set(o.employeeID, { employeeID: o.employeeID, name: o.teacher || o.employeeID, campus: o.school ?? "" });
+  }
+  for (const entry of data?.settings?.roster ?? []) {
+    if (entry.employeeID && !byID.has(entry.employeeID)) byID.set(entry.employeeID, { employeeID: entry.employeeID, name: entry.name || entry.employeeID, campus: entry.campus ?? "" });
+  }
+  return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/// Upload User List: read a CSV or Excel file, show what it would do, then save. The file is
+/// compared with people's active roles; a row for someone waiting claims them and starts them.
 function openUpload(context) {
+  const activeMembers = context.members.filter((m) => m.email).map((m) => ({ ...m, roles: m.roles.filter((r) => !r.pending) })).filter((m) => m.roles.length);
   const input = el("input", { type: "file", accept: ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const result = el("div");
   const status = el("p", { className: "muted", role: "status" });
@@ -231,7 +574,7 @@ function openUpload(context) {
     try {
       const rows = await fileRows(file);
       preview = previewUserList(rows, {
-        district: context.district, campuses: context.campuses, members: context.members,
+        district: context.district, campuses: context.campuses, members: activeMembers,
         campusMatches: Object.assign({}, ...(context.settings.copies ?? []).map((c) => c.campusMatches ?? {})),
       });
     } catch (error) {
@@ -254,7 +597,7 @@ function openUpload(context) {
   };
   const { close } = dialog("Upload User List",
     el("p", { className: "muted" }, "A CSV or Excel file with one row per person per role: Name (Last, First), Email, Role, Campus (TEA numbers or names; separate several with semicolons), Employee ID for teachers, Teacher IDs to cover particular teachers, and Yes, No, or Default for each switch (a blank keeps what's set now)."),
-    el("p", { className: "muted" }, "Saving adds and updates only: people not in the file keep their roles until you remove them."),
+    el("p", { className: "muted" }, "Saving adds and updates only: people not in the file keep their roles until you remove them. A row for someone waiting for an email gives them that email and starts their roles."),
     el("div", { className: "entry-top" }, input, el("span", { className: "spacer" }), el("button", { type: "button", className: "link", onClick: template }, "Download Template…")),
     result, status,
     el("div", { className: "dialog-buttons" }, el("button", { type: "button", className: "secondary", onClick: () => close() }, "Close"), save));

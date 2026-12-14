@@ -28,6 +28,21 @@ export function displayName(name) {
   }).join(", ");
 }
 
+/// Who an observation counts for on the Leader Board (the app's LeadershipBoard): a leader who
+/// is a person (`personID`) gets every observation they own, however it's spelled, and never
+/// one someone else owns under their name; other observations count by observer name.
+export function leaderMatcher(leaders = []) {
+  const key = (name) => displayName(name).trim().toLowerCase();
+  const byPerson = new Map(leaders.filter((l) => l.personID).map((l) => [String(l.personID).toLowerCase(), l.name]));
+  const personNames = new Set(leaders.filter((l) => l.personID).map((l) => key(l.name)));
+  return (o) => {
+    const owner = o.ownerID ? String(o.ownerID).toLowerCase() : null;
+    if (!owner) return o.observer;
+    if (byPerson.has(owner)) return byPerson.get(owner);
+    return personNames.has(key(o.observer)) ? `\u0001${o.observer}` : o.observer;
+  };
+}
+
 /// "Last, First" → "First Last", for cards.
 export function firstLast(name) {
   const shown = displayName(name);

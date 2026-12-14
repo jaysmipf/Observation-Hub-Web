@@ -77,3 +77,114 @@ export function pageAllowed(key, access) {
   if (dashboards.has(key)) return access.hasRole && !access.isTeacherOnly;
   return false;
 }
+
+// MARK: Effective Access
+
+const titles = {
+  super_admin: "Super Admin", regional_user: "Regional User", district_admin: "District Admin", district_user: "District User",
+  campus_user: "Campus User", observer: "Observer", instructional_coach: "Instructional Coach", teacher: "Teacher",
+};
+const switchTitles = { ttess: "T-TESS", feedback_cycles: "Feedback Cycles", leader_board_numbers: "Leader Board Numbers", all_observer_profiles: "All Observer Profiles" };
+
+/// A switch's default for a role (the app's RoleSwitch.defaultValue).
+function switchDefaultFor(key, role) {
+  if (["ttess", "leader_board_numbers", "all_observer_profiles"].includes(key)) return ["district_admin", "district_user", "campus_user"].includes(role);
+  if (key === "feedback_cycles") return role !== "regional_user";
+  return false;
+}
+
+/// Whether a switch means anything for a role (the app's RoleSwitch.applicable).
+function hasSwitch(role, key) {
+  if (role === "super_admin") return false;
+  if (role === "regional_user") return ["teacher_data", "ttess", "feedback_cycles"].includes(key);
+  if (role === "teacher") return ["ttess", "feedback_cycles"].includes(key);
+  return ["ttess", "feedback_cycles", "leader_board_numbers", "all_observer_profiles"].includes(key);
+}
+
+const allows = (r, key) => r[key] ?? switchDefaultFor(key, r.role);
+const unique = (values) => [...new Set(values)];
+const joinList = (values) => new Intl.ListFormat(undefined, { type: "conjunction" }).format(unique(values));
+
+/// What a role reads of the district's teachers: "Whole District", a campus, one teacher, or null.
+function readScope(r) {
+  if (["super_admin", "district_admin", "district_user"].includes(r.role)) return "Whole District";
+  if (["campus_user", "instructional_coach"].includes(r.role)) return r.employee_id ? `Teacher ${r.employee_id}` : r.campuses?.name ?? "Whole District";
+  if (r.role === "regional_user") return allows(r, "teacher_data") ? "Whole District" : null;
+  return null;
+}
+
+function scopes(roles) {
+  const all = roles.map(readScope).filter(Boolean);
+  return all.includes("Whole District") ? ["Whole District"] : unique(all).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function overrideNote(key, relevant, on, isAdmin) {
+  const off = relevant.filter((r) => r[key] === false);
+  if (!off.length || (!isAdmin && !on.length)) return null;
+  return `Off on ${joinList(off.map((r) => titles[r.role]))}, but on from ${isAdmin ? "being an admin" : joinList(on.map((r) => titles[r.role]))}.`;
+}
+
+/// What a person gets in a district from all their active roles together, and which role gives
+/// each (the app's EffectiveAccess): the most access wins, each switch within its own role's
+/// campus or teachers; a teacher never sees their own tier. Roles are `assignments` rows.
+export function effectiveAccess(roles) {
+  const lines = [];
+  const named = (list) => joinList(list.map((r) => titles[r.role]));
+  const adminRoles = roles.filter((r) => ["super_admin", "district_admin"].includes(r.role));
+  const isAdmin = adminRoles.length > 0;
+  if (isAdmin) lines.push({ title: "Manage", value: "Imports, People, and Settings", source: named(adminRoles) });
+
+  const readers = roles.filter((r) => readScope(r));
+  const parts = scopes(readers);
+  let sources = readers;
+  const observerRoles = roles.filter((r) => r.role === "observer");
+  const teacherRoles = roles.filter((r) => r.role === "teacher");
+  if (observerRoles.length && !parts.includes("Whole District")) { parts.push("Their Own"); sources = sources.concat(observerRoles); }
+  if (teacherRoles.length && !parts.includes("Whole District")) { parts.push("Their Own Classroom (Released)"); sources = sources.concat(teacherRoles); }
+  if (!parts.length && roles.some((r) => r.role === "regional_user" && !allows(r, "teacher_data"))) {
+    parts.push("Totals Without Teachers");
+    sources = sources.concat(roles.filter((r) => r.role === "regional_user"));
+  }
+  lines.push({ title: "Observations", value: parts.length ? joinList(parts) : "None", source: sources.length ? named(sources) : null });
+
+  for (const key of ["ttess", "feedback_cycles"]) {
+    const relevant = roles.filter((r) => hasSwitch(r.role, key) && (readScope(r) || r.role === "teacher"));
+    const on = relevant.filter((r) => allows(r, key));
+    let values = scopes(on.filter((r) => readScope(r)));
+    if (on.some((r) => r.role === "teacher") && !values.includes("Whole District")) values.push("Their Own Classroom (Released)");
+    if (isAdmin) values = ["Whole District"];
+    lines.push({ title: switchTitles[key], value: values.length ? joinList(values) : "None",
+      source: isAdmin ? named(adminRoles) : on.length ? named(on) : null, note: overrideNote(key, relevant, on, isAdmin) });
+  }
+
+  const boardRoles = roles.filter((r) => ["district_user", "campus_user", "instructional_coach"].includes(r.role));
+  const numbersOn = boardRoles.filter((r) => allows(r, "leader_board_numbers"));
+  const campusRoles = roles.filter((r) => ["campus_user", "instructional_coach"].includes(r.role));
+  const ownCampuses = unique(campusRoles.map((r) => r.campuses?.name).filter(Boolean)).sort();
+  if (isAdmin || boardRoles.length) {
+    const line = isAdmin ? { value: "Every Campus", source: named(adminRoles) }
+      : numbersOn.length ? { value: "Every Campus", source: named(numbersOn) }
+      : ownCampuses.length ? { value: `${joinList(ownCampuses)} (Ranks Only for Others)`, source: named(campusRoles) }
+      : { value: "Ranks Only", source: null };
+    lines.push({ title: "Leader Board Numbers", ...line, note: overrideNote("leader_board_numbers", boardRoles, numbersOn, isAdmin) });
+  }
+
+  const whole = roles.filter((r) => ["super_admin", "district_admin", "district_user"].includes(r.role) || (r.role === "regional_user" && allows(r, "teacher_data")));
+  const profilesOn = campusRoles.filter((r) => allows(r, "all_observer_profiles"));
+  const isObserver = roles.some((r) => ["super_admin", "observer"].includes(r.role));
+  if (whole.length || campusRoles.length || isObserver) {
+    const every = whole.concat(profilesOn);
+    lines.push({ title: "Observer Profiles",
+      value: every.length ? "Every Observer" : isObserver ? "Their Own (My Profile)" : "None",
+      source: every.length ? named(every) : isObserver ? named(observerRoles) : null,
+      note: whole.length ? null : overrideNote("all_observer_profiles", campusRoles, profilesOn, false) });
+  }
+
+  if (isObserver) {
+    const places = observerRoles.map((r) => (r.employee_id ? `Teacher ${r.employee_id}` : r.campuses?.name ?? "Whole District"));
+    const value = roles.some((r) => r.role === "super_admin") || places.includes("Whole District") ? "Whole District" : joinList(places);
+    lines.push({ title: "Enters Observations", value, source: named(roles.filter((r) => ["super_admin", "observer"].includes(r.role))) });
+  }
+  if (teacherRoles.length) lines.push({ title: "Their Own Tier", value: "Never", source: "Teacher" });
+  return lines;
+}

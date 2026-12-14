@@ -6,7 +6,7 @@
 import { el, info } from "./ui.js";
 import { networkDays, holidayDays, addDays, grainNames } from "./metrics.js";
 import { hasNoScores } from "./data.js";
-import { displayName, firstLast } from "./names.js";
+import { displayName, firstLast, leaderMatcher } from "./names.js";
 import { showsLeaderBoardNumbers } from "./roles.js";
 
 const rankings = [
@@ -91,8 +91,9 @@ function leaders(campus, start, end, settings, observations, ttess) {
   const boardGoal = (settings.leaderWeeklyGoal ?? 8) * days / 5;
   const key = (name) => displayName(name).trim().toLowerCase();
   const inRange = (date) => date && date >= start && date < end;
-  const counted = (name) => observations.filter((o) => o.school === campus && key(o.observer) === key(name) && !hasNoScores(o) && inRange(o.date)).length;
-  const ttessCount = (name) => ttess.filter((t) => t.school === campus && key(t.observer) === key(name) && inRange(t.date)).length;
+  const observerOf = leaderMatcher(settings.leaders);
+  const counted = (name) => observations.filter((o) => o.school === campus && key(observerOf(o)) === key(name) && !hasNoScores(o) && inRange(o.date)).length;
+  const ttessCount = (name) => ttess.filter((t) => t.school === campus && key(observerOf(t)) === key(name) && inRange(t.date)).length;
   const cards = list.map((leader) => {
     const share = leader.timeShare ?? 1;
     // Rounded up to whole observations, like the app (22.4 already needs 23 to meet).

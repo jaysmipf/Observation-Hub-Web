@@ -5,7 +5,7 @@
 
 import { buckets, routinePeriods, grainNames, startOfDay } from "./metrics.js";
 import { hasNoScores } from "./data.js";
-import { displayName } from "./names.js";
+import { displayName, leaderMatcher } from "./names.js";
 
 /// "/sample" (which redirects to "/?sample") opens the sample.
 export const isSample = typeof location !== "undefined"
@@ -76,6 +76,7 @@ export function sampleRanking(data, remoteCounts = () => null) {
   const leaders = data.settings.leaders ?? [];
   if (!leaders.length) return null;
   const key = (name) => displayName(name).trim().toLowerCase();
+  const observerOf = leaderMatcher(leaders);
   const boards = [];
   for (const { grain, latest } of rankingPeriods(data)) {
     const counts = new Map();
@@ -88,7 +89,7 @@ export function sampleRanking(data, remoteCounts = () => null) {
       }
     } else {
       for (const o of latest.observations) {
-        const place = `${key(o.observer)}|${o.school}`;
+        const place = `${key(observerOf(o))}|${o.school}`;
         counts.set(place, (counts.get(place) ?? 0) + 1);
       }
     }

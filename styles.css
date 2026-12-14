@@ -392,6 +392,11 @@ button.destructive { color: #d70015; }
 .role-card { border-top: 1px solid var(--line); padding: 12px 0; }
 .role-card h4 { margin: 0 0 8px; }
 .role-card .link { margin-top: 8px; }
+.effective-access { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 8px; }
+.effective-access dt { font-weight: 600; }
+.effective-access dd { margin: 0; }
+.add-emails { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.card.attention .setting + .setting { border-top: 1px solid var(--line); padding-top: 12px; }
 dialog.observation-sheet details { margin: 8px 0; }
 dialog.observation-sheet summary { cursor: pointer; font-weight: 600; }
 .card-title input[type="search"] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }

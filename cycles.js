@@ -183,6 +183,14 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
   // The person's own open cycles first (all of them, whatever this page's filters say).
   const required = actionRequiredCard(all, { data, changed });
   if (required) page.append(required);
+  // Admins: open cycles assigned to someone who can't sign in yet (waiting for an email or Activate).
+  const waitingIDs = new Set((data.waitingPeople ?? []).map((p) => String(p.personID).toLowerCase()));
+  const stuck = waitingIDs.size ? all.filter((r) => r.status !== "Complete" && r.cycle?.assignedTo && waitingIDs.has(String(r.cycle.assignedTo).toLowerCase())) : [];
+  if (stuck.length) {
+    const people = new Set(stuck.map((r) => String(r.cycle.assignedTo).toLowerCase())).size;
+    page.append(el("section", { className: "card notice" },
+      el("p", {}, `${stuck.length.toLocaleString()} open ${stuck.length === 1 ? "cycle is" : "cycles are"} assigned to ${people === 1 ? "someone who" : `${people.toLocaleString()} people who`} can't sign in yet. Add their emails on People, or reassign them.`)));
+  }
 
   page.append(el("div", { className: "headline-row" },
     headline("Delayed", delayed.toLocaleString(), { caption: "Feedback or follow-up waiting longer than 2 school days" }),
