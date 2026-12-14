@@ -76,7 +76,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
       const { observations: _o, ttess: _t, ...cursor } = kept.cursor;
       kept = { ...kept, observations: {}, ttess: {}, cursor, owners: 1 };
     }
-    const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes, waiting] = await Promise.all([
+    const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes, waiting, people] = await Promise.all([
       regional ? fetchRegional(supabase, "regional_observations", district.id, kept.cursor.observations)
         : fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, observer_person_id, payload", district.id, { since: kept.cursor.observations }),
       regional ? fetchRegional(supabase, "regional_ttess", district.id, kept.cursor.ttess)
@@ -95,12 +95,14 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
         ? fetchRows(supabase, "pending_roles", "id, updated_at, role, person_id, people!pending_roles_person_id_fkey(name, email)", district.id)
           .then((rows) => rows.map((row) => ({ personID: row.person_id, role: row.role, name: row.people?.name ?? "", hasEmail: !!row.people?.email })))
         : Promise.resolve([]),
+      // Who cycles can be assigned to, by name, for "Assigned To" in lists (none for roles that can't read them).
+      supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data }) => data ?? [], () => []),
     ]);
     const cursor = { ...kept.cursor };
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes, waiting };
+    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes, waiting, people };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);

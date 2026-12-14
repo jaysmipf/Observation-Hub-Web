@@ -174,6 +174,27 @@ export function openObservation(o) {
       });
   }
 
+  // The feedback cycle this observation started: who it's assigned to, where it stands, and a way to open it.
+  const data = context.data?.();
+  const rawCycle = o.rowID ? (data?.cycles ?? []).find((c) => sameID(c.cycle?.observationRowID, o.rowID)) : null;
+  if (rawCycle && data) {
+    const cycleHost = el("div");
+    body.append(cycleHost);
+    import("./cycles.js").then(({ cycleRecord, cycleStatus, assigneeName }) => import("./metrics.js").then(({ holidayDays }) => {
+      const record = cycleRecord(rawCycle, data.settings);
+      record.status = cycleStatus(record, holidayDays(data.settings), new Date());
+      const facts = [["Assigned To", assigneeName(record, data)], ["Status", record.status],
+        ["Feedback Given", record.feedbackDate ? day(record.feedbackDate) : "Not Yet"], ["Follow-Up", record.followUpDate ? day(record.followUpDate) : "Not Yet"]];
+      cycleHost.replaceChildren(el("h4", {}, "Feedback Cycle"),
+        el("dl", { className: "facts" }, facts.flatMap(([title, value]) => [el("dt", {}, title), el("dd", {}, value)])),
+        el("button", { type: "button", className: "secondary", onClick: async () => {
+          const { openCycle } = await import("./cycledetail.js");
+          openCycle(record, { data, changed: context.changed });
+        } }, "Open Feedback Cycle…"),
+        el("p", { className: "muted small" }, "Who gives the feedback and the follow-up for this observation's action step. The person it's assigned to, the observer, and district admins can change it."));
+    }));
+  }
+
   const status = el("p", { className: "muted", role: "status" });
   const buttons = el("div", { className: "dialog-buttons" });
   if (canRelease(o)) {

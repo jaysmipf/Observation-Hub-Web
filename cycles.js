@@ -6,7 +6,20 @@ import { el, tile, headline, card, info, table, barChart, chartBox, seriesColor 
 import { networkDays, holidayDays, holidaysFor, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
-import { actionRequiredCard } from "./cycledetail.js";
+import { actionRequiredCard, openCycle } from "./cycledetail.js";
+
+/// Who a cycle is assigned to, by name: "Not Assigned", or "Someone Else" when this browser
+/// doesn't have their name. The sample's people are its observers.
+export function assigneeName(record, data) {
+  const id = record.cycle?.assignedTo;
+  if (!id) return record.cycle ? "Not Assigned" : "";
+  const name = data.personNames?.[String(id).toLowerCase()] ?? data.samplePeople?.[String(id).toLowerCase()];
+  return name ? displayName(name) : "Someone Else";
+}
+
+/// The cycle list's search and Open Cycles Only, kept while the page redraws.
+let listSearch = "";
+let openOnly = false;
 
 export const statuses = [
   { key: "In Progress", help: "Waiting for feedback, within 2 school days of the observation" },
@@ -257,6 +270,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
         waiting.map(({ r, waited }) => ({
           cells: [r.teacher, r.campus, r.observer, r.status === "Feedback Delayed" ? "Feedback" : "Follow-Up", String(waited ?? "–")],
           sort: [r.teacher, r.campus, r.observer, r.status, waited ?? -1],
+          onSelect: r.cycle ? () => openCycle(r, { data, changed }) : null, hint: "Opens the feedback cycle",
         })))
       : el("p", { className: "muted" }, "Nothing is delayed.")));
 
@@ -286,14 +300,32 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
   // Every record
   const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "numeric", day: "numeric", year: "2-digit" }) : "–");
   const sorted = [...records].sort((a, b) => (b.observationDate?.getTime() ?? 0) - (a.observationDate?.getTime() ?? 0));
-  page.append(el("section", { className: "card" }, el("h3", {}, "Feedback Cycles"),
-    table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, { title: "Observed" }, { title: "Action Step" },
+  const assignees = new Map(sorted.map((r) => [r, assigneeName(r, data)]));
+  const listHost = el("div");
+  const count = el("span", { className: "muted small" });
+  const fillList = () => {
+    const query = listSearch.trim().toLowerCase();
+    const shown = sorted.filter((r) => (!openOnly || r.status !== "Complete")
+      && (!query || [r.teacher, r.campus, r.observer, assignees.get(r), r.actionStep].some((v) => (v ?? "").toLowerCase().includes(query))));
+    count.textContent = `${shown.length.toLocaleString()} of ${sorted.length.toLocaleString()}`;
+    listHost.replaceChildren(table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, { title: "Assigned To" }, { title: "Observed" }, { title: "Action Step" },
       { title: "Feedback" }, { title: "Follow-Up" }, { title: "Status" }],
-      sorted.map((r) => ({
-        cells: [r.campus, r.teacher, r.observer, shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
-        sort: [r.campus, r.teacher, r.observer, r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
-        tints: r.status.endsWith("Delayed") ? { 7: "late" } : {},
-      })))));
+      shown.map((r) => ({
+        cells: [r.campus, r.teacher, r.observer, assignees.get(r) || "–", shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
+        sort: [r.campus, r.teacher, r.observer, assignees.get(r), r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
+        tints: r.status.endsWith("Delayed") ? { 8: "late" } : {},
+        onSelect: r.cycle ? () => openCycle(r, { data, changed }) : null, hint: "Opens the feedback cycle",
+      }))));
+  };
+  const searchBox = el("input", { type: "search", placeholder: "Search Teacher, Campus, Observer, or Assigned To", "aria-label": "Search Feedback Cycles", value: listSearch });
+  searchBox.addEventListener("input", () => { listSearch = searchBox.value; fillList(); });
+  const openBox = el("input", { type: "checkbox", checked: openOnly, onChange: (e) => { openOnly = e.target.checked; fillList(); } });
+  fillList();
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Feedback Cycles"),
+      info("Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it.")),
+    el("div", { className: "page-actions" }, searchBox, el("label", { className: "check" }, openBox, "Open Cycles Only"), el("span", { className: "spacer" }), count),
+    listHost));
   return page;
 }
 
