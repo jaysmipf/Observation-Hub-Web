@@ -4,7 +4,7 @@
 // scores, action step, feedback, and (for those the database lets read them) private notes;
 // district admins, and an observer for their own, release it to the teacher here.
 
-import { el, table } from "./ui.js";
+import { el, table, info } from "./ui.js";
 import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
@@ -277,25 +277,45 @@ const dimensionNames = {
 const domainNames = { 1: "Planning", 2: "Instruction", 3: "Learning Environment" };
 const ratingNames = ["", "Improvement Needed", "Developing", "Proficient", "Accomplished", "Distinguished"];
 
+/// The app's grouped sheet: a title bar with Done, then white rounded groups on gray (a SwiftUI
+/// grouped Form). `facts` rows are a label and a value; `group` holds anything else.
+function sheet(titleText, id) {
+  const dialog = el("dialog", { className: "observation-sheet grouped", "aria-labelledby": id });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const header = el("header", { className: "sheet-header" },
+    el("h3", { id }, titleText), el("button", { type: "button", onClick: close }, "Done"));
+  dialog.addEventListener("cancel", close);
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
+  return { dialog, close, header };
+}
+
+function factRows(rows, numeric = false) {
+  return el("dl", { className: "facts" }, rows.flatMap(([title, value]) => [el("dt", {}, title), el("dd", { className: numeric ? "number" : null }, value)]));
+}
+
+/// A section heading, with an ⓘ explanation when given (the app's section header and InfoButton).
+function sectionTitle(text, explanation = null) {
+  return el("h4", {}, text, explanation ? info(explanation) : null);
+}
+
+const group = (...children) => el("div", { className: "group" }, ...children);
+
 /// One T-TESS evaluation in a dialog: who, when, each dimension's rating by domain.
 function openEvaluation(t) {
-  const dialog = el("dialog", { className: "observation-sheet" });
-  const close = () => { dialog.close(); dialog.remove(); };
+  const { dialog, header } = sheet(firstLast(t.teacher) || "Evaluation", "evaluation-title");
   const body = el("div", { className: "observation-body" });
   const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
     ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"]].filter(([, v]) => v);
-  body.append(el("dl", { className: "facts" }, facts.flatMap(([title, value]) => [el("dt", {}, title), el("dd", {}, value)])));
+  body.append(factRows(facts));
   for (const domain of [1, 2, 3]) {
     const codes = Object.keys(dimensionNames).filter((code) => code.startsWith(`${domain}.`) && t.ratings?.[code] != null);
     if (!codes.length) continue;
-    body.append(el("h4", {}, domainNames[domain]), el("dl", { className: "facts" }, codes.flatMap((code) => {
+    body.append(sectionTitle(domainNames[domain]), el("dl", { className: "facts" }, codes.flatMap((code) => {
       const rating = t.ratings[code];
       return [el("dt", {}, `${code} ${dimensionNames[code]}`), el("dd", { className: "number" }, `${rating} · ${ratingNames[rating] ?? ""}`)];
     })));
   }
-  dialog.append(el("h3", {}, firstLast(t.teacher)), body,
-    el("div", { className: "dialog-buttons" }, el("button", { type: "button", onClick: close }, "Done")));
-  dialog.addEventListener("cancel", close);
+  dialog.append(header, body);
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -326,29 +346,34 @@ function shortTime(text) {
   return match ? `${Number(match[1])}:${match[2]} ${match[3].toUpperCase()}` : text ?? "";
 }
 
+/// What a feedback cycle is, for the ⓘ beside its heading.
+const cycleHelp = "An observation with a next action step starts a feedback cycle: someone gives the teacher feedback on the step, then follows up with another visit. Assigned To is who does both. The person assigned, the observer, and district admins can reassign it.";
+
 /// Opens an observation in a dialog over the page.
 export function openObservation(o) {
-  const dialog = el("dialog", { className: "observation-sheet", "aria-labelledby": "observation-title" });
-  const close = () => { dialog.close(); dialog.remove(); };
+  const { dialog, close, header } = sheet(firstLast(o.teacher) || "Observation", "observation-title");
   const body = el("div", { className: "observation-body" });
   const details = [
     ["Teacher", o.teacher], ["Observer", o.observer], ["Campus", o.school], ["Date", o.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
     ["Time", [o.beginTime, o.endTime].map(shortTime).filter(Boolean).join(" – ")], ["Grade", o.grade], ["Subject", o.subject],
     ["Form", formTitles[o.form] ?? o.form], ["Average", format.score(observationMetrics([o]).average)], ["Released to Teacher", releaseText(o)],
   ].filter(([, value]) => value);
-  body.append(el("dl", { className: "facts" }, details.flatMap(([title, value]) => [el("dt", {}, title), el("dd", {}, value)])));
+  body.append(factRows(details));
 
   const categories = [...new Set(lookFors.map((l) => l.category))];
   for (const category of categories) {
     const scored = lookFors.filter((l) => l.category === category && o.scoreLabels?.[l.name] != null);
     if (!scored.length) continue;
-    body.append(el("h4", {}, category),
-      el("dl", { className: "facts" }, scored.flatMap((l) => [el("dt", {}, l.name), el("dd", { className: "number" }, o.scoreLabels[l.name])])));
+    body.append(sectionTitle(category), factRows(scored.map((l) => [l.name, o.scoreLabels[l.name]]), true));
   }
   const steps = [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])];
-  if (steps.length) body.append(el("h4", {}, steps.length === 1 ? "Next Action Step" : "Action Steps"), el("ul", {}, steps.map((s) => el("li", {}, s))));
-  if (o.entry?.stepHow && o.actionSteps.length) body.append(el("p", { className: "prewrap" }, el("strong", {}, "How: "), o.entry.stepHow));
-  if (o.notes) body.append(el("h4", {}, "Feedback to Teacher"), el("p", { className: "prewrap" }, o.notes));
+  if (steps.length) {
+    body.append(sectionTitle(steps.length === 1 ? "Next Action Step" : "Action Steps"), group(
+      ...steps.map((s) => el("div", { className: "group-row" }, s)),
+      o.entry?.stepHow && o.actionSteps.length
+        ? el("div", { className: "group-row" }, el("span", { className: "muted" }, "How"), el("span", { className: "prewrap" }, o.entry.stepHow)) : null));
+  }
+  if (o.notes) body.append(sectionTitle("Feedback to Teacher"), group(el("div", { className: "group-row prewrap" }, o.notes)));
 
   // Private notes, only for those the database lets read them (the observer and the district's admins).
   const notes = el("div");
@@ -357,8 +382,8 @@ export function openObservation(o) {
     context.supabase.from("private_notes").select("body").eq("target_kind", "observation").eq("target_id", o.rowID).is("deleted_at", null)
       .then(({ data }) => {
         const text = (data ?? []).map((n) => n.body).filter(Boolean).join("\n\n");
-        if (text) notes.replaceChildren(el("h4", {}, "Observation Notes"), el("p", { className: "prewrap" }, text),
-          el("p", { className: "muted" }, "🔒 Private: only the observer and the district's admins see these."));
+        if (text) notes.replaceChildren(sectionTitle("Observation Notes"), group(el("div", { className: "group-row prewrap" }, text)),
+          el("p", { className: "group-footer" }, "🔒 Private: only the observer and the district's admins see these."));
       });
   }
 
@@ -373,20 +398,19 @@ export function openObservation(o) {
       record.status = cycleStatus(record, holidayDays(data.settings), new Date());
       const facts = [["Assigned To", assigneeName(record, data)], ["Status", record.status],
         ["Feedback Given", record.feedbackDate ? day(record.feedbackDate) : "Not Yet"], ["Follow-Up", record.followUpDate ? day(record.followUpDate) : "Not Yet"]];
-      cycleHost.replaceChildren(el("h4", {}, "Feedback Cycle"),
-        el("dl", { className: "facts" }, facts.flatMap(([title, value]) => [el("dt", {}, title), el("dd", {}, value)])),
-        el("button", { type: "button", className: "secondary", onClick: async () => {
+      cycleHost.replaceChildren(sectionTitle("Feedback Cycle", cycleHelp),
+        factRows(facts),
+        group(el("button", { type: "button", className: "group-button", onClick: async () => {
           const { openCycle } = await import("./cycledetail.js");
           openCycle(record, { data, changed: context.changed });
-        } }, "Open Feedback Cycle…"),
-        el("p", { className: "muted small" }, "Who gives the feedback and the follow-up for this observation's action step. The person it's assigned to, the observer, and district admins can change it."));
+        } }, "Open Feedback Cycle…")));
     }));
   }
 
   const status = el("p", { className: "muted", role: "status" });
   const buttons = el("div", { className: "dialog-buttons" });
   if (canRelease(o)) {
-    body.append(el("p", { className: "muted" }, o.entry
+    body.append(el("p", { className: "group-footer" }, o.entry
       ? "The teacher will see it after you release it. A released observation can't be changed."
       : "The observation system's export says this observation isn't viewable yet. Releasing it here shows it to the teacher in Observation Hub, and it stays released whatever later uploads say."));
     const release = el("button", { type: "button", className: "secondary", onClick: async () => {
@@ -428,10 +452,8 @@ export function openObservation(o) {
     } }, "Delete Observation…");
     buttons.prepend(remove);
   }
-  buttons.append(el("button", { type: "button", onClick: close }, "Done"));
-  dialog.append(el("h3", { id: "observation-title" }, firstLast(o.teacher) || "Observation"), body, status, buttons);
-  dialog.addEventListener("cancel", close);
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
+  dialog.append(header, body, status);
+  if (buttons.childElementCount) dialog.append(buttons);
   document.body.append(dialog);
   dialog.showModal();
 }
