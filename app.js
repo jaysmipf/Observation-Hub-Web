@@ -34,6 +34,7 @@ import { displayName } from "./names.js";
 import { supabase } from "./account.js";
 import { observationsPage, evaluationsPage, configureObservations } from "./observe.js";
 import { peoplePage } from "./people.js";
+import { districtSettingsPage } from "./districtsettings.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
 import { sampleClient, seedSample, sampleZone, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
@@ -434,6 +435,10 @@ const pages = [
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => supabaseMode && !state.data.isAllDistricts,
     render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
       isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), rerender: render, rolesChanged: () => refreshSupabase() }) },
+  // District admins and super admins: the app's Settings › Campus Leaders, School Calendar, and Data Rules.
+  { key: "districtSettings", title: "District Settings", section: "Manage", usesFilters: false, hasData: () => true,
+    shown: () => supabaseMode && !state.data.isAllDistricts,
+    render: () => districtSettingsPage({ supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
@@ -503,7 +508,7 @@ const pageIcons = {
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
-  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", settings: "settings", help: "circle-help",
+  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
 };
 
 /// The sidebar shrinks to its icons on wide screens (remembered in this browser); phones keep the drawer.

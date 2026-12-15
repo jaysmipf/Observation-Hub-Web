@@ -580,3 +580,16 @@ dialog.observation-sheet.grouped .group-button { background: none; color: var(--
 dialog.observation-sheet.grouped .group-footer { margin: 6px 4px 0; font-size: 0.8rem; color: var(--muted); }
 dialog.observation-sheet.grouped .dialog-buttons { margin-top: 20px; }
 dialog.observation-sheet.grouped [role="status"]:empty { display: none; }
+
+/* District Settings: rows and add forms in cards, like the app's grouped settings. */
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+.settings-row label { font-weight: 500; }
+.settings-control input.narrow { width: 5em; }
+.settings-footer { color: var(--muted); font-size: 0.85rem; margin: 8px 0 0; }
+.settings-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-add input[type="text"] { min-width: 200px; flex: 1; }
+.settings-list { list-style: none; padding: 0; margin: 0; }
+.settings-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.settings-list li:first-child { border-top: none; }
+.district-settings table td { vertical-align: middle; }
+button.link.destructive { color: #c62828; }
