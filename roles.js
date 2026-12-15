@@ -75,6 +75,8 @@ export function pageAllowed(key, access) {
   if (key === "teacherProfile") return access.seesTeachers;
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
   if (key === "feedbackCycles") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
+  // Teacher Growth and Observer Calibration: whole-district roles (the app's RoleAccess).
+  if (key === "teacherGrowth" || key === "observerCalibration") return access.seesWholeDistrict && !access.seesTotalsOnly;
   if (["campusProfile", "leaderBoard", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;
   if (dashboards.has(key)) return access.hasRole && !access.isTeacherOnly;
   return false;

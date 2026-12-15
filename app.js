@@ -16,6 +16,7 @@ import { documentStatusPage } from "./docstatus.js";
 import { cyclesPage } from "./cycles.js";
 import { atAGlancePage } from "./glance.js";
 import { teacherProfilePage } from "./teacherprofile.js";
+import { teacherGrowthPage, observerCalibrationPage } from "./growth.js";
 import { observerProfilePage, observerAccess } from "./observerprofile.js";
 import { coveragePage } from "./coverage.js";
 import { actionStepsPage } from "./actionsteps.js";
@@ -419,6 +420,12 @@ const pages = [
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
   { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()) }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
+  { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
+    shown: () => !state.data.isAllDistricts,
+    render: () => teacherGrowthPage({ data: state.data, view: state.view, setView, openTeacher, canOpenTeacher: allowedByShares("teacherProfile") }) },
+  { key: "observerCalibration", title: "Observer Calibration", section: "Teachers & Observers", usesFilters: true,
+    hasData: () => state.data.observations.length > 0 || state.data.ttess.length > 0, shown: () => !state.data.isAllDistricts,
+    render: () => observerCalibrationPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
@@ -473,7 +480,7 @@ const pageIcons = {
   inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
-  feedbackCycles: "repeat", coverage: "user-search", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
+  feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
   ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", settings: "settings", help: "circle-help",
 };
 

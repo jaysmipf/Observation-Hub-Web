@@ -502,3 +502,20 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 /* Phones: the drawer is always full; the collapse button isn't needed there. */
 @media (max-width: 760px) { .sidebar-toggle { display: none; } }
 @media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
+
+/* Observer Calibration: higher or lower than everyone (accent, violet), and the diverging bars. */
+td.higher { color: var(--blue); font-weight: 600; }
+td.lower { color: #7b4fc9; font-weight: 600; }
+.farthest { display: grid; gap: 4px; }
+.farthest-row { display: grid; grid-template-columns: minmax(90px, 170px) 1fr 1fr; align-items: center; gap: 0; min-height: 20px; }
+.farthest-name { text-align: right; padding-right: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; }
+.farthest-half { display: flex; align-items: center; gap: 4px; height: 20px; }
+.farthest-half.left { justify-content: flex-end; border-right: 1px solid var(--line); }
+.farthest-half.right { justify-content: flex-start; }
+.farthest-key .right { text-align: right; }
+.farthest-row .gap { grid-column: 2 / 4; text-align: center; }
+.farthest-bar { display: block; height: 12px; min-width: 2px; max-width: calc(100% - 48px); border-radius: 3px; }
+.farthest-bar.above { background: var(--blue); }
+.farthest-bar.below { background: #7b4fc9; }
+.farthest-value { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 520px) { .farthest-row { grid-template-columns: 90px 1fr 1fr; } }

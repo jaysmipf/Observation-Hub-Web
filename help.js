@@ -107,6 +107,14 @@ const articles = [
     ],
   },
   {
+    title: "Teacher Growth and Observer Calibration",
+    body: [
+      "These pages are for people who see the whole district.",
+      "**Teacher Growth** averages each teacher's observations in each week, month, or PM Routine and compares their latest period with the one before. **Trending Down** counts teachers lower in each of their last two periods. Choose how many scored observations a period needs (1+, 2+, 3+). Click a teacher to open their Teacher Profile.",
+      "**Observer Calibration** compares each observer's average with everyone's. **Farthest from Everyone** shows the 10 highest and 10 lowest; the table shows each observer's share of 1s through 4s. Switch to **T-TESS** for ratings 1–5. Observers with only a few observations are left out (choose the minimum). Use it to plan calibration, not to judge observers.",
+    ],
+  },
+  {
     title: "Settings",
     body: [
       "**Display:** Hide Unscored, Hide Unreleased, the campuses shown, and the district colors. When something is hidden, **Some Data Hidden** appears beside the filters.",
