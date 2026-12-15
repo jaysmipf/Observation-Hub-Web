@@ -10,51 +10,51 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=teal">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=80">
+  <link rel="stylesheet" href="styles.css?v=81">
   <script type="importmap">
     {
       "imports": {
-        "./account.js": "./account.js?v=80",
-        "./actionsteps.js": "./actionsteps.js?v=80",
-        "./app.js": "./app.js?v=80",
-        "./campusprofile.js": "./campusprofile.js?v=80",
-        "./config.js": "./config.js?v=80",
-        "./coverage.js": "./coverage.js?v=80",
-        "./cycles.js": "./cycles.js?v=80",
-        "./data.js": "./data.js?v=80",
-        "./datatable.js": "./datatable.js?v=80",
-        "./docstatus.js": "./docstatus.js?v=80",
-        "./filters.js": "./filters.js?v=80",
-        "./glance.js": "./glance.js?v=80",
-        "./help.js": "./help.js?v=80",
-        "./icons.js": "./icons.js?v=80",
-        "./idle.js": "./idle.js?v=80",
-        "./guides.js": "./guides.js?v=80",
-        "./leaderboard.js": "./leaderboard.js?v=80",
-        "./licensing.js": "./licensing.js?v=80",
-        "./lookfors.js": "./lookfors.js?v=80",
-        "./metrics.js": "./metrics.js?v=80",
-        "./names.js": "./names.js?v=80",
-        "./observerprofile.js": "./observerprofile.js?v=80",
-        "./sample.js": "./sample.js?v=80",
-        "./settings.js": "./settings.js?v=80",
-        "./storage.js": "./storage.js?v=80",
-        "./teacherprofile.js": "./teacherprofile.js?v=80",
-        "./growth.js": "./growth.js?v=80",
-        "./theme.js": "./theme.js?v=80",
-        "./trends.js": "./trends.js?v=80",
-        "./ttess.js": "./ttess.js?v=80",
-        "./remote.js": "./remote.js?v=80",
-        "./roles.js": "./roles.js?v=80",
-        "./observe.js": "./observe.js?v=80",
-        "./inbox.js": "./inbox.js?v=80",
-        "./sampledb.js": "./sampledb.js?v=80",
-        "./cycledetail.js": "./cycledetail.js?v=80",
-        "./people.js": "./people.js?v=80",
-        "./userlist.js": "./userlist.js?v=80",
-        "./entryform.js": "./entryform.js?v=80",
-        "./forms.js": "./forms.js?v=80",
-        "./ui.js": "./ui.js?v=80"
+        "./account.js": "./account.js?v=81",
+        "./actionsteps.js": "./actionsteps.js?v=81",
+        "./app.js": "./app.js?v=81",
+        "./campusprofile.js": "./campusprofile.js?v=81",
+        "./config.js": "./config.js?v=81",
+        "./coverage.js": "./coverage.js?v=81",
+        "./cycles.js": "./cycles.js?v=81",
+        "./data.js": "./data.js?v=81",
+        "./datatable.js": "./datatable.js?v=81",
+        "./docstatus.js": "./docstatus.js?v=81",
+        "./filters.js": "./filters.js?v=81",
+        "./glance.js": "./glance.js?v=81",
+        "./help.js": "./help.js?v=81",
+        "./icons.js": "./icons.js?v=81",
+        "./idle.js": "./idle.js?v=81",
+        "./guides.js": "./guides.js?v=81",
+        "./leaderboard.js": "./leaderboard.js?v=81",
+        "./licensing.js": "./licensing.js?v=81",
+        "./lookfors.js": "./lookfors.js?v=81",
+        "./metrics.js": "./metrics.js?v=81",
+        "./names.js": "./names.js?v=81",
+        "./observerprofile.js": "./observerprofile.js?v=81",
+        "./sample.js": "./sample.js?v=81",
+        "./settings.js": "./settings.js?v=81",
+        "./storage.js": "./storage.js?v=81",
+        "./teacherprofile.js": "./teacherprofile.js?v=81",
+        "./growth.js": "./growth.js?v=81",
+        "./theme.js": "./theme.js?v=81",
+        "./trends.js": "./trends.js?v=81",
+        "./ttess.js": "./ttess.js?v=81",
+        "./remote.js": "./remote.js?v=81",
+        "./roles.js": "./roles.js?v=81",
+        "./observe.js": "./observe.js?v=81",
+        "./inbox.js": "./inbox.js?v=81",
+        "./sampledb.js": "./sampledb.js?v=81",
+        "./cycledetail.js": "./cycledetail.js?v=81",
+        "./people.js": "./people.js?v=81",
+        "./userlist.js": "./userlist.js?v=81",
+        "./entryform.js": "./entryform.js?v=81",
+        "./forms.js": "./forms.js?v=81",
+        "./ui.js": "./ui.js?v=81"
       }
     }
   </script>
@@ -122,7 +122,9 @@
         <button id="menu-button" type="button" class="menu-button secondary" aria-controls="sidebar" aria-expanded="false">☰ Menu</button>
         <h2 id="page-title"></h2>
         <span id="sync-status" class="muted small" role="status"></span>
+        <button id="print-button" type="button" class="secondary small" title="Opens the print window. Choose Save as PDF to make a PDF." hidden>Export PDF…</button>
       </header>
+      <p id="print-header" class="print-header" aria-hidden="true"></p>
       <div id="filter-bar" class="filter-bar" hidden></div>
       <p id="filter-summary" class="muted small"></p>
       <p id="error" class="error" role="alert" hidden></p>
@@ -131,6 +133,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=80"></script>
+  <script type="module" src="app.js?v=81"></script>
 </body>
 </html>

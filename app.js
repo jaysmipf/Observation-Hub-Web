@@ -5,7 +5,7 @@
 import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
-import { el, clearCharts } from "./ui.js";
+import { el, clearCharts, resizeCharts } from "./ui.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
 import { dataTablePage } from "./datatable.js";
@@ -459,12 +459,34 @@ function render() {
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;
+  // Every dashboard prints (or saves as a PDF), like the app's Export PDF; not Settings, Help, People, or lists.
+  $("print-button").hidden = !(page.usesFilters || page.key === "leaderBoard") || ["myObservations", "evaluations"].includes(page.key);
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   $("page").replaceChildren(hasData || !page.usesFilters ? page.render() : emptyState());
 }
+
+// MARK: Printing (Export PDF)
+
+/// Before printing: a header with the district and date, every collapsed table opened (exports
+/// include every row, like the app), and charts redrawn at the printed width. Put back afterward.
+let expandedForPrint = [];
+$("print-button").addEventListener("click", () => window.print());
+window.addEventListener("beforeprint", () => {
+  const district = $("district-select").hidden ? $("district-name").textContent : $("district-select").selectedOptions[0]?.textContent;
+  const printed = new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+  $("print-header").textContent = [district, `Printed ${printed}`].filter(Boolean).join(" · ");
+  expandedForPrint = [...$("page").querySelectorAll("button.show-all[aria-expanded='false']")];
+  for (const button of expandedForPrint) button.click();
+  resizeCharts({ printing: true });
+});
+window.addEventListener("afterprint", () => {
+  for (const button of expandedForPrint) if (button.isConnected) button.click();
+  expandedForPrint = [];
+  resizeCharts();
+});
 
 /// Opens a teacher's profile (from a profile's Teachers table).
 function openTeacher(employeeID) {

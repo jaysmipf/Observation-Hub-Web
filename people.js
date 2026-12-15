@@ -448,7 +448,7 @@ function openRolesGuide() {
     pages.map(([title, key]) => ({ cells: [title, ...accesses.map((a) => {
       if (!pageAllowed(key, a)) return "–";
       return key === "observerProfile" && a.seesOnlyOwnObserverProfile ? "Their Own" : "✓";
-    })] })), { limit: null });
+    })] })), { limit: null, csv: false });
   const { close } = dialog("Roles", ...cards,
     el("h4", {}, "Pages by Role"), grid,
     el("p", { className: "muted small" }, "Someone with several roles gets the most any of them gives, each switch within its own role's campus or teachers. A teacher never sees their own tier."),

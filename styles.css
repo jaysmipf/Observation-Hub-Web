@@ -519,3 +519,31 @@ td.lower { color: #7b4fc9; font-weight: 600; }
 .farthest-bar.below { background: #7b4fc9; }
 .farthest-value { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 520px) { .farthest-row { grid-template-columns: 90px 1fr 1fr; } }
+
+/* Below a table: Show All on the left, Export CSV on the right. */
+.table-footer { display: flex; align-items: center; gap: 12px; }
+.table-footer .table-csv { margin-left: auto; margin-top: 6px; font-size: 0.85rem; }
+@media print { .table-footer { display: none; } }
+
+/* Export PDF: the page alone, as the browser prints it (choose Save as PDF). */
+.print-header { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  /* Light colors even when the screen is in dark mode. */
+  :root { background: white; --text: #1d1d1f; --muted: #6e6e73; --card: #ffffff; --page: #ffffff; --line: #e5e5ea; --chip: #e8e8ed; color: var(--text); }
+  body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .layout, .layout.sidebar-collapsed { display: block; }
+  .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, .filter-bar, .sample-banner, #error,
+  details.info, button.show-all, .table-footer { display: none !important; }
+  main { padding: 0; }
+  .print-header { display: block; margin: 0 0 4px; color: var(--muted); font-size: 0.85rem; }
+  .page-header { margin-bottom: 4px; }
+  #filter-summary { margin-top: 0; }
+  .card, .tile { box-shadow: none; border: 1px solid var(--line); }
+  .tile, .chart-box, tr { break-inside: avoid; }
+  /* One card per row on paper, and charts sized to their card (Chart.js's advice for printing). */
+  .card-grid, .card-grid.three { grid-template-columns: 1fr; }
+  .chart-box canvas { max-width: 100% !important; width: 100% !important; }
+  .table-wrap { overflow: visible; }
+  h3 { break-after: avoid; }
+}

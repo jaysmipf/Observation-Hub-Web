@@ -91,7 +91,7 @@ export function teacherGrowthPage({ data, view, setView, openTeacher, canOpenTea
       { caption: `Teachers lower in each of their last two ${noun}s, of ${trends.length.toLocaleString()} compared` }),
     el("div", { className: "tiles" },
       tile("Teachers Compared", trends.length.toLocaleString(), { caption: `Observed in two or more ${noun}s` }),
-      tile("Most Improved", improved[0] ? signed(improved[0].change) : "–", { caption: improved[0] ? improved[0].name : `No teacher rose from their previous ${noun}` }))));
+      tile("Most Improved", improved[0] ? signed(improved[0].change) : "–", { caption: improved[0] ? firstLast(improved[0].name) : `No teacher rose from their previous ${noun}` }))));
 
   const open = canOpenTeacher && openTeacher
     ? (t) => (t.employeeID ? () => openTeacher(t.employeeID) : null) : () => null;
@@ -209,7 +209,7 @@ function farthestChart(rows, noun) {
 }
 
 export function observerCalibrationPage({ data, view, setView }) {
-  const usesTTESS = view.calibrationUsesTTESS && data.ttess.length > 0;
+  const usesTTESS = view.calibrationUsesTTESS === true && data.ttess.length > 0;
   const minimumKey = "observationHubCalibrationMinimum";
   const minimum = stored(minimumKey, 5);
   const noun = usesTTESS ? "evaluations" : "observations";

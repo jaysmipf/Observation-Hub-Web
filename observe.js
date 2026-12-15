@@ -206,7 +206,7 @@ export function observationsPage({ data, rerender }) {
       table([{ title: "Teacher" }, { title: "Date" }, { title: "Campus" }], drafts.map((o) => ({
         cells: [o.teacher || "No Teacher Chosen", day(o.date), o.school], sort: [o.teacher, o.date?.getTime() ?? 0, o.school],
         onSelect: () => open(o), hint: "Opens the draft",
-      })))));
+      })), { csv: false })));
   }
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, scopeMenu, el("span", { className: "muted small" }, observationScopes[scope][1]), el("span", { className: "spacer" }), count),

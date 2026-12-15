@@ -74,6 +74,16 @@ export function clearCharts() {
 }
 
 
+/// Redraws every chart at its box's size (printing changes the page width).
+/// While printing, animation is off so the printout never catches a chart mid-animation.
+export function resizeCharts({ printing = false } = {}) {
+  for (const chart of charts) {
+    chart.options.animation = printing ? false : undefined;
+    chart.resize();
+    chart.update("none");
+  }
+}
+
 /// A chart in a fixed-height box; drawn once the box is on the page.
 export function chartBox(config, height = 280) {
   const canvas = el("canvas", { role: "img", "aria-label": config.label ?? "Chart" });
@@ -191,7 +201,32 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
 /// (a row with onSelect can be clicked, or chosen with Return, to filter or open something).
 /// Long tables show their first 10 rows (in the chosen sort) until Show All, like the app;
 /// pass { limit: null } for tables that expand another way (Metrics by…).
-export function table(columns, rows, { limit = 10 } = {}) {
+/// A cell's text for CSV (cells may be elements).
+const cellText = (cell) => (cell instanceof Node ? cell.textContent : String(cell ?? "")).trim();
+
+/// Saves rows as a CSV file (with a byte-order mark so Excel reads accents), blanks for "–".
+export function downloadCSV(fileName, header, rows) {
+  const quote = (text) => (/[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+  const line = (cells) => cells.map((cell) => { const text = cellText(cell); return quote(text === "–" ? "" : text); }).join(",");
+  const csv = "\uFEFF" + [line(header), ...rows.map(line)].join("\r\n");
+  const safe = fileName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Table";
+  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `${safe}.csv` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+/// The CSV's name: the title of the card the table sits in (the app names exports by card).
+function csvName(node) {
+  const heading = node.closest("section, dialog")?.querySelector("h3, h2");
+  const page = document.getElementById("page-title")?.textContent?.trim();
+  const title = heading?.textContent?.replace("ⓘ", "").trim();
+  return [page, title].filter(Boolean).filter((v, i, all) => all.indexOf(v) === i).join(" - ") || "Table";
+}
+
+/// Options: { limit } (rows before Show All; null for none) and { csv } (false hides Export CSV).
+export function table(columns, rows, { limit = 10, csv = true } = {}) {
   let sortIndex = null;
   let ascending = true;
   let showsAll = false;
@@ -200,6 +235,7 @@ export function table(columns, rows, { limit = 10 } = {}) {
   const bodyCount = rows.filter((r) => !r.total).length;
   const collapses = limit != null && bodyCount > limit;
   const toggle = el("button", { type: "button", className: "link show-all", onClick: () => { showsAll = !showsAll; fill(); } });
+  let ordered = rows;
 
   function fill() {
     const body = rows.filter((r) => !r.total);
@@ -211,6 +247,7 @@ export function table(columns, rows, { limit = 10 } = {}) {
         return ascending ? order : -order;
       });
     }
+    ordered = body;
     const shown = collapses && !showsAll ? body.slice(0, limit) : body;
     toggle.textContent = showsAll ? "▴ Show Fewer" : `▾ Show All ${bodyCount.toLocaleString()}`;
     toggle.setAttribute("aria-expanded", String(showsAll));
@@ -237,5 +274,10 @@ export function table(columns, rows, { limit = 10 } = {}) {
   });
   fill();
   const wrap = el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), tbody));
-  return collapses ? el("div", {}, wrap, toggle) : wrap;
+  if (!csv || !rows.length) return collapses ? el("div", {}, wrap, toggle) : wrap;
+  // Every row, in the order shown (exports always include every row, like the app).
+  const exporter = el("button", { type: "button", className: "link table-csv", title: "Download this table as a CSV file",
+    onClick: (e) => downloadCSV(csvName(e.currentTarget), columns.map((c) => c.title), [...ordered, ...rows.filter((r) => r.total)].map((r) => r.cells)) },
+    "Export CSV");
+  return el("div", {}, wrap, el("div", { className: "table-footer" }, collapses ? toggle : null, exporter));
 }
