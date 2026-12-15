@@ -12,6 +12,7 @@ import { compareValues } from "./filters.js";
 import { firstLast, displayName } from "./names.js";
 import { storage } from "./storage.js";
 import { isMine } from "./cycledetail.js";
+import { assigneeName } from "./cycles.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
 const idPrefix = "APP-";
@@ -154,8 +155,37 @@ function teachers(data) {
 
 /// The teacher's open cycles this person can complete with a follow-up observation.
 function openCycles(data, employeeID, personID, ownID) {
-  return data.cycles.map((raw) => raw.cycle).filter((cycle) => cycle && cycle.teacherEmployeeID === employeeID
-    && !cycle.followUpOn && cycle.observationID !== ownID && isMine(cycle, personID));
+  return data.cycles.filter((raw) => raw.cycle && raw.cycle.teacherEmployeeID === employeeID
+    && !raw.cycle.followUpOn && raw.cycle.observationID !== ownID && isMine(raw.cycle, personID))
+    .sort((a, b) => (b.observationDate ?? 0) - (a.observationDate ?? 0)).map((raw) => raw.cycle);
+}
+
+const dayOf = (value) => (typeof value === "string" ? new Date(`${value}T00:00:00`) : value == null ? null : new Date(value * 1000));
+const sameDay = (a, b) => (a && b ? a.toDateString() === b.toDateString() : !a && !b);
+const sameText = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+
+/// The previous steps grouped into observations (same day and observer), each with its feedback
+/// cycle (same day and step); open cycles of this person's are listed even when older than the
+/// newest steps. Newest first, like the app's PreviousActionSteps.visits.
+function previousVisits(steps, records, keepsUnmatched) {
+  const visits = [];
+  for (const step of steps) {
+    const visit = visits.find((v) => sameDay(v.date, step.date) && sameText(v.observer, step.observer));
+    if (!visit) visits.push({ date: step.date, observer: step.observer, steps: [step.name], record: null });
+    else if (!visit.steps.some((name) => sameText(name, step.name))) visit.steps.push(step.name);
+  }
+  const ordered = [...records].sort((a, b) => Number(keepsUnmatched(b.cycle)) - Number(keepsUnmatched(a.cycle)));
+  for (const record of ordered) {
+    const date = dayOf(record.cycle.observedOn ?? record.observationDate);
+    const visit = visits.find((v) => !v.record && sameDay(v.date, date) && v.steps.some((name) => sameText(name, record.cycle.actionStep)));
+    if (visit) visit.record = record;
+    else if (keepsUnmatched(record.cycle)) {
+      visits.push({ date, observer: record.observer ? displayName(record.observer) : "", steps: [record.cycle.actionStep], record });
+    }
+  }
+  return visits.map((visit, index) => ({ visit, index }))
+    .sort((a, b) => ((b.visit.date?.getTime() ?? 0) - (a.visit.date?.getTime() ?? 0)) || a.index - b.index)
+    .map(({ visit }) => visit);
 }
 
 function latestOf(data, employeeID) {
@@ -273,7 +303,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     gradeSelect.value = record.gradeLevel;
     subjectSelect.value = record.subject;
     title.textContent = firstLast(displayName(teacher.name)) || "New Observation";
-    // A new observation of a teacher with an open cycle of yours is its follow-up, unless unchecked.
+    // A new observation of a teacher with an open cycle of yours follows up on the newest one, unless unchecked.
     const open = openCycles(data, teacher.employeeID, personID, record.id);
     if (open.length) record.entry.followUpCycleID = open[0].id; else delete record.entry.followUpCycleID;
     loadPreviousSteps();
@@ -332,22 +362,42 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     const steps = [...local, ...remote].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
       .filter((s) => { const key = `${s.date?.toDateString()}|${s.name}`; return !seen.has(key) && seen.add(key); }).slice(0, 5);
     previous.hidden = false;
-    const toggles = openCycles(data, employeeID, personID, record.id).map((cycle) => el("label", { className: "check follow-up-toggle" },
-      el("input", { type: "checkbox", checked: record.entry.followUpCycleID === cycle.id, onChange: (event) => {
-        if (event.target.checked) record.entry.followUpCycleID = cycle.id;
-        else if (record.entry.followUpCycleID === cycle.id) delete record.entry.followUpCycleID;
-        loadPreviousSteps();
-        edited();
-      } }),
-      el("span", {}, el("strong", {}, `This Is the Follow-Up to the ${cycle.observedOn ? new Date(`${cycle.observedOn}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : "Earlier"} Observation`),
-        el("div", { className: "muted" }, cycle.actionStep))));
-    previous.replaceChildren(el("h3", {}, "Previous Action Steps"), ...toggles,
-      steps.length
-        ? el("ul", { className: "previous-steps" }, steps.map((s) => el("li", {},
-            el("div", {}, s.name, s.observer ? el("div", { className: "muted" }, s.observer) : null),
-            el("span", { className: "muted" }, s.date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "No Date"))))
-        : el("p", { className: "muted" }, "No action steps yet."),
-      el("p", { className: "muted" }, "The teacher's latest action steps, for reference. A checked follow-up completes that observation's feedback cycle when you submit."));
+    const records = data.cycles.filter((raw) => raw.cycle && raw.cycle.teacherEmployeeID === employeeID && raw.cycle.observationID !== record.id);
+    const canFollowUp = (cycle) => !cycle.followUpOn && isMine(cycle, personID);
+    const visits = previousVisits(steps, records, canFollowUp);
+    const medium = (date) => date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "No Date";
+    const status = (raw) => {
+      const cycle = raw.cycle;
+      const parts = [record.entry.followUpCycleID === cycle.id ? "This observation is its follow-up"
+        : cycle.followUpOn ? `Followed up ${medium(dayOf(cycle.followUpOn))}`
+        : cycle.feedbackOn ? `Feedback given ${medium(dayOf(cycle.feedbackOn))}, waiting on follow-up`
+        : "Feedback not given yet"];
+      if (!cycle.followUpOn) parts.push(isMine({ assignedTo: cycle.assignedTo }, personID) ? "Assigned to you" : `Assigned to ${assigneeName(raw, data)}`);
+      return parts.join(" · ");
+    };
+    const details = (visit) => el("div", { className: "previous-visit" },
+      el("div", {}, el("strong", {}, medium(visit.date)), visit.observer ? el("span", { className: "muted" }, ` ${visit.observer}`) : null),
+      ...visit.steps.map((name) => el("div", {}, name)),
+      visit.record ? el("div", { className: "muted small" }, status(visit.record)) : null);
+    const row = (visit) => {
+      const cycle = visit.record?.cycle;
+      if (!cycle || !canFollowUp(cycle)) return el("li", {}, details(visit));
+      return el("li", {}, el("label", { className: "check follow-up-toggle" },
+        details(visit),
+        el("span", { className: "follow-up-switch" },
+          el("input", { type: "checkbox", checked: record.entry.followUpCycleID === cycle.id, "aria-label": "This observation is the follow-up", onChange: (event) => {
+            if (event.target.checked) record.entry.followUpCycleID = cycle.id;
+            else if (record.entry.followUpCycleID === cycle.id) delete record.entry.followUpCycleID;
+            loadPreviousSteps();
+            edited();
+          } }), "Follow-Up")));
+    };
+    const followable = visits.some((visit) => visit.record && canFollowUp(visit.record.cycle));
+    previous.replaceChildren(el("h3", {}, "Previous Action Steps"),
+      visits.length ? el("ul", { className: "previous-steps" }, visits.map(row)) : el("p", { className: "muted" }, "No action steps yet."),
+      el("p", { className: "muted" }, followable
+        ? "The teacher's latest observations with action steps. If this observation follows up on one, check its Follow-Up box; that completes its feedback cycle when you submit."
+        : "The teacher's latest observations with action steps, for reference."));
   }
 
   // Look-fors

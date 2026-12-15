@@ -21,7 +21,7 @@ const articles = [
     title: "Entering Observations",
     body: [
       "People with the **Observer** role enter observations in **Observations** (in the app too). **+ New Observation** opens TEA's form: choose the teacher, and the form, grade, and subject fill in from their latest observation (change any of them). The start time is now and the end time 15 minutes later; both can be changed.",
-      "**Previous Action Steps** shows the teacher's five latest action steps with their dates and observers, for reference. Nothing is recorded about them here.",
+      "**Previous Action Steps** lists the teacher's latest observations with action steps, newest first: date, observer, the steps, and each one's feedback cycle (feedback given, follow-up, who it's assigned to). Open cycles of yours appear even when they're older.",
       "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; with the companion guide shown, its descriptions are the choices (click one, with N/A beside them); **Show the companion guide** at the top switches to plain N/A 1–4 buttons. **Classroom Culture** is on the forms when the district uses it.",
       "If there is one, choose **one next action step** (optional) from the form's action step guide (its \"how\" shows below), or **Write My Own** as what to do and how.",
       "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them.",
@@ -44,7 +44,7 @@ const articles = [
       "Statuses count school days: **In Progress**, then **Feedback Delayed** 2 school days after the observation without feedback; **Assigned** once feedback is given, then **Follow-Up Delayed** 2 school days later without a follow-up; **Complete**.",
       "**Action Required** at the top of Feedback Cycles lists your open cycles: assigned to you, or from your observations. Open one to change who it's assigned to, record when feedback was given, choose the follow-up observation (or just its date), and keep private notes (only the writer and the district's admins see them). When you release an observation, you're asked whether you've given the feedback; Yes records today. District admins also see how many open cycles are assigned to people who can't sign in yet.",
       "Any cycle opens from the **Feedback Cycles** table at the bottom of the page (search by teacher, campus, observer, or who it's assigned to; **Open Cycles Only** hides completed ones) and from **Waiting on Feedback or Follow-Up**. An observation's window shows its **Feedback Cycle**: who it's assigned to, its status, Feedback Given, the follow-up, and **Open Feedback Cycle…**. The person it's assigned to, the observer, and district admins can change it.",
-      "Starting a new observation of a teacher with an open cycle of yours shows **This Is the Follow-Up to the … Observation** in Previous Action Steps, checked: submitting it completes that cycle.",
+      "In Previous Action Steps, each earlier observation with an open cycle of yours has a **Follow-Up** box. Starting a new observation of that teacher turns it on for the newest one; submitting completes that cycle. Choose another observation's box instead if this one follows up on it, or turn it off.",
     ],
   },
   {
