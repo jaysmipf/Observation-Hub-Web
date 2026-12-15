@@ -593,3 +593,14 @@ dialog.observation-sheet.grouped [role="status"]:empty { display: none; }
 .settings-list li:first-child { border-top: none; }
 .district-settings table td { vertical-align: middle; }
 button.link.destructive { color: #c62828; }
+.settings-inline { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.settings-inline input[type="text"] { min-width: 240px; }
+.color-preview { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-top: 8px; border-radius: 8px; background: var(--page); }
+.color-preview strong { flex: 1; }
+.badge-preview { padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.button-preview { padding: 4px 14px; border-radius: 999px; color: white; font-size: 0.9rem; }
+.campus-toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 16px; }
+.campus-toggle { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.campus-toggle .campus-name { display: block; }
+.settings-list.mapping li { grid-template-columns: 1fr auto auto; }
+.block { display: block; }

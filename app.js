@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
 import { el, clearCharts, resizeCharts } from "./ui.js";
+import { setDistrictColors } from "./theme.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
 import { dataTablePage } from "./datatable.js";
@@ -92,6 +93,8 @@ function rebuild(cache) {
     state.data.hasRankingNumbers = state.data.ranking != null;
   }
   checkLicense(state.data);
+  // The district's colors, when its admins chose some (All Districts and the sample keep this browser's).
+  setDistrictColors(state.data.isAllDistricts ? null : state.data.settings?.copies?.[0]?.colors ?? null);
   if (state.data.isAllDistricts) {
     if (state.view.grouping === "campus") state.view.grouping = "district";
     if (state.view.grain === "pmRoutine") state.view.grain = "week";

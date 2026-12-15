@@ -119,9 +119,12 @@ const articles = [
     title: "District Settings (District Admins)",
     body: [
       "District admins and super admins change the district's settings on **District Settings** in the Manage section, the same settings as in the app. Everyone in the district uses them; the app picks up a change at its next sync.",
+      "**District:** the district's name, and its colors for everyone in it (each keeps white text readable on buttons; custom colors and the logo are set in the app). Once the district has colors, the website uses them instead of each browser's choice.",
+      "**Campuses:** the district's campuses from TEA's directory. Regular campuses start on; alternative, DAEP, JJAEP, and campuses under construction start off. Included campuses are offered in Campus Leaders and People.",
       "**Campus Leaders:** the weekly goal per leader and each campus's leaders for the Leader Board. Add a leader by choosing a campus and an observer (or typing a name, Last, First, for someone who hasn't observed yet), full or half time. A leader marked (by name) isn't linked to a person yet and counts observations by name.",
       "**School Calendar:** the first day of school, Holidays & Breaks (school-day counts skip them), and Performance Management Routines by the day each ends. **Start a New School Year…** sets the new first day and clears routines and holidays that ended before it.",
       "**Data Rules:** turn the Classroom Culture look-for on for every observation form, and add Name Corrections for misspelled or preferred names (only how a name is shown changes).",
+      "**Action Step Mapping:** the category and phase each action step counts toward, from the Action Step Guides; change one, or Reset to Action Step Guides.",
       "Each change saves only the setting you changed, so changes made in the app at the same time aren't lost.",
     ],
   },

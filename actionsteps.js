@@ -18,14 +18,14 @@ const shortCategory = (name) => categories.find((c) => c.name === name)?.short ?
 const phases = ["Instructional Internalization", "Instructional Implementation", "Instructional Delivery"];
 
 /// "Teach Routines & Procedures" → "teach routines and procedures" (ActionStep.normalize).
-function normalize(name) {
+export function normalize(name) {
   return name.toLowerCase().replaceAll("&", "and").replaceAll("-", " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
 }
 
 const guide = new Map(guideSteps.map(([name, category]) => [normalize(name), category]));
 
 /// A step's category: the admin's choice, then the guides, then words in its name.
-function categoryFor(stepName, overrides) {
+export function categoryFor(stepName, overrides) {
   const key = normalize(stepName);
   if (overrides[key]) return overrides[key];
   const fromGuide = guide.get(key) ?? guide.get(aliases[key] ?? "");

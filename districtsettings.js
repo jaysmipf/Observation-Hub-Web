@@ -9,11 +9,18 @@ import { el, card, info } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
+import { presets } from "./theme.js";
+import { gradeBand } from "./metrics.js";
+import { guideSteps, guidePhases, aliases } from "./guides.js";
+import { normalize, categoryFor } from "./actionsteps.js";
 
 const panes = [
+  { key: "district", title: "District" },
+  { key: "campuses", title: "Campuses" },
   { key: "leaders", title: "Campus Leaders" },
   { key: "calendar", title: "School Calendar" },
   { key: "dataRules", title: "Data Rules" },
+  { key: "actionSteps", title: "Action Step Mapping" },
 ];
 const paneKey = "observationHubDistrictSettingsPane";
 
@@ -38,7 +45,7 @@ function footer(text) {
 export function districtSettingsPage({ supabase, district, data, changed }) {
   const page = el("div", { className: "district-settings" });
   const status = el("p", { className: "muted", role: "status" });
-  let pane = panes.some((p) => p.key === storage.getItem(paneKey)) ? storage.getItem(paneKey) : "leaders";
+  let pane = panes.some((p) => p.key === storage.getItem(paneKey)) ? storage.getItem(paneKey) : "district";
   const host = el("div");
 
   if (!district) {
@@ -79,7 +86,10 @@ export function districtSettingsPage({ supabase, district, data, changed }) {
     }
     status.textContent = "";
     const raw = data.settings.copies?.[0] ?? {};
-    if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
+    if (pane === "district") host.replaceChildren(districtPane({ district, raw, update }));
+    else if (pane === "campuses") host.replaceChildren(campusesPane({ supabase, district, data, raw, update }));
+    else if (pane === "actionSteps") host.replaceChildren(actionStepsPane({ data, raw, update }));
+    else if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
     else if (pane === "calendar") host.replaceChildren(calendarPane({ data, raw, update }));
     else host.replaceChildren(dataRulesPane({ data, raw, update }));
   }
@@ -345,5 +355,192 @@ function dataRulesPane({ data, raw, update }) {
       el("datalist", { id: listID }, [...names].sort(byName).slice(0, 2000).map((n) => el("option", { value: n }))),
       el("div", { className: "settings-add" }, original, shownAs, add),
       footer("All-caps and lowercase names are capitalized automatically. Add a correction for a misspelling or preferred name; only how it's shown changes. Keep the \"Last, First\" order; cards that show \"First Last\" flip it.")));
+  return wrap;
+}
+
+// MARK: District
+
+function districtPane({ district, raw, update }) {
+  const wrap = el("div");
+  const nameInput = el("input", { type: "text", value: raw.districtName ?? district.name ?? "", placeholder: "e.g. Sample ISD", "aria-label": "District Name" });
+  const saveName = el("button", { type: "button", className: "secondary", onClick: async () => {
+    const name = nameInput.value.trim();
+    if (!name) { alert("Type the district's name."); return; }
+    saveName.disabled = true;
+    await update("districtName", () => name);
+    saveName.disabled = false;
+  } }, "Save Name");
+  const number = raw.districtNumber ?? district.tea_number ?? "";
+
+  // Colors: one of the app's presets (each readable with white text). A custom set made in the
+  // app shows as Custom and stays until another is chosen.
+  const current = raw.colors ?? null;
+  const match = current ? presets.find((p) => p.primary === current.primary && p.accent === current.accent && p.success === current.success) : null;
+  const hex = (rgb) => `#${rgb.toString(16).padStart(6, "0")}`;
+  const preview = el("div", { className: "color-preview" });
+  const showPreview = (colors) => {
+    preview.replaceChildren(
+      el("strong", { style: `color:${hex(colors.primary)}` }, raw.districtName ?? district.name ?? "District Name"),
+      el("span", { className: "badge-preview", style: `color:${hex(colors.success)};background:${hex(colors.success)}1f` }, "Goal Met"),
+      el("span", { className: "button-preview", style: `background:${hex(colors.accent)}` }, "Button"));
+  };
+  showPreview(current ?? presets[0]);
+  const colorSelect = el("select", { "aria-label": "District Colors", onChange: async (e) => {
+    const preset = presets.find((p) => p.name === e.target.value);
+    if (!preset) return;
+    showPreview(preset);
+    await update("colors", () => ({ primary: preset.primary, accent: preset.accent, success: preset.success }));
+  } },
+  current && !match ? el("option", { value: "Custom", selected: true }, "Custom (from the app)") : null,
+  !current ? el("option", { value: "", selected: true }, "Not Set (each browser chooses)") : null,
+  presets.map((p) => el("option", { value: p.name, selected: match?.name === p.name }, p.name)));
+
+  wrap.append(
+    el("section", { className: "card" }, el("h3", {}, "District"),
+      row("District Name", el("span", { className: "settings-inline" }, nameInput, saveName)),
+      row("District Number", el("span", { className: "muted" }, number || "Not Set")),
+      footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
+    el("section", { className: "card" }, el("h3", {}, "Colors"),
+      row("District Colors", colorSelect), preview,
+      footer("Everyone in the district sees these colors in the app and on the website. Every choice keeps white text readable on buttons. Custom colors and the logo are set in the app.")));
+  return wrap;
+}
+
+// MARK: Campuses
+
+/// "EE-05" → "EE–5", "09-12" → "9–12" (the app's GradeSpan label).
+function gradeLabel(text) {
+  return String(text ?? "").split("-").map((part) => (/^\d+$/.test(part) ? String(Number(part)) : part)).filter(Boolean).join("–");
+}
+const kindNames = { R: "Regular", A: "Alternative", D: "DAEP", J: "JJAEP" };
+const statusNames = { A: "Active", U: "Under Construction", C: "Closed" };
+let directory = null;
+
+function campusesPane({ supabase, district, data, raw, update }) {
+  const wrap = el("div", {}, el("p", { className: "muted" }, "Loading the district's campuses…"));
+  const choices = raw.campusChoices ?? {};
+  Promise.all([
+    supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id).order("name"),
+    // Next to this script (with its version, so a new directory isn't read from the browser's cache).
+    directory ?? fetch(new URL(`./campusdirectory.json${new URL(import.meta.url).search}`, import.meta.url))
+      .then((r) => { if (!r.ok) throw new Error(`the campus directory (${r.status})`); return r.json(); }).then((d) => (directory = d)),
+  ]).catch((error) => {
+    wrap.replaceChildren(el("p", { className: "error" }, `Couldn't load the campuses: ${error.message ?? error}`));
+    return null;
+  }).then((result) => {
+    if (!result) return;
+    const [{ data: rows, error }, dir] = result;
+    if (error) { wrap.replaceChildren(el("p", { className: "error" }, `Couldn't load the campuses: ${error.message}`)); return; }
+    const campuses = (rows ?? []).filter((c) => c.tea_number).map((c) => {
+      const [grades = "", kind = "R", status = "A"] = (dir.campuses[c.tea_number] ?? "").split("|");
+      const known = dir.campuses[c.tea_number] != null;
+      const byDefault = known ? kind === "R" && status === "A" : c.included;
+      const on = choices[c.tea_number] ?? byDefault;
+      const detail = [grades ? `Grades ${gradeLabel(grades)}` : null, kind !== "R" ? kindNames[kind] : null,
+        status !== "A" ? statusNames[status] : null, c.tea_number].filter(Boolean).join(" · ");
+      return { ...c, byDefault, on, detail: `${gradeBand(c.name, data.settings)} · ${detail}` };
+    });
+    if (!campuses.length) {
+      wrap.replaceChildren(card("Campuses", el("p", { className: "muted" }, "This district has no TEA campuses in Observation Hub. A super admin sets them up with the district.")));
+      return;
+    }
+    const search = el("input", { type: "search", placeholder: "Search Campuses", "aria-label": "Search Campuses" });
+    const list = el("div");
+    const count = campuses.filter((c) => c.on).length;
+    const fill = () => {
+      const q = search.value.trim().toLowerCase();
+      const shown = campuses.filter((c) => !q || c.name.toLowerCase().includes(q) || c.tea_number.startsWith(q));
+      const rowFor = (c) => el("label", { className: "campus-toggle" },
+        el("input", { type: "checkbox", checked: c.on, onChange: async (e) => {
+          const on = e.target.checked;
+          e.target.disabled = true;
+          const saved = await update("campusChoices", (map = {}) => {
+            if (on === c.byDefault) delete map[c.tea_number]; else map[c.tea_number] = on;
+            return map;
+          });
+          // The campuses table's flag follows, for the People page's menus.
+          if (saved) await supabase.from("campuses").update({ included: on }).eq("id", c.id);
+          e.target.disabled = false;
+        } }),
+        el("span", {}, el("span", { className: "campus-name" }, c.name), el("span", { className: "muted small" }, c.detail)));
+      const regular = shown.filter((c) => c.byDefault), other = shown.filter((c) => !c.byDefault);
+      list.replaceChildren(...[
+        regular.length ? el("section", { className: "card" }, el("h3", {}, "Campuses"), el("div", { className: "campus-toggles" }, regular.map(rowFor))) : null,
+        other.length ? el("section", { className: "card" }, el("h3", {}, "Alternative and Other Campuses"), el("div", { className: "campus-toggles" }, other.map(rowFor)),
+          footer("Alternative, DAEP, JJAEP, and campuses under construction start off. Turn one on to include it.")) : null,
+        shown.length ? null : el("p", { className: "muted" }, `No campuses match “${search.value}”.`)].filter(Boolean));
+    };
+    search.addEventListener("input", fill);
+    fill();
+    wrap.replaceChildren(
+      el("section", { className: "card" }, el("h3", {}, "Campuses"),
+        row("Campuses Included", el("span", {}, `${count} of ${campuses.length}`)),
+        footer(`The district's campuses from TEA's directory (AskTED, updated ${dir.updated}). Included campuses are offered in Campus Leaders and the People page.`),
+        el("div", { className: "settings-add" }, search)),
+      list);
+  });
+  return wrap;
+}
+
+// MARK: Action Step Mapping
+
+const stepCategories = ["Learning Environment", "Instructional Delivery", "Monitoring & Responding to Student Learning"];
+const shortCategory = { "Learning Environment": "Learning Environment", "Instructional Delivery": "Instructional Delivery", "Monitoring & Responding to Student Learning": "Monitoring & Responding" };
+const stepPhases = ["Instructional Internalization", "Instructional Implementation", "Instructional Delivery"];
+
+function actionStepsPane({ data, raw, update }) {
+  const wrap = el("div");
+  const map = raw.categoryMap ?? { overrides: {} };
+  const overrides = map.overrides ?? {};
+  const phaseOverrides = map.phaseOverrides ?? {};
+
+  // Every guide step, then steps in the data that aren't in the guides (with the first phase seen).
+  const steps = guideSteps.map(([name, category]) => ({ name, key: normalize(name), category, phase: guidePhases[name] ?? "Instructional Delivery" }));
+  const known = new Set(steps.map((s) => s.key));
+  for (const o of data.observations) {
+    for (const step of o.actionSteps) {
+      const key = normalize(step.name);
+      // Known misspellings of guide steps count as the guide step (the app's aliases).
+      if (known.has(key) || aliases[key]) continue;
+      known.add(key);
+      steps.push({ name: step.name, key, category: categoryFor(step.name, {}), phase: step.phase ?? "Instructional Delivery" });
+    }
+  }
+
+  const change = (step, kind, value) => update("categoryMap", (current = { overrides: {} }) => {
+    current.overrides ??= {};
+    if (kind === "category") {
+      if (value === step.category) delete current.overrides[step.key]; else current.overrides[step.key] = value;
+    } else {
+      current.phaseOverrides ??= {};
+      if (value === step.phase) delete current.phaseOverrides[step.key]; else current.phaseOverrides[step.key] = value;
+      if (!Object.keys(current.phaseOverrides).length) delete current.phaseOverrides;
+    }
+    return current;
+  });
+
+  const reset = el("button", { type: "button", className: "secondary destructive", disabled: !Object.keys(overrides).length && !Object.keys(phaseOverrides).length,
+    onClick: () => {
+      if (!confirm("Put every action step back in its guide category and phase?")) return;
+      update("categoryMap", (current = { overrides: {} }) => { current.overrides = {}; delete current.phaseOverrides; return current; });
+    } }, "Reset to Action Step Guides");
+  wrap.append(el("section", { className: "card" }, el("h3", {}, "Action Step Mapping"),
+    footer("Categories and phases come from the Content Agnostic, Math, and RLA Action Step Guides. A phase written in an observation file is used for that observation unless you change the step's phase here."),
+    el("div", { className: "settings-add" }, reset)));
+
+  for (const category of stepCategories) {
+    const inCategory = steps.filter((s) => (overrides[s.key] ?? s.category) === category).sort((a, b) => byName(a.name, b.name));
+    if (!inCategory.length) continue;
+    wrap.append(el("section", { className: "card" }, el("h3", {}, category),
+      el("ul", { className: "settings-list mapping" }, inCategory.map((step) => {
+        const changed = overrides[step.key] != null || phaseOverrides[step.key] != null;
+        return el("li", {},
+          el("span", {}, step.name, changed ? el("span", { className: "muted small block" }, "Changed from guide") : null),
+          el("select", { "aria-label": `Category for ${step.name}`, onChange: (e) => change(step, "category", e.target.value) },
+            stepCategories.map((c) => el("option", { value: c, selected: (overrides[step.key] ?? step.category) === c }, shortCategory[c]))),
+          el("select", { "aria-label": `Phase for ${step.name}`, onChange: (e) => change(step, "phase", e.target.value) },
+            stepPhases.map((p) => el("option", { value: p, selected: (phaseOverrides[step.key] ?? step.phase) === p }, p.replace("Instructional ", "")))));
+      }))));
+  }
   return wrap;
 }

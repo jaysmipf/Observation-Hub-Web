@@ -86,11 +86,15 @@ export function settingsPage({ data, rerender, roles = null }) {
           filters.hiddenCampuses = e.target.checked ? filters.hiddenCampuses.filter((x) => x !== c) : [...filters.hiddenCampuses, c];
           update();
         } }), c)))) : null,
-    el("div", { className: "setting" },
-      el("label", { className: "check" }, "District Colors",
-        el("select", { onChange: (e) => { setPreset(e.target.value); rerender(); } },
-          presets.map((p) => el("option", { value: p.name, selected: p.name === currentPreset().name }, p.name)))),
-      el("p", { className: "muted small" }, "The accent color for charts and buttons, like the app's District Colors.")),
+    currentPreset().fromDistrict
+      ? el("div", { className: "setting" },
+        el("p", {}, "District Colors: ", el("strong", {}, currentPreset().name)),
+        el("p", { className: "muted small" }, "Chosen by the district's admins for everyone in it."))
+      : el("div", { className: "setting" },
+        el("label", { className: "check" }, "District Colors",
+          el("select", { onChange: (e) => { setPreset(e.target.value); rerender(); } },
+            presets.map((p) => el("option", { value: p.name, selected: p.name === currentPreset().name }, p.name)))),
+        el("p", { className: "muted small" }, "The accent color for charts and buttons, like the app's District Colors.")),
     el("p", { className: "muted small" }, "These apply to this browser only."));
 
   // You

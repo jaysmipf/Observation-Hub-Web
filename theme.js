@@ -1,7 +1,7 @@
 // District colors and the chart palette, matching the app (ThemeColors, ChartPalette). The
 // first chart series follows the district's accent color; the rest are a fixed order checked
 // for color-vision deficiency, with separate light and dark steps. Like the app, the district's
-// colors are chosen on each device (Settings › Display › District Colors).
+// district's colors (set by its admins) apply everywhere; without them, each browser chooses.
 
 import { storage } from "./storage.js";
 
@@ -34,9 +34,27 @@ const others = [
 
 const storageKey = "observationHubDistrictColors";
 
+/// The district's own colors (`colors` in its settings, chosen by its admins in the app or on
+/// District Settings), which win over this browser's choice, as in the app. Null when not set.
+let districtColors = null;
+
 export function currentPreset() {
+  if (districtColors) {
+    const match = presets.find((p) => p.primary === districtColors.primary && p.accent === districtColors.accent && p.success === districtColors.success);
+    return { name: match?.name ?? "Custom", ...districtColors, fromDistrict: true };
+  }
   const name = storage.getItem(storageKey);
   return presets.find((p) => p.name === name) ?? presets[0];
+}
+
+/// Follows the shown district's colors (null: this browser's choice). Redraws only on a change.
+export function setDistrictColors(colors) {
+  const next = colors && Number.isFinite(colors.primary) && Number.isFinite(colors.accent) && Number.isFinite(colors.success)
+    ? { primary: colors.primary, accent: colors.accent, success: colors.success } : null;
+  if (JSON.stringify(next) === JSON.stringify(districtColors)) return false;
+  districtColors = next;
+  applyTheme();
+  return true;
 }
 
 export function setPreset(name) {
