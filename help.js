@@ -83,7 +83,7 @@ const articles = [
       "- **Trends:** counts, averages, High Quality, and % With Action Step over time.",
       "- **Look-Fors:** each look-for and category over time, and the mix of 1s to 4s.",
       "- **Data Table:** every number by group and period. Choose columns, a heatmap, formatting rules, or Compare with Previous Period; Export CSV saves what's shown.",
-      "- **Document Status:** whether observations reached teachers. **Action Steps** and **Feedback Cycles** follow coaching.",
+      "- **Document Status:** whether observations reached teachers. An observation counts as viewed when the export says so, or once its teacher opens it in Observation Hub. **Action Steps** and **Feedback Cycles** follow coaching.",
     ],
   },
   {
@@ -97,6 +97,7 @@ const articles = [
     title: "Profiles and Comparisons",
     body: [
       "Campus, Observer (or My Profile), and Teacher Profiles show one campus or person. Only the dates in the filters apply to them.",
+      "A Teacher Profile lists every observation in one **Observations** table, with its action steps, its feedback cycle's status, and its Document Status, and **Observation Document Status** counts how many were viewed, released but not viewed, or not released.",
       "A profile compares with everyone else only when there are at least 3 others with 10 observations between them, so small groups aren't singled out. The ▼ on a bar marks the comparison.",
     ],
   },

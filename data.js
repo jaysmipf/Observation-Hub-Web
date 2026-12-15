@@ -298,9 +298,15 @@ function observation(item, record = null) {
 /// Viewable" in its export) reads as released on that day (the app's `releasedInApp`).
 function releasedStatus(item) {
   const status = item.documentStatus ?? "";
+  const pad = (n) => String(n).padStart(2, "0");
+  // Opened by its teacher in Observation Hub (0022 `viewedInApp`): Viewed on that day, unless the
+  // export already says Viewed.
+  if (item.viewedInApp != null && !/^viewed/i.test(status.trim())) {
+    const day = new Date(item.viewedInApp * 1000);
+    return `Viewed on ${pad(day.getMonth() + 1)}/${pad(day.getDate())}/${day.getFullYear()}`;
+  }
   if (item.releasedInApp == null || !/not viewable/i.test(status)) return status;
   const day = new Date(item.releasedInApp * 1000);
-  const pad = (n) => String(n).padStart(2, "0");
   return `Viewable on ${pad(day.getMonth() + 1)}/${pad(day.getDate())}/${day.getFullYear()}`;
 }
 

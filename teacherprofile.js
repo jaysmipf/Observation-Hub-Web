@@ -1,6 +1,7 @@
 // Teacher Profile (the app's TeacherProfileView): one teacher's observations compared with
 // everyone at their campus (when there are at least 3 other teachers with 10 observations),
-// look-fors, score mix, action steps by date, feedback cycles, observations, their T-TESS with
+// look-fors, score mix, every observation (with its action steps, feedback cycle, and document
+// status), observation Document Status, their T-TESS with
 // each dimension's latest rating, and Observations and T-TESS in plain words. Only the date
 // filter applies. The tier and New Teacher show only when that teacher's tier was shared (a
 // teacher shared on their own never receives it).
@@ -8,7 +9,7 @@
 import { openObservation } from "./observe.js";
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList } from "./metrics.js";
-import { applyFilters } from "./filters.js";
+import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
 import { periodBar } from "./trends.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
@@ -27,28 +28,6 @@ function teacherChoices(data) {
   for (const e of data.ttess) add(e.employeeID, e.teacher, e.school, e.date);
   for (const r of data.settings.roster) if (!byID.has(r.employeeID)) add(r.employeeID, r.name ? displayName(r.name) : `Employee ${r.employeeID}`, r.campus, null);
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/// Feedback cycle sheets write teacher names loosely ("Dodd", "Conoley, Kristie", "Charlotte
-/// Keifer"): match on last name, then first name when given, at the same campus when the
-/// record has one (store.observationTeachers in the app).
-function matchesTeacher(record, teacherName, campuses, settings) {
-  const raw = (record.teacher ?? "").trim().toLowerCase();
-  if (!raw) return false;
-  // Matched by hand in Data Quality (store.observationTeachers in the app).
-  const matched = settings?.teacherAliases?.[`${record.campus ?? ""}|${raw}`];
-  if (matched) return displayName(matched).toLowerCase() === teacherName.toLowerCase();
-  let last, first = "";
-  if (raw.includes(",")) [last, first] = raw.split(",").map((p) => p.trim());
-  else {
-    const words = raw.split(/\s+/);
-    last = words.at(-1);
-    first = words.length > 1 ? words[0] : "";
-  }
-  const [teacherLast, teacherFirst = ""] = teacherName.toLowerCase().split(",").map((p) => p.trim());
-  if (last !== teacherLast) return false;
-  if (first && !teacherFirst.startsWith(first) && !first.startsWith(teacherFirst)) return false;
-  return !record.campus || campuses.has(record.campus);
 }
 
 export function teacherProfilePage({ data, view, setView }) {
@@ -143,42 +122,50 @@ export function teacherProfilePage({ data, view, setView }) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix"), info("The share of 1s, 2s, 3s, and 4s across every look-for scored.")),
       ratingMixChart([{ name: "This Teacher", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
-
-    // Action steps by date
-    const steps = mine.flatMap((o) => [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])]
-      .map((step) => ({ date: o.date, step, observer: o.observer })));
-    page.append(el("section", { className: "card" }, el("h3", {}, "Action Steps"),
-      steps.length
-        ? table([{ title: "Date" }, { title: "Action Step" }, { title: "Observer" }],
-          steps.map((s) => ({ cells: [s.date ? s.date.toLocaleDateString() : "–", s.step, s.observer], sort: [s.date?.getTime() ?? 0, s.step, s.observer] })))
-        : el("p", { className: "muted" }, "No action steps in these dates.")));
   }
 
-  // Feedback cycles matched to this teacher
+  // Every observation in one table, newest first: its action steps, its feedback cycle's status,
+  // and whether it reached the teacher (the app's TeacherProfileView).
   const holidays = holidayDays(settings);
-  const name = mine[0]?.teacher ?? chosen.name;
-  const cycles = data.cycles.filter((raw) => matchesTeacher(raw, name, campuses.size ? campuses : new Set([campus]), settings))
-    .map((raw) => cycleRecord(raw, settings)).sort((a, b) => (b.observationDate?.getTime() ?? 0) - (a.observationDate?.getTime() ?? 0));
-  if (cycles.length) {
-    page.append(el("section", { className: "card" }, el("h3", {}, "Feedback Cycles"),
-      table([{ title: "Observed" }, { title: "Action Step" }, { title: "Observer" }, { title: "Status" }],
-        cycles.map((r) => {
-          const status = cycleStatus(r, holidays);
-          return { cells: [r.observationDate ? r.observationDate.toLocaleDateString() : "–", r.actionStep, r.observer, status],
-            sort: [r.observationDate?.getTime() ?? 0, r.actionStep, r.observer, status], tints: status.endsWith("Delayed") ? { 3: "late" } : {} };
-        }))));
+  const cycleByRow = new Map();
+  for (const raw of data.cycles) {
+    const row = raw.cycle?.observationRowID;
+    if (row) cycleByRow.set(String(row).toLowerCase(), raw);
   }
-
+  const statusFor = (o) => {
+    const raw = o.rowID ? cycleByRow.get(String(o.rowID).toLowerCase()) : null;
+    return raw ? cycleStatus(cycleRecord(raw, settings), holidays) : "";
+  };
   if (mine.length) {
-    page.append(el("section", { className: "card" }, el("h3", {}, "Observations"),
-      table([{ title: "Date" }, { title: "Observer" }, { title: "Campus" }, { title: "Average", numeric: true }, { title: "Action Steps" }],
-        mine.map((o) => {
-          const steps = [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])];
-          const average = observationMetrics([o]).average;
-          return { cells: [o.date ? o.date.toLocaleDateString() : "–", o.observer, o.school, format.score(average), steps.length ? steps.join("; ") : "–"],
-            sort: [o.date?.getTime() ?? 0, o.observer, o.school, average ?? -1, steps.join("; ")],
-            onSelect: () => openObservation(o), hint: "Opens the observation" };
-        }))));
+    const showsCycles = mine.some((o) => statusFor(o));
+    const showsDocuments = mine.some((o) => o.documentStatus);
+    const columns = [{ title: "Date" }, { title: "Observer" }, { title: "Campus" }, { title: "Average", numeric: true }, { title: "Action Steps" },
+      ...(showsCycles ? [{ title: "Feedback Cycle" }] : []), ...(showsDocuments ? [{ title: "Document Status" }] : [])];
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Observations"),
+        info("Each observation of this teacher, newest first, with its action steps, where its feedback cycle stands, and whether it has reached the teacher. Click one to open it.")),
+      table(columns, mine.map((o) => {
+        const steps = [...o.actionSteps.map((s) => s.name), ...(o.nextActionStep ? [o.nextActionStep] : [])];
+        const average = observationMetrics([o]).average;
+        const status = statusFor(o) || "–";
+        const document = documentStatusName(o) || "Not Set";
+        const cells = [o.date ? o.date.toLocaleDateString() : "–", o.observer, o.school, format.score(average), steps.length ? steps.join("; ") : "–"];
+        const sort = [o.date?.getTime() ?? 0, o.observer, o.school, average ?? -1, steps.join("; ")];
+        const tints = {};
+        if (showsCycles) { cells.push(status); sort.push(status); if (status.endsWith("Delayed")) tints[cells.length - 1] = "late"; }
+        if (showsDocuments) { cells.push(document); sort.push(document); }
+        return { cells, sort, tints, onSelect: () => openObservation(o), hint: "Opens the observation" };
+      }))));
+    if (showsDocuments) {
+      const counts = { Viewed: 0, "Released, Not Viewed": 0, "Not Released": 0 };
+      for (const o of mine) { const name = documentStatusName(o); if (name in counts) counts[name] += 1; }
+      const share = (n) => format.percent(n / Math.max(mine.length, 1));
+      page.append(el("div", { className: "card-grid" }, el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Observation Document Status"),
+          info("Whether these observations have reached the teacher: viewed, released but not viewed, or not released. An observation counts as viewed once the teacher opens it in Observation Hub, or when the observation system's export says so.")),
+        table([{ title: "Status" }, { title: "Observations", numeric: true }, { title: "Share", numeric: true }],
+          Object.entries(counts).map(([name, count]) => ({ cells: [name, count.toLocaleString(), share(count)] }))))));
+    }
   }
 
   // T-TESS, with each dimension's latest rating

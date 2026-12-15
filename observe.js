@@ -346,6 +346,18 @@ function shortTime(text) {
   return match ? `${Number(match[1])}:${match[2]} ${match[3].toUpperCase()}` : text ?? "";
 }
 
+/// The teacher opening their released observation counts as viewing it (0022
+/// `mark_observation_viewed`, which checks the same rules): its Document Status becomes Viewed.
+function recordViewIfTeacher(o) {
+  if (!o.rowID || o.raw?.viewedInApp != null || !isReleasedToTeacher(o) || o.entry?.status === "draft") return;
+  const id = String(o.employeeID ?? "").trim().toLowerCase();
+  const mine = (context.access().teacherEmployeeIDs ?? []).some((e) => String(e).trim().toLowerCase() === id);
+  if (!id || !mine || !context.supabase?.rpc) return;
+  Promise.resolve(context.supabase.rpc("mark_observation_viewed", { p_observation: o.rowID }))
+    .then((result) => { if (result?.data && !result.error) context.changed?.(); })
+    .catch(() => { /* Not recorded this time; opening it again tries again. */ });
+}
+
 /// What a feedback cycle is, for the ⓘ beside its heading.
 const cycleHelp = "An observation with a next action step starts a feedback cycle: someone gives the teacher feedback on the step, then follows up with another visit. Assigned To is who does both. The person assigned, the observer, and district admins can reassign it.";
 
@@ -455,6 +467,7 @@ export function openObservation(o) {
   dialog.append(header, body, status);
   if (buttons.childElementCount) dialog.append(buttons);
   document.body.append(dialog);
+  recordViewIfTeacher(o);
   dialog.showModal();
 }
 
