@@ -643,3 +643,7 @@ dialog.observation-sheet.grouped .match-values summary { font-weight: 500; color
 dialog.observation-sheet.grouped .match-values .match-row { border-top: 1px solid var(--line); }
 .warning-text { color: #b45309; }
 @media (prefers-color-scheme: dark) { .warning-text { color: #f59e0b; } }
+
+/* Data Imports › Delete Data. */
+.delete-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-add input[type="search"] { min-width: 240px; flex: 1; }

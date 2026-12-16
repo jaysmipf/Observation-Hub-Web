@@ -140,7 +140,7 @@ function zonesFor(list, districts) {
       if (row.payload) records[`obs-${row.external_id ?? row.id}`] = { payload: { ...row.payload, notes: row.feedback_to_teacher ?? "" }, rowID: row.id, districtID: district.id, ownerID: row.observer_person_id ?? null };
     }
     for (const row of Object.values(tables.ttess)) {
-      if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload, ownerID: row.observer_person_id ?? null };
+      if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload, ownerID: row.observer_person_id ?? null, rowID: row.id, districtID: district.id };
     }
     for (const row of Object.values(tables.cycles)) {
       const payload = cyclePayload(row, tables);

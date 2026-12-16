@@ -35,7 +35,7 @@ const articles = [
     title: "Observations and Evaluations",
     body: [
       "**Observations** (under Observe) lists every observation your roles let you see, newest first. Choose a view: **All**, **My Campus** (campus users and coaches), **Mine** (observations you did, with your drafts), **My Follow-Ups** (feedback cycles assigned to you that aren't complete), **Not Released**, **Delayed** (feedback or follow-up running late), or **Your Classroom** (teachers). Search by teacher, campus, observer, action step, or who it's assigned to, and use the filters. Each row shows the feedback cycle's status and who it's assigned to; click one to open it. Observers start new observations here with **+ New Observation**.",
-      "**Evaluations** lists T-TESS evaluations the same way (for people with the T-TESS switch): **All**, **My Campus**, **Mine** (evaluations you did as the appraiser), **Not Released**, and **Your Classroom**. Click one to see its ratings by domain. Evaluations arrive from uploads for now.",
+      "**Evaluations** lists T-TESS evaluations the same way (for people with the T-TESS switch): **All**, **My Campus**, **Mine** (evaluations you did as the appraiser), **Not Released**, and **Your Classroom**. Click one to see its ratings by domain; district admins can **Release to Teacher** one its export marked Not Viewable (later uploads keep the release). Evaluations arrive from uploads for now.",
     ],
   },
   {
@@ -128,6 +128,16 @@ const articles = [
       "**T-TESS Observation exports** and **Google Form walkthrough exports** upload the same way, in the same card. A T-TESS export missing more than half of the district's evaluations looks filtered and is refused. A district's observations come from one kind of file: observation system exports or walkthrough forms.",
       "**Removed Observations** lists observations and T-TESS evaluations an upload left out. **Restore** counts one again; **Delete Permanently** deletes it (a later upload that includes it brings it back).",
       "**Other layouts (Match Columns):** an observation file the website doesn't recognize (another district's Google Form or system) opens **Match Columns**: choose which column holds the date, teacher, observer, campus, each look-for, action steps, and notes (the website guesses from the headings), check the preview, then **Save and Upload**. The match is saved with the district, so later uploads of that kind of file are read by themselves, on the website and in the app. Each upload is a full copy of that file's observations. Saved matches are listed under Observation and T-TESS Exports with **Edit…** and **Remove**. T-TESS evaluations in other layouts are uploaded in the app for now.",
+      "**Backup** downloads everything in the district as one file: observations (with the notes you can read), T-TESS evaluations, feedback cycles, the roster, tiers, lists, settings, and Match Columns choices. Keep it somewhere safe; it holds private staff data. In the app, Data Imports › More › **Restore from Backup…** reads it, replacing that district's data.",
+      "**Delete Data** deletes one kind of data for everyone in the district: all observations (with their feedback cycles and notes), all T-TESS evaluations, teacher tiers, the New Teacher, TIA, or DOI list, the roster, or the school calendar. Devices delete theirs at their next sync. Upload the files again to bring it back.",
+    ],
+  },
+  {
+    title: "Districts (Super Admins)",
+    body: [
+      "Super admins set up districts on **Districts** in the Manage section. Find a Texas district by name, county, or district number and choose **Set Up**: it's added with its TEA campuses (regular, open campuses on, as in the app). A district that isn't on TEA's list, such as one outside Texas, is added by name and starts with no campuses.",
+      "Then choose the district in the district menu and give people roles on **People**.",
+      "**Delete…** removes a district and everything in it for everyone: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. Type the district's name to confirm; it can't be undone.",
     ],
   },
   {

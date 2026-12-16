@@ -302,7 +302,7 @@ const group = (...children) => el("div", { className: "group" }, ...children);
 
 /// One T-TESS evaluation in a dialog: who, when, each dimension's rating by domain.
 function openEvaluation(t) {
-  const { dialog, header } = sheet(firstLast(t.teacher) || "Evaluation", "evaluation-title");
+  const { dialog, header, close } = sheet(firstLast(t.teacher) || "Evaluation", "evaluation-title");
   const body = el("div", { className: "observation-body" });
   const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
     ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"]].filter(([, v]) => v);
@@ -314,6 +314,27 @@ function openEvaluation(t) {
       const rating = t.ratings[code];
       return [el("dt", {}, `${code} ${dimensionNames[code]}`), el("dd", { className: "number" }, `${rating} · ${ratingNames[rating] ?? ""}`)];
     })));
+  }
+  // District admins release an evaluation the export marked Not Viewable (the app's
+  // store.releaseTTESS): `details.releasedInApp`, which later uploads keep.
+  if (context.access().isAdmin && t.rowID && t.rawEvaluation && !isReleasedToTeacher(t)) {
+    const status = el("p", { className: "muted small", role: "status" });
+    const release = el("button", { type: "button", onClick: async () => {
+      if (!confirm(`Release this evaluation to ${firstLast(t.teacher) || "the teacher"}? They'll see its ratings.`)) return;
+      release.disabled = true;
+      status.textContent = "Releasing…";
+      const payload = structuredClone(t.rawEvaluation);
+      payload.details = { ...payload.details, releasedInApp: Date.now() / 1000 };
+      const { error } = await context.supabase.from("ttess_evaluations").update({ released: true, payload }).eq("id", t.rowID).select("id").single();
+      if (error) {
+        status.textContent = `Couldn't release it: ${error.message ?? error}`;
+        release.disabled = false;
+        return;
+      }
+      close();
+      await context.changed();
+    } }, "Release to Teacher…");
+    body.append(el("div", { className: "dialog-buttons" }, release), status);
   }
   dialog.append(header, body);
   document.body.append(dialog);

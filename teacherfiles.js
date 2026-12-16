@@ -11,6 +11,7 @@ import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
 import { observationExportsCard, removedCard } from "./exportupload.js";
+import { backupCard, deleteDataCard } from "./admintools.js";
 
 const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
@@ -272,6 +273,8 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));
   page.append(tiersTable(data, { supabase, district, changed }));
   page.append(removedCard({ supabase, district, changed }));
+  page.append(backupCard({ supabase, district, sample }));
+  page.append(deleteDataCard({ supabase, district, data, changed, sample }));
   return page;
 }
 

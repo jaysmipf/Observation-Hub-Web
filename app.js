@@ -38,6 +38,7 @@ import { peoplePage } from "./people.js";
 import { districtSettingsPage } from "./districtsettings.js";
 import { dataImportsPage } from "./teacherfiles.js";
 import { dataQualityPage } from "./dataquality.js";
+import { districtsPage } from "./districts.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
@@ -479,6 +480,10 @@ const pages = [
     render: () => dataImportsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
+  // Super admins: set up, add, and delete districts (the app's Add District… and Delete District…).
+  { key: "districts", title: "Districts", section: "Manage", usesFilters: false, hasData: () => true,
+    shown: () => supabaseMode && roleAssignments.some((a) => a.role === "super_admin"),
+    render: () => districtsPage({ supabase, changed: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Quality checks and fixing tools.
   { key: "dataQuality", title: "Data Quality", section: "Manage", usesFilters: false, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
@@ -561,7 +566,7 @@ const pageIcons = {
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
-  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
+  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districts: "building-2", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
 };
 
 /// The sidebar shrinks to its icons on wide screens (remembered in this browser); phones keep the drawer.

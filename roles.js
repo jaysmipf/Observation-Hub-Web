@@ -26,7 +26,7 @@ export function roleAccess(assignments, teaNumber, region) {
   const seesLeaderBoardNumbers = isAdmin || here.some((a) => ["district_user", "campus_user", "instructional_coach"].includes(a.role)
     && (a.leader_board_numbers ?? leaderBoardNumbersByDefault.has(a.role)));
   const ownCampuses = [...new Set(here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role) && a.campuses?.name).map((a) => a.campuses.name))];
-  return finish({ isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
+  return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
     teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses });
 }
 
@@ -51,7 +51,7 @@ export function showsLeaderBoardNumbers(access, campus) {
 export function combinedAccess(accesses) {
   const any = (key) => accesses.some((access) => access[key]);
   const every = (key) => accesses.length > 0 && accesses.every((access) => access[key]);
-  const result = { isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
+  const result = { isSuperAdmin: any("isSuperAdmin"), isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
     isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole"),
     seesTotalsOnly: every("seesTotalsOnly"), seesLeaderBoardNumbers: every("seesLeaderBoardNumbers") };
   result.teacherEmployeeIDs = [...new Set(accesses.flatMap((access) => access.teacherEmployeeIDs ?? []))];
@@ -75,6 +75,7 @@ export function pageAllowed(key, access) {
   if (key === "districtSettings") return access.isAdmin;
   if (key === "dataImports") return access.isAdmin;
   if (key === "dataQuality") return access.isAdmin;
+  if (key === "districts") return !!access.isSuperAdmin;
   if (key === "teacherProfile") return access.seesTeachers;
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
   if (key === "feedbackCycles") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;

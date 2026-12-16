@@ -504,7 +504,7 @@ function saveSettings({ p_set = {}, p_remove = [], p_admin = false }) {
 /// feedback cycles in the shape the pages read.
 export function sampleZone(zone) {
   const records = Object.fromEntries(Object.entries(zone.records).filter(([key]) => !key.startsWith("obs-") && !key.startsWith("til-") && !key.startsWith("ttess-")));
-  for (const r of rows("ttess_evaluations").filter((r) => !r.deleted_at)) records[`ttess-${r.external_id}`] = { payload: r.payload };
+  for (const r of rows("ttess_evaluations").filter((r) => !r.deleted_at)) records[`ttess-${r.external_id}`] = { payload: r.payload, rowID: r.id };
   const observations = Object.fromEntries(rows("observations").filter((r) => !r.deleted_at).map((r) => [r.id, r]));
   for (const r of Object.values(observations)) {
     records[`obs-${r.external_id}`] = { payload: { ...r.payload, notes: r.feedback_to_teacher ?? "" }, rowID: r.id, districtID: "sample" };

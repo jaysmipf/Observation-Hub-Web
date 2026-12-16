@@ -155,7 +155,7 @@ export function buildData(cache, districtChoice = "all") {
         if (item.details?.removedOn != null) continue;
         counts.ttess += 1;
         label ||= item.details?.school;
-        if (keep) ttess.push({ ...observation(item.details), ownerID: record.ownerID ?? null, school: note(item.details?.school), ratings: item.ratings ?? {} });
+        if (keep) ttess.push({ ...observation(item.details), ownerID: record.ownerID ?? null, school: note(item.details?.school), ratings: item.ratings ?? {}, rowID: record.rowID ?? null, rawEvaluation: item });
       } else if (name.startsWith("til-")) {
         counts.cycles += 1;
         label ||= item.campus;
