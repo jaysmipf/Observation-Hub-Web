@@ -19,7 +19,7 @@ New `.js` files must be added to the import map in `index.html`.
   a rule changed in the app must be changed here too. `guides.js` is generated from the app's
   `ActionStepCategoryMap.swift`.
 - **Public sample** (`/sample`, `sample.js`): fictional data from the app's `WebSampleExportTests`,
-  no sign-in.
+  opened with a shared 6-digit access code (`config.sampleAccessCodeHash`), no sign-in.
 - Read only for now: entering data and managing people are in the app.
 
 ## Files

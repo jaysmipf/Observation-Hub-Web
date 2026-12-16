@@ -17,5 +17,11 @@ export const config = {
   // out (with a warning a minute before), so a shared computer doesn't stay signed in.
   idleSignOutMinutes: 30,
   // The public half of the license signing key (the app's LicenseText.publicKey).
+  // The public sample (/sample) opens after a 6-digit access code; this is the code's SHA-256 (hex),
+  // so the code itself isn't in the page. It only keeps casual visitors out: the sample's data is
+  // fictional and its file is public. To change the code, put the output of
+  //   printf "%s" 123456 | shasum -a 256
+  // here (with your code in place of 123456). Set to null to open the sample without a code.
+  sampleAccessCodeHash: "0e1f3aeed112fe598f476b4d3b16b2241747f931c72568fa4717e05e6e6ecb88",
   licensePublicKey: "FJc33eCUkVRfwttxD+J+j7I5/JwDK2yi+ich0cT9ZH0=",
 };

@@ -10,57 +10,57 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=teal">
   <!-- RELEASE: bump this number (here and in the import map) with each change, so browsers
        fetch the new files instead of a saved copy. -->
-  <link rel="stylesheet" href="styles.css?v=92">
+  <link rel="stylesheet" href="styles.css?v=93">
   <script type="importmap">
     {
       "imports": {
-        "./account.js": "./account.js?v=92",
-        "./actionsteps.js": "./actionsteps.js?v=92",
-        "./app.js": "./app.js?v=92",
-        "./campusprofile.js": "./campusprofile.js?v=92",
-        "./config.js": "./config.js?v=92",
-        "./coverage.js": "./coverage.js?v=92",
-        "./cycles.js": "./cycles.js?v=92",
-        "./data.js": "./data.js?v=92",
-        "./datatable.js": "./datatable.js?v=92",
-        "./docstatus.js": "./docstatus.js?v=92",
-        "./filters.js": "./filters.js?v=92",
-        "./glance.js": "./glance.js?v=92",
-        "./help.js": "./help.js?v=92",
-        "./icons.js": "./icons.js?v=92",
-        "./idle.js": "./idle.js?v=92",
-        "./guides.js": "./guides.js?v=92",
-        "./leaderboard.js": "./leaderboard.js?v=92",
-        "./licensing.js": "./licensing.js?v=92",
-        "./lookfors.js": "./lookfors.js?v=92",
-        "./metrics.js": "./metrics.js?v=92",
-        "./names.js": "./names.js?v=92",
-        "./observerprofile.js": "./observerprofile.js?v=92",
-        "./sample.js": "./sample.js?v=92",
-        "./settings.js": "./settings.js?v=92",
-        "./storage.js": "./storage.js?v=92",
-        "./teacherprofile.js": "./teacherprofile.js?v=92",
-        "./growth.js": "./growth.js?v=92",
-        "./theme.js": "./theme.js?v=92",
-        "./trends.js": "./trends.js?v=92",
-        "./ttess.js": "./ttess.js?v=92",
-        "./remote.js": "./remote.js?v=92",
-        "./roles.js": "./roles.js?v=92",
-        "./observe.js": "./observe.js?v=92",
-        "./inbox.js": "./inbox.js?v=92",
-        "./sampledb.js": "./sampledb.js?v=92",
-        "./cycledetail.js": "./cycledetail.js?v=92",
-        "./people.js": "./people.js?v=92",
-        "./dataquality.js": "./dataquality.js?v=92",
-        "./exportreader.js": "./exportreader.js?v=92",
-        "./exportupload.js": "./exportupload.js?v=92",
-        "./columnmapping.js": "./columnmapping.js?v=92",
-        "./teacherfiles.js": "./teacherfiles.js?v=92",
-        "./districtsettings.js": "./districtsettings.js?v=92",
-        "./userlist.js": "./userlist.js?v=92",
-        "./entryform.js": "./entryform.js?v=92",
-        "./forms.js": "./forms.js?v=92",
-        "./ui.js": "./ui.js?v=92"
+        "./account.js": "./account.js?v=93",
+        "./actionsteps.js": "./actionsteps.js?v=93",
+        "./app.js": "./app.js?v=93",
+        "./campusprofile.js": "./campusprofile.js?v=93",
+        "./config.js": "./config.js?v=93",
+        "./coverage.js": "./coverage.js?v=93",
+        "./cycles.js": "./cycles.js?v=93",
+        "./data.js": "./data.js?v=93",
+        "./datatable.js": "./datatable.js?v=93",
+        "./docstatus.js": "./docstatus.js?v=93",
+        "./filters.js": "./filters.js?v=93",
+        "./glance.js": "./glance.js?v=93",
+        "./help.js": "./help.js?v=93",
+        "./icons.js": "./icons.js?v=93",
+        "./idle.js": "./idle.js?v=93",
+        "./guides.js": "./guides.js?v=93",
+        "./leaderboard.js": "./leaderboard.js?v=93",
+        "./licensing.js": "./licensing.js?v=93",
+        "./lookfors.js": "./lookfors.js?v=93",
+        "./metrics.js": "./metrics.js?v=93",
+        "./names.js": "./names.js?v=93",
+        "./observerprofile.js": "./observerprofile.js?v=93",
+        "./sample.js": "./sample.js?v=93",
+        "./settings.js": "./settings.js?v=93",
+        "./storage.js": "./storage.js?v=93",
+        "./teacherprofile.js": "./teacherprofile.js?v=93",
+        "./growth.js": "./growth.js?v=93",
+        "./theme.js": "./theme.js?v=93",
+        "./trends.js": "./trends.js?v=93",
+        "./ttess.js": "./ttess.js?v=93",
+        "./remote.js": "./remote.js?v=93",
+        "./roles.js": "./roles.js?v=93",
+        "./observe.js": "./observe.js?v=93",
+        "./inbox.js": "./inbox.js?v=93",
+        "./sampledb.js": "./sampledb.js?v=93",
+        "./cycledetail.js": "./cycledetail.js?v=93",
+        "./people.js": "./people.js?v=93",
+        "./dataquality.js": "./dataquality.js?v=93",
+        "./exportreader.js": "./exportreader.js?v=93",
+        "./exportupload.js": "./exportupload.js?v=93",
+        "./columnmapping.js": "./columnmapping.js?v=93",
+        "./teacherfiles.js": "./teacherfiles.js?v=93",
+        "./districtsettings.js": "./districtsettings.js?v=93",
+        "./userlist.js": "./userlist.js?v=93",
+        "./entryform.js": "./entryform.js?v=93",
+        "./forms.js": "./forms.js?v=93",
+        "./ui.js": "./ui.js?v=93"
       }
     }
   </script>
@@ -92,6 +92,21 @@
       </form>
       <p id="sign-in-status" class="muted small" role="status"></p>
       <p id="sign-in-error" class="error" role="alert" hidden></p>
+    </div>
+  </section>
+
+  <!-- The public sample's access code -->
+  <section id="sample-gate" class="sign-in-page" hidden>
+    <div class="card sign-in-card">
+      <h1>Observation Hub</h1>
+      <p class="sign-in-note">See Observation Hub with a made-up district's data. Enter the access code you were given.</p>
+      <form id="sample-code-form" class="sign-in-form">
+        <label for="sample-code">6-Digit Access Code</label>
+        <input id="sample-code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required>
+        <button type="submit">Open Sample</button>
+      </form>
+      <p id="sample-code-error" class="error" role="alert" hidden></p>
+      <p class="muted small"><a href="/">Sign in to your district instead</a></p>
     </div>
   </section>
 
@@ -139,6 +154,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script type="module" src="app.js?v=92"></script>
+  <script type="module" src="app.js?v=93"></script>
 </body>
 </html>
