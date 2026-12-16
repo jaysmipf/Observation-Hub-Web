@@ -10,6 +10,7 @@ import { el, card, info, table } from "./ui.js";
 import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
+import { observationExportsCard } from "./exportupload.js";
 
 const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
@@ -235,7 +236,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
     return page;
   }
   const settings = data.settings;
-  page.append(el("section", { className: "card" }, el("h3", {}, "Teacher Files"),
+  page.append(el("section", { className: "card" }, el("h3", {}, "Uploads"),
     el("p", { className: "muted" }, sample
       ? "Try uploading a teacher file: it's read in your browser and kept there until Reset Sample Data. In your district, each upload replaces that list for everyone, in the app at its next sync."
       : "Each upload replaces that list for everyone in the district; the app picks it up at its next sync. Files are read in your browser: CSV or Excel, with the columns in any order.")));
@@ -247,6 +248,8 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
     tia: () => settings.uploadedLists.has("tia") ? `${Object.keys(settings.tia).length.toLocaleString()} TIA designations` : "No list uploaded yet",
     doi: () => settings.uploadedLists.has("doi") ? `${settings.doi.size.toLocaleString()} DOI teachers` : "No list uploaded yet",
   };
+  // Observation exports first (the app's Data Imports order).
+  page.append(observationExportsCard({ supabase, district, data, changed }));
   const saved = savedColumns(supabase, district).catch(() => ({}));
   for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));
   page.append(tiersTable(data, { supabase, district, changed }));

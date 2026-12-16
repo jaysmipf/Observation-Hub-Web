@@ -320,6 +320,8 @@ export const sampleClient = {
     }
     if (name === "save_district_settings") return saveSettings(params);
     if (name === "replace_teacher_rows") return replaceTeacherRows(params);
+    if (name === "merge_observation_upload") return mergeObservations(params);
+    if (name === "finish_observation_upload") return finishObservations(params);
     return { data: null, error: { message: `${name} isn't in the sample` } };
   },
 };
@@ -391,6 +393,54 @@ function replaceTeacherRows({ p_kind, p_rows = [], p_list = null }) {
   }
   saveChanges();
   return { data: p_rows.length, error: null };
+}
+
+/// merge_observation_upload (0024): add, update, or restore each row (matched on its external ID),
+/// keeping a release or teacher view recorded here; unchanged rows aren't written.
+function mergeObservations({ p_rows = [] }) {
+  const counts = { added: 0, updated: 0, restored: 0 };
+  for (const incoming of p_rows) {
+    const existing = rows("observations").find((r) => r.external_id === incoming.external_id);
+    const { removedOn, ...payload } = incoming.payload ?? {};
+    if (existing?.payload?.releasedInApp != null) payload.releasedInApp = existing.payload.releasedInApp;
+    if (existing?.payload?.viewedInApp != null) payload.viewedInApp = existing.payload.viewedInApp;
+    const released = incoming.released || payload.releasedInApp != null;
+    const removed = !!existing && (existing.removed_on || existing.deleted_at);
+    const { removedOn: _, ...existingPayload } = existing?.payload ?? {};
+    if (existing && !removed && JSON.stringify(existingPayload) === JSON.stringify(payload) && existing.feedback_to_teacher === incoming.feedback_to_teacher && existing.released === released) continue;
+    if (!existing) counts.added += 1; else if (removed) counts.restored += 1; else counts.updated += 1;
+    const next = { ...(existing ?? { created_at: new Date().toISOString(), entry_status: null, district_id: "sample", source: "import" }),
+      ...incoming, id: existing?.id ?? incoming.id, payload, released, removed_on: null, deleted_at: null };
+    write("observations", next);
+    afterObservation(next, existing);
+  }
+  saveChanges();
+  return { data: counts, error: null };
+}
+
+/// finish_observation_upload (0024): the app's full-export rules on the sample's observations.
+function finishObservations({ p_ids = [], p_whole_files = [], p_forms = [], p_dry_run = true, p_confirm = false }) {
+  const ids = new Set(p_ids);
+  const activeImports = rows("observations").filter((r) => r.source === "import" && !r.removed_on && !r.deleted_at);
+  const isWhole = (r) => r.payload?.processName === "Walkthrough Form" || String(r.payload?.processName ?? "").startsWith("Matched Columns: ");
+  const missing = activeImports.filter((r) => !ids.has(r.external_id)
+    && (isWhole(r) ? p_whole_files.includes(r.payload.processName) : p_forms.includes(r.payload?.form) && r.payload?.form !== "Other"));
+  const byForm = {}, totals = {};
+  for (const r of missing) byForm[r.payload?.form ?? "Other"] = (byForm[r.payload?.form ?? "Other"] ?? 0) + 1;
+  for (const r of activeImports) totals[r.payload?.form ?? "Other"] = (totals[r.payload?.form ?? "Other"] ?? 0) + 1;
+  const needsReview = Object.entries(byForm).some(([form, n]) => n > 25 || (n >= 5 && n > 0.05 * (totals[form] ?? 0)));
+  let removed = 0;
+  if (!p_dry_run && (!needsReview || p_confirm)) {
+    const now = new Date();
+    for (const r of missing) {
+      const next = { ...r, removed_on: now.toISOString(), payload: { ...r.payload, removedOn: Math.floor(now.getTime() / 1000) } };
+      write("observations", next);
+      afterObservation(next, r);
+      removed += 1;
+    }
+    saveChanges();
+  }
+  return { data: { missing: missing.length, byForm, needsReview, removed }, error: null };
 }
 
 /// save_district_settings (0021): only the keys named change.

@@ -614,3 +614,7 @@ details.skipped summary { cursor: pointer; color: var(--muted); }
 dialog.observation-sheet.grouped .tier-row { flex-direction: row; align-items: center; gap: 12px; }
 dialog.observation-sheet.grouped .tier-row span:first-child { flex: 1; }
 dialog.observation-sheet.grouped .group-row.tier-form { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; border-top: none; margin-top: 0; padding-top: 10px; }
+.callout { border-radius: 8px; padding: 10px 12px; margin: 8px 0; background: var(--page); }
+.callout.warning { background: rgba(237, 161, 0, 0.14); border: 1px solid rgba(237, 161, 0, 0.4); }
+.callout p { margin: 0 0 6px; }
+progress { width: 100%; margin-top: 8px; }
