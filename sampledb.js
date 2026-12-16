@@ -29,7 +29,7 @@ function saveChanges() { storage.setItem(changesKey, JSON.stringify(changes)); }
 
 /// Clears the visitor's changes (Reset Sample Data).
 export function resetSample() {
-  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
+  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, teacher_files: {} };
   saveChanges();
 }
 
@@ -316,6 +316,7 @@ export const sampleClient = {
         observer: nameOf(r.payload, "evaluatorLastName", "evaluatorFirstName") })), error: null };
     }
     if (name === "save_district_settings") return saveSettings(params);
+    if (name === "replace_teacher_rows") return replaceTeacherRows(params);
     return { data: null, error: { message: `${name} isn't in the sample` } };
   },
 };
@@ -324,7 +325,7 @@ export const sampleClient = {
 
 /// The parts of the Lookups record that are lists of teachers, not settings (they have tables of
 /// their own in Observation Hub).
-const listKeys = ["roster", "tierHistory", "newTeacherIDs", "tiaDesignations", "doiTeacherIDs", "uploadedLists"];
+const listKeys = ["roster", "tierHistory", "newTeacherIDs", "tiaDesignations", "doiTeacherIDs"];
 
 /// The sample's settings row and campuses (each with a made-up TEA-style number; the sample's
 /// campuses aren't in TEA's directory, so each starts on).
@@ -345,7 +346,27 @@ export function sampleLookups(lookupsZone) {
   const current = find("district_settings", "sample");
   if (!record || !current) return lookupsZone;
   const lists = Object.fromEntries(Object.entries(record.payload).filter(([key]) => listKeys.includes(key)));
+  // Teacher files uploaded on Data Imports (replace_teacher_rows), in the Lookups record's shape.
+  const uploads = changes.teacher_files ?? {};
+  if (uploads.roster) lists.roster = uploads.roster.map((r) => r.payload);
+  if (uploads.tiers) {
+    const entries = {};
+    for (const r of uploads.tiers) (entries[r.employee_id] ??= []).push({ tier: r.tier, effectiveDate: new Date(`${r.effective_on}T00:00:00`).getTime() / 1000 });
+    lists.tierHistory = { entries };
+  }
+  if (uploads.new_teacher) lists.newTeacherIDs = uploads.new_teacher.map((r) => r.employee_id);
+  if (uploads.tia) lists.tiaDesignations = Object.fromEntries(uploads.tia.map((r) => [r.employee_id, r.value]));
+  if (uploads.doi) lists.doiTeacherIDs = uploads.doi.map((r) => r.employee_id);
   return { ...lookupsZone, records: { ...lookupsZone.records, lookups: { ...record, payload: { ...current.settings, ...lists } } } };
+}
+
+/// replace_teacher_rows (0023): the file's rows replace that list.
+function replaceTeacherRows({ p_kind, p_rows = [], p_list = null }) {
+  const key = p_kind === "list" ? p_list : p_kind;
+  if (!["roster", "tiers", "new_teacher", "tia", "doi"].includes(key)) return { data: null, error: { message: `Unknown list ${key}` } };
+  (changes.teacher_files ??= {})[key] = p_rows;
+  saveChanges();
+  return { data: p_rows.length, error: null };
 }
 
 /// save_district_settings (0021): only the keys named change.

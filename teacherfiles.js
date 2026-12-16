@@ -1,0 +1,333 @@
+// Data Imports (district admins and super admins): the teacher files the app's Data Imports takes,
+// uploaded on the website. Teacher Roster, Teacher Tiers, New Teachers, TIA Designations, and DOI
+// Teachers each replace the whole list, as in the app. A file is read in the browser (CSV or
+// Excel), its columns guessed from their headings (each can be changed), previewed, and saved
+// through `replace_teacher_rows` (migration 0023) in one step, with the same row IDs the app
+// makes. New Teachers, TIA, and DOI also mark the list as uploaded (`uploadedLists`, through
+// `save_district_settings`), like the app.
+
+import { el, card, info, table } from "./ui.js";
+import { fileRows, campusResolver } from "./userlist.js";
+import { rowID } from "./entryform.js";
+import { displayName } from "./names.js";
+
+const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
+const pad = (n) => String(n).padStart(2, "0");
+const isoDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+// MARK: Reading the cells
+
+/// The app's DateParsing: "8/1/2026", "8/1/26", "2026-08-01", "Aug 1, 2026", "8.1.26", or an Excel
+/// day number; years 2000–2099 only.
+export function parseDate(text) {
+  let value = String(text ?? "").trim();
+  if (!value) return null;
+  let date = null;
+  if (/^\d{5}(\.\d+)?$/.test(value)) {
+    const serial = Number(value);
+    if (serial > 36000 && serial < 73000) date = new Date(1899, 11, 30 + Math.floor(serial));
+  } else {
+    if (/^\d{1,2}\.\d{1,2}\.\d{2,4}(\s|$)/.test(value)) value = value.replaceAll(".", "/");
+    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(\s|$)/.exec(value);
+    if (m) date = new Date(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[1]) - 1, Number(m[2]));
+    else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value))) date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    else if (/^[A-Za-z]{3,9}\.? \d{1,2},? \d{4}$/.test(value)) { const parsed = new Date(value); if (!isNaN(parsed)) date = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()); }
+  }
+  if (!date || isNaN(date) || date.getFullYear() < 2000 || date.getFullYear() > 2099) return null;
+  return date;
+}
+
+/// An employee ID as the app keeps it: trimmed, and an email lowercased (walkthrough-form districts).
+export function cleanID(text) {
+  const value = String(text ?? "").trim();
+  return value.includes("@") ? value.toLowerCase() : value;
+}
+
+/// "2" → "Tier 2"; "Tier 2" and other words as written.
+export function tierName(text) {
+  const value = String(text ?? "").trim();
+  return /^\d+$/.test(value) ? `Tier ${value}` : value;
+}
+
+const tiaNames = ["Acknowledged", "Recognized", "Exemplary", "Master"];
+/// "Masters", "MASTER TEACHER", "Exemplary (2025)" → the designation; null for anything else.
+export function tiaName(text) {
+  const lowered = String(text ?? "").toLowerCase();
+  return tiaNames.find((name) => lowered.includes(name.toLowerCase())) ?? null;
+}
+
+/// Y, Yes, X, True, 1, DOI → on the list.
+const isYes = (text) => ["y", "yes", "x", "true", "1", "doi"].includes(norm(text));
+
+// MARK: The kinds of files
+
+const idHeadings = ["employeeid", "employeenumber", "employee", "staffid", "teacherid", "teacheremployeeid", "id", "email", "emailaddress", "teacheremail", "teacheremailaddress"];
+const kinds = {
+  roster: {
+    title: "Teacher Roster", noun: "teachers",
+    about: "Every teacher at each campus: Campus, Employee ID (or email), and optionally Name. With a roster, Coverage counts everyone on it, and teachers in files without IDs are found by name.",
+    fields: [
+      { key: "campus", title: "Campus", headings: ["campus", "campusname", "school", "schoolname", "building", "location"], fallback: 0 },
+      { key: "id", title: "Employee ID", headings: idHeadings, fallback: 1 },
+      { key: "name", title: "Name", headings: ["name", "teacher", "teachername", "fullname", "staffname", "lastfirst"], fallback: 2, optional: true },
+    ],
+  },
+  tiers: {
+    title: "Teacher Tiers", noun: "teachers",
+    about: "Employee ID and each teacher's tier (Tier 1, 2, or 3) by the date it takes effect: one column per effective date, or a Tier column with one date. Each observation uses the tier in effect on its date.",
+    fields: [
+      { key: "id", title: "Employee ID", headings: idHeadings, fallback: 0 },
+      { key: "tier", title: "Tier", headings: ["tier", "teachertier", "currenttier"], fallback: null, optional: true },
+    ],
+  },
+  new_teacher: {
+    title: "New Teachers", noun: "new teachers", list: "new_teacher", flag: "newTeachers",
+    about: "The Employee IDs of the district's new teachers. Everyone else counts as Experienced.",
+    fields: [{ key: "id", title: "Employee ID", headings: idHeadings, fallback: 0 }],
+  },
+  tia: {
+    title: "TIA Designations", noun: "designated teachers", list: "tia", flag: "tia",
+    about: "Employee ID and each teacher's Teacher Incentive Allotment designation (Acknowledged, Recognized, Exemplary, or Master). Everyone else counts as Non-TIA. TIA designations are public, so everyone in the district sees them.",
+    fields: [
+      { key: "id", title: "Employee ID", headings: idHeadings, fallback: 0 },
+      { key: "designation", title: "Designation", headings: ["designation", "tiadesignation", "tia", "tialevel", "level"], fallback: 1 },
+    ],
+  },
+  doi: {
+    title: "DOI Teachers", noun: "DOI teachers", list: "doi", flag: "doi",
+    about: "The Employee IDs of teachers on a District of Innovation permit. A Yes/No column, if there is one, keeps only the Yes rows.",
+    fields: [
+      { key: "id", title: "Employee ID", headings: idHeadings, fallback: 0 },
+      { key: "flag", title: "DOI (Yes/No)", headings: ["doi", "isdoi", "doiteacher", "districtofinnovation"], fallback: null, optional: true },
+    ],
+  },
+};
+
+/// The heading row (within the first 10) and each field's guessed column; without a heading row,
+/// columns by position like the app's older importers.
+export function guess(kind, rows) {
+  const spec = kinds[kind];
+  const matches = (cell, field) => { const n = norm(cell); return n && field.headings.some((h) => n === h || (h.length > 3 && n.includes(h))); };
+  // A heading row comes before the data: only rows above the first one with an ID can be headings
+  // (a repeated "Employee ID" further down is skipped like any other non-ID row).
+  const idColumn = spec.fields.find((f) => f.key === "id").fallback;
+  const firstData = rows.findIndex((row) => { const text = String(row[idColumn] ?? "").trim(); return text.includes("@") || (/\d/.test(text) && !/[a-z]{3,}/i.test(text) && !parseDate(text)); });
+  const limit = firstData >= 0 ? Math.min(firstData, 10) : 10;
+  let header = rows.slice(0, limit).findIndex((row) => spec.fields.some((field) => row.some((cell) => matches(cell, field))));
+  // Teacher Tiers: a row with dates after the first column is the heading row.
+  if (kind === "tiers" && header < 0) header = rows.slice(0, limit).findIndex((row) => row.slice(1).some((cell) => parseDate(cell)));
+  const columns = {};
+  for (const field of spec.fields) {
+    const found = header >= 0 ? rows[header].findIndex((cell) => matches(cell, field)) : -1;
+    columns[field.key] = found >= 0 ? found : header < 0 ? field.fallback : null;
+  }
+  return { header, columns };
+}
+
+/// The file's rows read with these columns: what would be saved, and what was skipped and why.
+export function read(kind, rows, { header, columns, effective }, { campuses = [], campusMatches = {} } = {}) {
+  const spec = kinds[kind];
+  // Each row with its line in the file, blank rows left out.
+  const body = rows.map((row, line) => ({ row, line: line + 1 })).slice(header + 1).filter(({ row }) => row.some((cell) => String(cell ?? "").trim()));
+  const cell = (row, key) => (columns[key] == null ? "" : String(row[columns[key]] ?? "").trim());
+  const skipped = [];
+  const result = new Map();
+  const note = (line, why) => skipped.push({ row: line, why });
+  if (kind === "tiers") {
+    // One column per effective date, or a Tier column with one date for every row.
+    const dated = header >= 0 ? rows[header].map((text, index) => ({ index, date: index === columns.id ? null : parseDate(text) })).filter((c) => c.date) : [];
+    body.forEach(({ row, line: index }) => {
+      const id = cleanID(cell(row, "id"));
+      if (!id) return note(index, "No Employee ID");
+      const entries = dated.length
+        ? dated.map((c) => ({ date: c.date, tier: tierName(row[c.index]) })).filter((e) => e.tier)
+        : effective && cell(row, "tier") ? [{ date: effective, tier: tierName(cell(row, "tier")) }] : [];
+      if (!entries.length) return note(index, dated.length ? "No tiers" : effective ? "No tier" : "Choose the date these tiers take effect");
+      const list = result.get(id) ?? [];
+      for (const entry of entries) if (!list.some((e) => isoDay(e.date) === isoDay(entry.date))) list.push(entry);
+      result.set(id, list);
+    });
+    return { items: [...result].map(([id, entries]) => ({ id, entries })), skipped, dates: dated.map((c) => c.date) };
+  }
+  const resolve = kind === "roster" ? campusResolver(campuses, campusMatches) : null;
+  body.forEach(({ row, line: index }) => {
+    const id = cleanID(cell(row, "id"));
+    // Like the app: an ID has a digit (or is an email); a repeated heading isn't a teacher.
+    if (!id || (!/\d/.test(id) && !id.includes("@")) || norm(id).includes("employee")) return note(index, id ? `"${id}" isn't an Employee ID` : "No Employee ID");
+    if (result.has(id)) return note(index, `${id} is listed twice (the first row is used)`);
+    if (kind === "roster") {
+      const written = cell(row, "campus");
+      const campus = written ? resolve(written) : null;
+      const entry = { campus: campus?.name ?? written, employeeID: id, name: cell(row, "name") };
+      if (campus && campus.name !== written) entry.campusWrittenAs = written;
+      result.set(id, { id, entry, campusID: campus?.id ?? null, matched: !!campus || !written });
+    } else if (kind === "tia") {
+      const designation = tiaName(cell(row, "designation"));
+      if (!designation) return note(index, `"${cell(row, "designation") || "blank"}" isn't a TIA designation`);
+      result.set(id, { id, value: designation });
+    } else if (kind === "doi") {
+      if (columns.flag != null && !isYes(cell(row, "flag"))) return;
+      result.set(id, { id, value: "" });
+    } else {
+      result.set(id, { id, value: "" });
+    }
+  });
+  return { items: [...result.values()], skipped };
+}
+
+/// The rows `replace_teacher_rows` takes, with the app's row IDs.
+async function rowsFor(kind, items, district) {
+  const spec = kinds[kind];
+  if (kind === "roster") {
+    return Promise.all(items.map(async (item) => ({
+      id: await rowID("teacher", district.id, item.id), campus_id: item.campusID, employee_id: item.id, payload: item.entry,
+    })));
+  }
+  if (kind === "tiers") {
+    const rows = [];
+    for (const item of items) {
+      for (const entry of item.entries) {
+        const day = isoDay(entry.date);
+        rows.push({ id: await rowID("tier", district.id, `${item.id}|${day}`), employee_id: item.id, effective_on: day, tier: entry.tier });
+      }
+    }
+    return rows;
+  }
+  return Promise.all(items.map(async (item) => ({ id: await rowID("list", district.id, `${spec.list}|${item.id}`), employee_id: item.id, value: item.value })));
+}
+
+// MARK: The page
+
+export function dataImportsPage({ supabase, district, data, changed, sample = false }) {
+  const page = el("div");
+  if (!district) {
+    page.append(card("Data Imports", el("p", { className: "muted" }, "Choose one district in the sidebar to upload its files.")));
+    return page;
+  }
+  const settings = data.settings;
+  page.append(el("section", { className: "card" }, el("h3", {}, "Teacher Files"),
+    el("p", { className: "muted" }, sample
+      ? "Try uploading a teacher file: it's read in your browser and kept there until Reset Sample Data. In your district, each upload replaces that list for everyone, in the app at its next sync."
+      : "Each upload replaces that list for everyone in the district; the app picks it up at its next sync. Files are read in your browser: CSV or Excel, with the columns in any order.")));
+
+  const current = {
+    roster: () => settings.roster.length ? `${settings.roster.length.toLocaleString()} teachers on the roster` : "No roster uploaded yet",
+    tiers: () => { const n = Object.keys(settings.tierHistory).length; return n ? `Tiers for ${n.toLocaleString()} teachers` : "No tiers uploaded yet"; },
+    new_teacher: () => settings.uploadedLists.has("newTeachers") ? `${settings.newTeacherIDs.size.toLocaleString()} new teachers` : "No list uploaded yet",
+    tia: () => settings.uploadedLists.has("tia") ? `${Object.keys(settings.tia).length.toLocaleString()} TIA designations` : "No list uploaded yet",
+    doi: () => settings.uploadedLists.has("doi") ? `${settings.doi.size.toLocaleString()} DOI teachers` : "No list uploaded yet",
+  };
+  for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed }));
+  if (Object.keys(settings.tierHistory).length) page.append(tiersTable(data));
+  return page;
+}
+
+function fileCard(kind, status, { supabase, district, data, changed }) {
+  const spec = kinds[kind];
+  const preview = el("div");
+  const input = el("input", { type: "file", accept: ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true });
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    preview.replaceChildren(el("p", { className: "muted" }, `Reading ${file.name}…`));
+    try {
+      const rows = await fileRows(file);
+      let campuses = [];
+      if (kind === "roster") campuses = (await supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id)).data ?? [];
+      showPreview(rows, file.name, campuses);
+    } catch (error) {
+      preview.replaceChildren(el("p", { className: "error" }, `Couldn't read ${file.name}: ${error.message ?? error}`));
+    }
+  });
+
+  function showPreview(rows, fileName, campuses) {
+    const choice = { ...guess(kind, rows), effective: null };
+    const headings = (choice.header >= 0 ? rows[choice.header] : rows[0] ?? []).map((text, index) =>
+      choice.header >= 0 && String(text ?? "").trim() ? `${letter(index)}: ${String(text).trim()}` : `Column ${letter(index)}`);
+    const body = el("div");
+    const draw = async () => {
+      const result = read(kind, rows, choice, { campuses, campusMatches: data.settings.copies?.[0]?.campusMatches ?? {} });
+      const count = result.items.length;
+      const unmatched = kind === "roster" ? result.items.filter((i) => !i.matched).length : 0;
+      const sampleRows = result.items.slice(0, 8).map((item) => ({
+        cells: kind === "roster" ? [item.id, item.entry.name ? displayName(item.entry.name) : "–", item.entry.campus || "–"]
+          : kind === "tiers" ? [item.id, item.entries.map((e) => `${e.tier} from ${e.date.toLocaleDateString()}`).join("; ")]
+          : kind === "tia" ? [item.id, item.value] : [item.id],
+      }));
+      const columns = kind === "roster" ? [{ title: "Employee ID" }, { title: "Name" }, { title: "Campus" }]
+        : kind === "tiers" ? [{ title: "Employee ID" }, { title: "Tiers" }] : kind === "tia" ? [{ title: "Employee ID" }, { title: "Designation" }] : [{ title: "Employee ID" }];
+      const save = el("button", { type: "button", disabled: !count && kind !== "new_teacher" && kind !== "doi", onClick: async () => {
+        if (!confirm(`Replace the ${spec.title} with ${count.toLocaleString()} ${spec.noun} from ${fileName}? This replaces the whole list for everyone in the district.`)) return;
+        save.disabled = true;
+        status.textContent = "Saving…";
+        const error = await replace(kind, result.items, { supabase, district });
+        if (error) { status.textContent = `Couldn't save: ${error.message ?? error}`; save.disabled = false; return; }
+        status.textContent = "";
+        await changed();
+      } }, `Replace ${spec.title}`);
+      const status = el("p", { className: "muted", role: "status" });
+      body.replaceChildren(...[
+        el("p", {}, el("strong", {}, `${count.toLocaleString()} ${spec.noun}`), ` from ${fileName}`,
+          kind === "tiers" && result.dates?.length ? `, effective ${result.dates.map((d) => d.toLocaleDateString()).join(", ")}` : "",
+          unmatched ? `. ${unmatched} campus name${unmatched === 1 ? "" : "s"} didn't match a district campus and are kept as written.` : ""),
+        count ? table(columns, sampleRows, { limit: null, csv: false }) : null,
+        result.items.length > 8 ? el("p", { className: "muted small" }, `…and ${(result.items.length - 8).toLocaleString()} more.`) : null,
+        result.skipped.length ? el("details", { className: "skipped" }, el("summary", {}, `${result.skipped.length.toLocaleString()} row${result.skipped.length === 1 ? "" : "s"} skipped`),
+          el("ul", {}, result.skipped.slice(0, 50).map((s) => el("li", {}, `Row ${s.row}: ${s.why}`)))) : null,
+        el("div", { className: "settings-add" }, save,
+          el("button", { type: "button", className: "secondary", onClick: () => preview.replaceChildren() }, "Cancel")),
+        status].filter(Boolean));
+    };
+    // Each field's column, changeable (the app's Match Columns, simplified).
+    const pickers = spec.fields.map((field) => el("label", { className: "column-pick" }, field.title,
+      el("select", { onChange: (e) => { choice.columns[field.key] = e.target.value === "" ? null : Number(e.target.value); draw(); } },
+        field.optional || choice.columns[field.key] == null ? el("option", { value: "", selected: choice.columns[field.key] == null }, "None") : null,
+        headings.map((title, index) => el("option", { value: index, selected: choice.columns[field.key] === index }, title)))));
+    const dateInput = kind === "tiers" ? el("label", { className: "column-pick" }, "Effective date (with a Tier column)",
+      el("input", { type: "date", onChange: (e) => { const [y, m, d] = e.target.value.split("-").map(Number); choice.effective = e.target.value ? new Date(y, m - 1, d) : null; draw(); } })) : null;
+    preview.replaceChildren(el("div", { className: "column-picks" }, pickers, dateInput), body);
+    draw();
+  }
+
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, spec.title), info(spec.about)),
+    el("p", { className: "muted" }, status),
+    el("div", { className: "settings-add" }, input, el("button", { type: "button", className: "secondary", onClick: () => input.click() }, "Upload File…")),
+    preview);
+}
+
+/// Saves the list (one step) and, for New Teachers, TIA, and DOI, marks it uploaded.
+async function replace(kind, items, { supabase, district }) {
+  const spec = kinds[kind];
+  const rows = await rowsFor(kind, items, district);
+  const { error } = await supabase.rpc("replace_teacher_rows", { p_district: district.id, p_kind: spec.list ? "list" : kind, p_rows: rows, p_list: spec.list ?? null });
+  if (error) return error;
+  if (!spec.flag) return null;
+  const { data: found } = await supabase.from("district_settings").select("settings").eq("district_id", district.id);
+  const uploaded = new Set(found?.[0]?.settings?.uploadedLists ?? []);
+  if (uploaded.has(spec.flag)) return null;
+  uploaded.add(spec.flag);
+  const saved = await supabase.rpc("save_district_settings", { p_district: district.id, p_set: { uploadedLists: [...uploaded].sort() }, p_remove: [] });
+  return saved.error ?? null;
+}
+
+/// Each teacher's tier today and their tier history (the app's Teacher Tiers page, read only).
+function tiersTable(data) {
+  const { settings } = data;
+  const names = new Map();
+  for (const o of data.observations) if (o.employeeID && !names.has(o.employeeID)) names.set(o.employeeID, o.teacher);
+  for (const r of settings.roster) if (r.name && !names.has(r.employeeID)) names.set(r.employeeID, displayName(r.name));
+  const today = new Date();
+  const rows = Object.entries(settings.tierHistory).map(([id, entries]) => {
+    const sorted = [...entries].sort((a, b) => a.effectiveDate - b.effectiveDate);
+    // Dates here are already Dates (data.js mergeSettings).
+    const now = sorted.filter((e) => e.effectiveDate <= today).at(-1)?.tier ?? "No Tier";
+    const history = sorted.map((e) => `${e.tier} from ${e.effectiveDate.toLocaleDateString()}`).join("; ");
+    return { cells: [names.get(id) ?? `Employee ${id}`, id, now, history], sort: [names.get(id) ?? id, id, now, history] };
+  }).sort((a, b) => a.sort[0].localeCompare(b.sort[0]));
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Teacher Tiers"), info("Each teacher's tier today and every tier on file with the date it took effect. Upload a new Teacher Tiers file to change them.")),
+    table([{ title: "Teacher" }, { title: "Employee ID" }, { title: "Tier Today" }, { title: "History" }], rows));
+}

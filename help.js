@@ -97,7 +97,7 @@ const articles = [
     title: "Profiles and Comparisons",
     body: [
       "Campus, Observer (or My Profile), and Teacher Profiles show one campus or person. Only the dates in the filters apply to them.",
-      "A Teacher Profile lists every observation in one **Observations** table, with its action steps, its feedback cycle's status, and its Document Status, and **Observation Document Status** counts how many were viewed, released but not viewed, or not released.",
+      "A teacher looking at their own profile doesn't see Not Released counts, since they only see observations released to them. A Teacher Profile lists every observation in one **Observations** table, with its action steps, its feedback cycle's status, and its Document Status, and **Observation Document Status** counts how many were viewed, released but not viewed, or not released.",
       "A profile compares with everyone else only when there are at least 3 others with 10 observations between them, so small groups aren't singled out. The ▼ on a bar marks the comparison.",
     ],
   },
@@ -114,6 +114,15 @@ const articles = [
       "These pages are for people who see the whole district.",
       "**Teacher Growth** averages each teacher's observations in each week, month, or PM Routine and compares their latest period with the one before. **Trending Down** counts teachers lower in each of their last two periods. Choose how many scored observations a period needs (1+, 2+, 3+). Click a teacher to open their Teacher Profile.",
       "**Observer Calibration** compares each observer's average with everyone's. **Farthest from Everyone** shows the 10 highest and 10 lowest; the table shows each observer's share of 1s through 4s. Switch to **T-TESS** for ratings 1–5. Observers with only a few observations are left out (choose the minimum). Use it to plan calibration, not to judge observers.",
+    ],
+  },
+  {
+    title: "Data Imports (District Admins)",
+    body: [
+      "District admins and super admins upload the district's teacher files on **Data Imports** in the Manage section: the **Teacher Roster**, **Teacher Tiers**, **New Teachers**, **TIA Designations**, and **DOI Teachers**. Each upload replaces that whole list for everyone in the district; the app picks it up at its next sync.",
+      "Choose **Upload File…** and pick a CSV or Excel file. The columns are guessed from their headings; change any of them in the menus above the preview. The preview shows what will be saved and lists any rows skipped (no Employee ID, a repeated teacher, a designation it couldn't read), then **Replace** saves it.",
+      "Teacher Tiers take one column per date the tiers take effect, or a Tier column with one date you choose. \"2\" reads as Tier 2. Roster campuses are matched to the district's campuses, even when spelled differently. In the public sample you can try it with your own made-up file; it stays in your browser.",
+      "Observation and T-TESS uploads are still in the app for now.",
     ],
   },
   {

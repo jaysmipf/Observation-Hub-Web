@@ -203,7 +203,7 @@ export function comparable(name) {
   return joined.flatMap((w) => spelled[w] ?? [w]).filter((w) => !dropped.has(w)).join(" ");
 }
 
-function campusResolver(campuses, campusMatches) {
+export function campusResolver(campuses, campusMatches) {
   const byNumber = new Map(), byName = new Map(), byComparable = new Map(), ambiguous = new Set();
   for (const campus of campuses) {
     if (campus.tea_number) byNumber.set(campus.tea_number, campus);

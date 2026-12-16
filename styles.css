@@ -604,3 +604,10 @@ button.link.destructive { color: #c62828; }
 .campus-toggle .campus-name { display: block; }
 .settings-list.mapping li { grid-template-columns: 1fr auto auto; }
 .block { display: block; }
+
+/* Data Imports: each field's column, and skipped rows. */
+.column-picks { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.column-pick { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.column-pick select, .column-pick input { color: var(--text); }
+details.skipped { margin: 8px 0; }
+details.skipped summary { cursor: pointer; color: var(--muted); }
