@@ -74,6 +74,7 @@ export function pageAllowed(key, access) {
   if (key === "people") return access.isAdmin;
   if (key === "districtSettings") return access.isAdmin;
   if (key === "dataImports") return access.isAdmin;
+  if (key === "dataQuality") return access.isAdmin;
   if (key === "teacherProfile") return access.seesTeachers;
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
   if (key === "feedbackCycles") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;

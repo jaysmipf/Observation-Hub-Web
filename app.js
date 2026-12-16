@@ -37,6 +37,7 @@ import { observationsPage, evaluationsPage, configureObservations } from "./obse
 import { peoplePage } from "./people.js";
 import { districtSettingsPage } from "./districtsettings.js";
 import { dataImportsPage } from "./teacherfiles.js";
+import { dataQualityPage } from "./dataquality.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
@@ -448,6 +449,12 @@ const pages = [
     render: () => dataImportsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
+  // District admins and super admins: the app's Data Quality checks and fixing tools.
+  { key: "dataQuality", title: "Data Quality", section: "Manage", usesFilters: false, hasData: () => true,
+    shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => dataQualityPage(isSample
+      ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
+      : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
   // District admins and super admins: the app's Settings › Campus Leaders, School Calendar, and Data Rules.
   { key: "districtSettings", title: "District Settings", section: "Manage", usesFilters: false, hasData: () => true,
     // The sample has it too, with changes kept in this browser.
@@ -524,7 +531,7 @@ const pageIcons = {
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
-  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
+  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
 };
 
 /// The sidebar shrinks to its icons on wide screens (remembered in this browser); phones keep the drawer.

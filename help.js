@@ -131,6 +131,14 @@ const articles = [
     ],
   },
   {
+    title: "Data Quality (District Admins)",
+    body: [
+      "**Data Quality** in the Manage section checks the district's data, like the app's: observations missing a date, Employee ID, or campus; action steps not in the guides; observations with no scores; T-TESS evaluations with no ratings; campuses in the Other grade band; roster campuses not in the data; campus leaders not found as observers; Name Corrections matching no one; people from uploads waiting for an email; and campus names not matched to the district's campuses.",
+      "Checks with something to look at are open, each with what to do. Three have fixing tools: **Action Steps Not in the Guides** (match a misspelled step to the guide step it means; the closest one is suggested), **Campus Names Not Matched** (match a name to the campus it means, or leave it as written), and **Campuses in the Other Grade Band** (choose a grade band). A fix updates every observation it touches right away, on the website and in the app.",
+      "In the public sample you can try it after uploading a made-up file with a misspelling; fixes stay in your browser.",
+    ],
+  },
+  {
     title: "District Settings (District Admins)",
     body: [
       "District admins and super admins change the district's settings on **District Settings** in the Manage section, the same settings as in the app. Everyone in the district uses them; the app picks up a change at its next sync.",
