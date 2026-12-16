@@ -126,6 +126,7 @@ const articles = [
       "**School Calendar:** the first day of school, Holidays & Breaks (school-day counts skip them), and Performance Management Routines by the day each ends. **Start a New School Year…** sets the new first day and clears routines and holidays that ended before it.",
       "**Data Rules:** turn the Classroom Culture look-for on for every observation form, and add Name Corrections for misspelled or preferred names (only how a name is shown changes).",
       "**Action Step Mapping:** the category and phase each action step counts toward, from the Action Step Guides; change one, or Reset to Action Step Guides.",
+      "In the public sample you can try every section; changes stay in your browser until Reset Sample Data.",
       "Each change saves only the setting you changed, so changes made in the app at the same time aren't lost.",
     ],
   },

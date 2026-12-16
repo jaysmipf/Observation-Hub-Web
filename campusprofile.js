@@ -285,7 +285,8 @@ export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
 /// The profiles' T-TESS section (TTESSProfileSection in the app): tiles with changes and
 /// comparison captions, Average Rating Over Time, Dimensions bars, Rating Mix, T-TESS Document
 /// Status, Not Evaluated (with a roster), and the evaluations list.
-export function ttessSection(evaluations, comparison, subject, view, notEvaluated, routines, { latestRatings = false } = {}) {
+/// `hidesNotReleased`: a teacher looking at their own profile (they only see released ones).
+export function ttessSection(evaluations, comparison, subject, view, notEvaluated, routines, { latestRatings = false, hidesNotReleased = false } = {}) {
   const grain = view.grain;
   const periods = buckets(evaluations, grain, routines);
   const metrics = ttessMetrics(evaluations);
@@ -323,17 +324,6 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
     el("div", { className: "card-title" }, el("h3", {}, "Rating Mix"), info(`The share of each rating across every dimension${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
     ratingMixChart([{ name: subject, counts: ratingCounts(metrics) }, ...(comparison ? [{ name: comparison.label, counts: ratingCounts(comparison.metrics) }] : [])],
       { label: "Rating Mix", ratingNames })));
-  if (evaluations.some((e) => e.documentStatus)) {
-    const counts = { viewed: 0, released: 0, notReleased: 0 };
-    evaluations.forEach((e) => { const st = documentState(e); if (st in counts) counts[st] += 1; });
-    const share = (n) => format.percent(n / Math.max(evaluations.length, 1));
-    parts.push(el("section", { className: "card" }, el("h3", {}, "T-TESS Document Status"),
-      table([{ title: "Status" }, { title: "Evaluations", numeric: true }, { title: "Share", numeric: true }], [
-        { cells: ["Viewed", counts.viewed.toLocaleString(), share(counts.viewed)] },
-        { cells: ["Released, Not Viewed", counts.released.toLocaleString(), share(counts.released)] },
-        { cells: ["Not Released", counts.notReleased.toLocaleString(), share(counts.notReleased)] },
-      ])));
-  }
   if (notEvaluated?.length) {
     parts.push(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Not Evaluated"), info("Teachers on the Teacher Roster here with no T-TESS evaluation in these dates.")),
@@ -347,6 +337,18 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
         return { cells: [e.date ? e.date.toLocaleDateString() : "–", e.teacher, e.observer, format.score(m.average), String(Math.round(m.dimensionsPerEvaluation ?? 0))],
           sort: [e.date?.getTime() ?? 0, e.teacher, e.observer, m.average ?? -1, m.dimensionsPerEvaluation ?? 0] };
       }))));
+  // Below the evaluations, so the list comes first.
+  if (evaluations.some((e) => e.documentStatus)) {
+    const counts = { viewed: 0, released: 0, notReleased: 0 };
+    evaluations.forEach((e) => { const st = documentState(e); if (st in counts) counts[st] += 1; });
+    const share = (n) => format.percent(n / Math.max(evaluations.length, 1));
+    parts.push(el("section", { className: "card" }, el("h3", {}, "T-TESS Document Status"),
+      table([{ title: "Status" }, { title: "Evaluations", numeric: true }, { title: "Share", numeric: true }], [
+        { cells: ["Viewed", counts.viewed.toLocaleString(), share(counts.viewed)] },
+        { cells: ["Released, Not Viewed", counts.released.toLocaleString(), share(counts.released)] },
+        ...(hidesNotReleased ? [] : [{ cells: ["Not Released", counts.notReleased.toLocaleString(), share(counts.notReleased)] }]),
+      ])));
+  }
   return parts;
 }
 

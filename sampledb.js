@@ -16,20 +16,20 @@ export const sampleDistrict = { id: "sample", name: "Sample District", tea_numbe
 /// A sample observer ("Last, First") as a person.
 export const personOf = (name) => (name ? `sample:${displayName(name).toLowerCase()}` : "sample:you");
 
-let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
 let changes = loadChanges();
 let observers = [];
 let me = storage.getItem(meKey) ?? "";
 
 function loadChanges() {
-  try { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, ...JSON.parse(storage.getItem(changesKey) ?? "{}") }; }
-  catch { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} }; }
+  try { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, ...JSON.parse(storage.getItem(changesKey) ?? "{}") }; }
+  catch { return { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} }; }
 }
 function saveChanges() { storage.setItem(changesKey, JSON.stringify(changes)); }
 
 /// Clears the visitor's changes (Reset Sample Data).
 export function resetSample() {
-  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
   saveChanges();
 }
 
@@ -60,8 +60,10 @@ const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].fil
 /// The sample's observations as rows, and their feedback cycles made the way the app's sample
 /// makes them (SampleDataLoader.cycles: feedback on the Document Status date, else within 0–3 school days except every 12th; the
 /// teacher's next observation within 15 school days as the follow-up, else often a date).
-export function seedSample(zone) {
-  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {} };
+/// `lookups`: the sample's settings (its Lookups record), for District Settings and its campuses.
+export function seedSample(zone, lookups = null) {
+  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
+  seedSettings(zone, lookups);
   const counts = new Map();
   for (const [key, record] of Object.entries(zone.records)) {
     if (!key.startsWith("obs-") || !record.payload) continue;
@@ -313,9 +315,48 @@ export const sampleClient = {
       return { data: list.map((r) => ({ observed_on: r.observed_on, action_steps: r.payload.actionSteps ?? [], next_action_step: r.payload.nextActionStep ?? null,
         observer: nameOf(r.payload, "evaluatorLastName", "evaluatorFirstName") })), error: null };
     }
+    if (name === "save_district_settings") return saveSettings(params);
     return { data: null, error: { message: `${name} isn't in the sample` } };
   },
 };
+
+// MARK: District Settings in the sample
+
+/// The parts of the Lookups record that are lists of teachers, not settings (they have tables of
+/// their own in Observation Hub).
+const listKeys = ["roster", "tierHistory", "newTeacherIDs", "tiaDesignations", "doiTeacherIDs", "uploadedLists"];
+
+/// The sample's settings row and campuses (each with a made-up TEA-style number; the sample's
+/// campuses aren't in TEA's directory, so each starts on).
+function seedSettings(zone, lookups) {
+  if (!lookups) return;
+  const settings = Object.fromEntries(Object.entries(lookups).filter(([key]) => !listKeys.includes(key)));
+  base.district_settings.sample = { id: "sample", district_id: "sample", settings };
+  const schools = [...new Set(Object.values(zone?.records ?? {}).map((r) => r.payload?.school ?? r.payload?.details?.school).filter(Boolean))].sort();
+  schools.forEach((name, index) => {
+    const id = `campus:${name.toLowerCase()}`;
+    base.campuses[id] = { id, district_id: "sample", name, tea_number: `999999${String(index + 1).padStart(3, "0")}`, included: true };
+  });
+}
+
+/// The sample's Lookups record with the visitor's District Settings changes.
+export function sampleLookups(lookupsZone) {
+  const record = lookupsZone?.records?.lookups;
+  const current = find("district_settings", "sample");
+  if (!record || !current) return lookupsZone;
+  const lists = Object.fromEntries(Object.entries(record.payload).filter(([key]) => listKeys.includes(key)));
+  return { ...lookupsZone, records: { ...lookupsZone.records, lookups: { ...record, payload: { ...current.settings, ...lists } } } };
+}
+
+/// save_district_settings (0021): only the keys named change.
+function saveSettings({ p_set = {}, p_remove = [] }) {
+  const row = find("district_settings", "sample") ?? { id: "sample", district_id: "sample", settings: {} };
+  const settings = { ...row.settings, ...p_set };
+  for (const key of p_remove ?? []) delete settings[key];
+  write("district_settings", { ...row, settings });
+  saveChanges();
+  return { data: null, error: null };
+}
 
 /// The sample's records zone with the visitor's changes: observations (and drafts) and their
 /// feedback cycles in the shape the pages read.

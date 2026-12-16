@@ -30,7 +30,8 @@ function teacherChoices(data) {
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function teacherProfilePage({ data, view, setView }) {
+/// `access`: the viewer's roles; a teacher looking at their own profile sees no Not Released counts.
+export function teacherProfilePage({ data, view, setView, access = null }) {
   const { settings } = data;
   const choices = teacherChoices(data);
   if (!choices.length) return el("p", { className: "muted" }, "No teachers shared yet.");
@@ -55,6 +56,8 @@ export function teacherProfilePage({ data, view, setView }) {
   }
 
   const id = chosen.id;
+  // Teachers only ever see observations released to them, so Not Released means nothing to them.
+  const hidesNotReleased = !!access && (access.isTeacherOnly || (access.teacherEmployeeIDs ?? []).some((e) => String(e).toLowerCase() === String(id).toLowerCase()));
   const pool = applyFilters(data.observations, settings, null, { datesOnly: true });
   const mine = pool.filter((o) => o.employeeID === id).sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
   const metrics = observationMetrics(mine);
@@ -96,7 +99,7 @@ export function teacherProfilePage({ data, view, setView }) {
     tile("High Quality", format.percent(metrics.highQualityRate), { caption: comparison ? `Campus: ${format.percent(comparison.metrics.highQualityRate)}` : null, change: change("highQualityRate", points) }),
     tile("% With Action Step", format.percent(metrics.actionStepRate), { caption: comparison ? `Campus: ${format.percent(comparison.metrics.actionStepRate)}` : null, change: change("actionStepRate", points) }),
   ];
-  if (mine.some((o) => o.documentStatus)) {
+  if (mine.some((o) => o.documentStatus) && !hidesNotReleased) {
     tiles.push(tile("Not Released", mine.filter((o) => o.documentStatus.trim().toLowerCase().startsWith("not viewable")).length.toLocaleString(), { caption: "Not yet seen by teachers" }));
   }
   tiles.push(tile("Last Observed", mine[0]?.date ? mine[0].date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"));
@@ -157,7 +160,7 @@ export function teacherProfilePage({ data, view, setView }) {
         return { cells, sort, tints, onSelect: () => openObservation(o), hint: "Opens the observation" };
       }))));
     if (showsDocuments) {
-      const counts = { Viewed: 0, "Released, Not Viewed": 0, "Not Released": 0 };
+      const counts = hidesNotReleased ? { Viewed: 0, "Released, Not Viewed": 0 } : { Viewed: 0, "Released, Not Viewed": 0, "Not Released": 0 };
       for (const o of mine) { const name = documentStatusName(o); if (name in counts) counts[name] += 1; }
       const share = (n) => format.percent(n / Math.max(mine.length, 1));
       page.append(el("div", { className: "card-grid" }, el("section", { className: "card" },
@@ -176,7 +179,7 @@ export function teacherProfilePage({ data, view, setView }) {
     const campusTTESS = ttessPool.filter((e) => e.school === ttessCampus);
     const ttessComparison = hasEnough(campusTTESS, (e) => e.employeeID === id, (e) => e.employeeID || e.teacher)
       ? { label: `Everyone at ${ttessCampus}`, shortLabel: "Campus", metrics: ttessMetrics(campusTTESS) } : null;
-    page.append(...ttessSection(evaluations, ttessComparison, "This Teacher", view, null, routines, { latestRatings: true }));
+    page.append(...ttessSection(evaluations, ttessComparison, "This Teacher", view, null, routines, { latestRatings: true, hidesNotReleased }));
   }
 
   // Observations and T-TESS in plain words

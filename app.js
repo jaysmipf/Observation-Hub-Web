@@ -37,7 +37,7 @@ import { observationsPage, evaluationsPage, configureObservations } from "./obse
 import { peoplePage } from "./people.js";
 import { districtSettingsPage } from "./districtsettings.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
-import { sampleClient, seedSample, sampleZone, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
+import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -218,7 +218,7 @@ async function startSample() {
   $("sync-status").textContent = "Loading the sample…";
   try {
     sampleFile = await loadSample();
-    seedSample(sampleFile.zones[sampleZoneKey()]);
+    seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
     refreshSample(false);
     $("sync-status").textContent = "Sample data";
   } catch (error) {
@@ -231,11 +231,14 @@ async function startSample() {
 /// The sample as loaded (before the visitor's changes), and its records zone's key.
 let sampleFile = null;
 const sampleZoneKey = () => Object.keys(sampleFile?.zones ?? {}).find((key) => key.endsWith("-Campus-All"));
+const sampleLookupsKey = () => Object.keys(sampleFile?.zones ?? {}).find((key) => key.endsWith("-Lookups"));
+const sampleLookupsZone = () => sampleFile?.zones?.[sampleLookupsKey()];
 
 /// Rebuilds the sample's pages with the visitor's changes (kept in this browser by sampledb.js).
 async function refreshSample(renders = true) {
   const key = sampleZoneKey();
-  rebuild({ zones: { ...sampleFile.zones, [key]: sampleZone(sampleFile.zones[key]) } });
+  // The visitor's District Settings changes too.
+  rebuild({ zones: { ...sampleFile.zones, [key]: sampleZone(sampleFile.zones[key]), [sampleLookupsKey()]: sampleLookups(sampleLookupsZone()) } });
   state.data.ranking = sampleRanking(state.data);
   state.data.hasRankingNumbers = state.data.ranking != null;
   await loadInbox();
@@ -247,7 +250,7 @@ function sampleBar() {
   if (!isSample) return null;
   const select = el("select", { "aria-label": "You are", onChange: async () => {
     setSampleMe(select.value);
-    seedSample(sampleFile.zones[sampleZoneKey()]);
+    seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
     await refreshSample();
   } }, sampleObservers().map((name) => el("option", { value: name, selected: name === sampleMe() }, name)));
   return el("section", { className: "card sample-bar" },
@@ -256,7 +259,7 @@ function sampleBar() {
     el("button", { type: "button", className: "secondary destructive", onClick: async () => {
       if (!confirm("Reset the sample? Everything you entered or changed in it is removed.")) return;
       resetSample();
-      seedSample(sampleFile.zones[sampleZoneKey()]);
+      seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
       await refreshSample();
     } }, "Reset Sample Data"));
 }
@@ -416,7 +419,7 @@ const pages = [
   { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
   // "My Profile" when locked to the person's own observer; "Observer Profile" with Can See Observer Profiles.
   { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
-  { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView }) },
+  { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView, access: isSample ? null : currentAccess() }) },
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
@@ -440,8 +443,11 @@ const pages = [
       isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), rerender: render, rolesChanged: () => refreshSupabase() }) },
   // District admins and super admins: the app's Settings › Campus Leaders, School Calendar, and Data Rules.
   { key: "districtSettings", title: "District Settings", section: "Manage", usesFilters: false, hasData: () => true,
-    shown: () => supabaseMode && !state.data.isAllDistricts,
-    render: () => districtSettingsPage({ supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
+    // The sample has it too, with changes kept in this browser.
+    shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => districtSettingsPage(isSample
+      ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
+      : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];

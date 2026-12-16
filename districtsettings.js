@@ -42,7 +42,8 @@ function footer(text) {
   return el("p", { className: "settings-footer" }, text);
 }
 
-export function districtSettingsPage({ supabase, district, data, changed }) {
+/// `sample`: the public sample, whose changes stay in this browser.
+export function districtSettingsPage({ supabase, district, data, changed, sample = false }) {
   const page = el("div", { className: "district-settings" });
   const status = el("p", { className: "muted", role: "status" });
   let pane = panes.some((p) => p.key === storage.getItem(paneKey)) ? storage.getItem(paneKey) : "district";
@@ -67,7 +68,9 @@ export function districtSettingsPage({ supabase, district, data, changed }) {
       ? { p_district: district.id, p_set: {}, p_remove: [key] }
       : { p_district: district.id, p_set: { [key]: next }, p_remove: [] });
     if (error) { status.textContent = `Couldn't save: ${error.message}`; return false; }
-    status.textContent = "Saved. Everyone in the district sees the change, in the app after its next sync.";
+    status.textContent = sample
+      ? "Saved in this browser. In your district, everyone sees the change, in the app after its next sync."
+      : "Saved. Everyone in the district sees the change, in the app after its next sync.";
     await changed();
     return true;
   }
@@ -95,7 +98,7 @@ export function districtSettingsPage({ supabase, district, data, changed }) {
   }
 
   page.append(el("div", { className: "period-bar" }, switcher,
-    el("span", { className: "muted small" }, `${district.name}: everyone in the district uses these.`)), status, host);
+    el("span", { className: "muted small" }, sample ? "Try the district settings: changes stay in this browser." : `${district.name}: everyone in the district uses these.`)), status, host);
   show();
   return page;
 }
