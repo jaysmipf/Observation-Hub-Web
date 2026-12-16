@@ -305,7 +305,10 @@ function openEvaluation(t) {
   const { dialog, header, close } = sheet(firstLast(t.teacher) || "Evaluation", "evaluation-title");
   const body = el("div", { className: "observation-body" });
   const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
-    ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"]].filter(([, v]) => v);
+    ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"],
+    // Only where Document Status is known (files without that column say nothing about viewing).
+    ["Viewed by Teacher", isReleasedToTeacher(t) && documentState(t) !== "unknown"
+      ? (documentState(t) === "viewed" ? (String(t.documentStatus).replace(/^viewed on\s*/i, "") || "Yes") : "Not Yet") : null]].filter(([, v]) => v);
   body.append(factRows(facts));
   for (const domain of [1, 2, 3]) {
     const codes = Object.keys(dimensionNames).filter((code) => code.startsWith(`${domain}.`) && t.ratings?.[code] != null);
@@ -339,6 +342,19 @@ function openEvaluation(t) {
   dialog.append(header, body);
   document.body.append(dialog);
   dialog.showModal();
+  recordTTESSViewIfTeacher(t);
+}
+
+/// The evaluation's teacher opening it after it's released counts as viewing it (0025
+/// `mark_ttess_viewed`, which checks the same rules).
+function recordTTESSViewIfTeacher(t) {
+  if (!t.rowID || t.rawEvaluation?.details?.viewedInApp != null || !isReleasedToTeacher(t)) return;
+  const id = String(t.employeeID ?? "").trim().toLowerCase();
+  const mine = (context.access().teacherEmployeeIDs ?? []).some((e) => String(e).trim().toLowerCase() === id);
+  if (!id || !mine || !context.supabase?.rpc) return;
+  Promise.resolve(context.supabase.rpc("mark_ttess_viewed", { p_evaluation: t.rowID }))
+    .then((result) => { if (result?.data && !result.error) context.changed?.(); })
+    .catch(() => { /* Not recorded this time; opening it again tries again. */ });
 }
 
 // MARK: One observation

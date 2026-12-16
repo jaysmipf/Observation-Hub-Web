@@ -83,7 +83,7 @@ const articles = [
       "- **Trends:** counts, averages, High Quality, and % With Action Step over time.",
       "- **Look-Fors:** each look-for and category over time, and the mix of 1s to 4s.",
       "- **Data Table:** every number by group and period. Choose columns, a heatmap, formatting rules, or Compare with Previous Period; Export CSV saves what's shown.",
-      "- **Document Status:** whether observations reached teachers. An observation counts as viewed when the export says so, or once its teacher opens it in Observation Hub. **Action Steps** and **Feedback Cycles** follow coaching.",
+      "- **Document Status:** whether observations reached teachers. An observation counts as viewed when the export says so, or once its teacher opens it in Observation Hub; T-TESS evaluations the same way. **Action Steps** and **Feedback Cycles** follow coaching.",
     ],
   },
   {
