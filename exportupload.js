@@ -1,26 +1,29 @@
-// Data Imports › Observation Exports (district admins and super admins): the observation system's
-// exports uploaded on the website, as the app's Data Imports does. Files are read in the browser
-// (exportreader.js), corrected like the app (action-step names, campus names), checked first
-// (`finish_observation_upload` dry run: what the upload would remove, and whether that needs
-// confirming), then saved in batches of 500 (`merge_observation_upload`) and finished (removing what
-// a full export left out). Rows carry the app's row IDs and shape (RemoteRows), so the app and the
-// website treat them as their own.
+// Data Imports › Observation Exports (district admins and super admins): the files the app's Data
+// Imports takes for observations and T-TESS, uploaded on the website: the observation system's
+// exports (one per form), Google Form walkthrough exports, and T-TESS Observation exports. Files are
+// read in the browser (exportreader.js, checked against the app's importers), corrected like the
+// app (action-step names, campus names), checked first (what the upload would remove, whether that
+// needs confirming, whether a T-TESS export looks filtered), then saved in batches of 500 and
+// finished (migration 0024). Rows carry the app's row IDs and shape (RemoteRows).
 
 import { el, info, table } from "./ui.js";
 import { fileRows } from "./userlist.js";
 import { rowID } from "./entryform.js";
-import { isStandardExport, readStandardExport, correctObservation, campusMatcher } from "./exportreader.js";
+import { displayName } from "./names.js";
+import {
+  isStandardExport, readStandardExport, isWalkthroughForm, readWalkthroughForm, isTTESSExport, readTTESSExport, isRetiredTTESSForm,
+  correctObservation, campusMatcher,
+} from "./exportreader.js";
 
 const batchSize = 500;
 const pad = (n) => String(n).padStart(2, "0");
 const isoDay = (seconds) => { if (seconds == null) return null; const d = new Date(seconds * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-/// The app's ImportError.differentFormat: a district's observations come from one kind of file.
-const isWalkthroughForm = (o) => o.processName === "Walkthrough Form";
+const walkthroughProcess = "Walkthrough Form";
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export function observationExportsCard({ supabase, district, data, changed }) {
   const preview = el("div");
   const input = el("input", { type: "file", multiple: true, accept: ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true });
-  const active = data.observations.length;
   input.addEventListener("change", async () => {
     const files = [...(input.files ?? [])];
     input.value = "";
@@ -34,94 +37,209 @@ export function observationExportsCard({ supabase, district, data, changed }) {
   });
 
   async function prepare(files) {
-    // Read every file; only the standard export so far (T-TESS, Google Form walkthroughs, and other
-    // layouts are still uploaded in the app).
-    const observations = [];
-    const counts = [];
+    const observations = [], evaluations = [], counts = [];
     for (const file of files) {
       const rows = await fileRows(file);
-      if (!isStandardExport(rows)) {
-        throw new Error(`${file.name} isn't an observation system export (no "Evaluation ID" column). T-TESS exports, Google Form walkthroughs, and other layouts are uploaded in the app for now.`);
+      if (isRetiredTTESSForm(rows)) throw new Error(`${file.name} is the old T-TESS walkthrough form, which isn't imported anymore. Export the T-TESS Observation form instead.`);
+      if (isTTESSExport(rows)) {
+        const read = readTTESSExport(rows);
+        counts.push({ file: file.name, kind: "T-TESS", count: read.length });
+        evaluations.push(...read);
+      } else if (isWalkthroughForm(rows)) {
+        const read = await readWalkthroughForm(rows);
+        counts.push({ file: file.name, kind: "Walkthrough form", count: read.length });
+        observations.push(...read);
+      } else if (isStandardExport(rows)) {
+        const read = readStandardExport(rows, file.name);
+        counts.push({ file: file.name, kind: "Observation export", count: read.length });
+        observations.push(...read);
+      } else {
+        throw new Error(`${file.name} isn't a layout the website reads yet (an observation system export, a Google Form walkthrough, or a T-TESS Observation export). Upload it in the app, where Match Columns reads other layouts.`);
       }
-      const read = readStandardExport(rows, file.name);
-      counts.push({ file: file.name, count: read.length });
-      observations.push(...read);
     }
-    // One kind of file per district (the app refuses mixing walkthrough-form and export districts).
+    // A district's observations come from one kind of file (the app's ImportError.differentFormat).
     const existing = data.observations.find((o) => !o.entry && o.raw);
-    if (existing && isWalkthroughForm(existing.raw) !== isWalkthroughForm(observations[0] ?? {})) {
-      throw new Error("This district's observations come from Google Form walkthroughs, so observation system exports can't be added to it.");
+    const incomingWalkthrough = observations[0]?.processName === walkthroughProcess;
+    if (observations.length && observations.some((o) => (o.processName === walkthroughProcess) !== incomingWalkthrough)) {
+      throw new Error("Upload walkthrough forms and observation system exports separately; a district uses one kind.");
     }
-    // The app's corrections, then the rows it would send.
+    if (observations.length && existing && (existing.raw.processName === walkthroughProcess) !== incomingWalkthrough) {
+      throw new Error(incomingWalkthrough
+        ? "This district's observations come from observation system exports, so a walkthrough form export can't be added to it."
+        : "This district's observations come from Google Form walkthroughs, so observation system exports can't be added to it.");
+    }
+
     const raw = data.settings.copies?.[0] ?? {};
     const campuses = (await supabase.from("campuses").select("id, name, tea_number").eq("district_id", district.id)).data ?? [];
     const campus = campuses.length ? campusMatcher(campuses, raw.campusMatches ?? {}) : null;
     const campusIDs = new Map(campuses.map((c) => [c.name, c.id]));
+    const stepMatches = raw.categoryMap?.stepMatches ?? {};
+
+    // Observations: corrected, then the rows the app would send.
     const byID = new Map();
-    for (const o of observations) byID.set(o.id, correctObservation(o, { stepMatches: raw.categoryMap?.stepMatches ?? {}, campus }));
+    for (const o of observations) byID.set(o.id, correctObservation(o, { stepMatches, campus }));
     const records = [...byID.values()];
-    const rows = await Promise.all(records.map(async (o) => ({
+    const observationRows = await Promise.all(records.map(async (o) => ({
       id: await rowID("observation", district.id, o.id), external_id: o.id, campus_id: campusIDs.get(o.school) ?? null,
       teacher_employee_id: o.employeeID, observed_on: isoDay(o.date), released: !/^not viewable/i.test(o.documentStatus ?? ""),
       feedback_to_teacher: o.notes, payload: { ...o, notes: "" },
     })));
-    const ids = records.map((o) => o.id);
-    const forms = [...new Set(records.map((o) => o.form))].filter((f) => f !== "Other");
-    const scope = { p_district: district.id, p_ids: ids, p_whole_files: [], p_forms: forms };
-    const check = await supabase.rpc("finish_observation_upload", { ...scope, p_dry_run: true, p_confirm: false });
+    const wholeFiles = incomingWalkthrough ? [walkthroughProcess] : [];
+    const forms = incomingWalkthrough ? [] : [...new Set(records.map((o) => o.form))].filter((f) => f !== "Other");
+    const observationScope = { p_district: district.id, p_ids: records.map((o) => o.id), p_whole_files: wholeFiles, p_forms: forms };
+
+    // T-TESS: campus names corrected the same way.
+    const ttessByID = new Map();
+    for (const e of evaluations) ttessByID.set(e.details.id, { ...e, details: correctObservation(e.details, { campus }) });
+    const ttess = [...ttessByID.values()];
+    const ttessRows = await Promise.all(ttess.map(async (e) => ({
+      id: await rowID("ttess", district.id, e.details.id), external_id: e.details.id, campus_id: campusIDs.get(e.details.school) ?? null,
+      teacher_employee_id: e.details.employeeID, observed_on: isoDay(e.details.date), released: !/^not viewable/i.test(e.details.documentStatus ?? ""),
+      payload: e,
+    })));
+
+    // What the uploads would remove (nothing changes yet).
+    const check = records.length ? await supabase.rpc("finish_observation_upload", { ...observationScope, p_dry_run: true, p_confirm: false }) : { data: null };
     if (check.error) throw check.error;
-    show({ rows, counts, records, scope, check: check.data ?? {} });
+    const ttessCheck = ttess.length ? await supabase.rpc("finish_ttess_upload", { p_district: district.id, p_ids: ttess.map((e) => e.details.id), p_dry_run: true }) : { data: null };
+    if (ttessCheck.error) throw ttessCheck.error;
+    if (ttessCheck.data?.refused) {
+      throw new Error(`The T-TESS export leaves out ${ttessCheck.data.missing} of the district's ${ttessCheck.data.active} evaluations, so it was probably filtered (by date, for example). Export every T-TESS evaluation and upload again; nothing was changed.`);
+    }
+    show({ counts, records, observationRows, observationScope, check: check.data, ttess, ttessRows, ttessCheck: ttessCheck.data });
   }
 
-  function show({ rows, counts, records, scope, check }) {
+  function show({ counts, records, observationRows, observationScope, check, ttess, ttessRows, ttessCheck }) {
     const byForm = new Map();
     for (const o of records) byForm.set(o.form, (byForm.get(o.form) ?? 0) + 1);
-    const missing = check.missing ?? 0;
+    const missing = check?.missing ?? 0;
     const confirm = el("input", { type: "checkbox", "aria-label": "Remove them" });
-    const removal = missing === 0 ? el("p", { className: "muted" }, "Nothing would be removed: every observation of these forms is in the upload.")
-      : check.needsReview
-        ? el("div", { className: "callout warning" },
-          el("p", {}, el("strong", {}, `${missing.toLocaleString()} observations of these forms aren't in the upload`),
-            ` (${Object.entries(check.byForm ?? {}).map(([form, n]) => `${n} ${form}`).join(", ")}). That's a lot, so the export may have been filtered (by date, for example).`),
-          el("label", { className: "check" }, confirm, " Remove them anyway (they're listed under Removed Observations in the app, where they can be restored)"))
-        : el("p", { className: "muted" }, `${missing.toLocaleString()} observation${missing === 1 ? "" : "s"} of these forms ${missing === 1 ? "isn't" : "aren't"} in the upload and will be removed (each export is a full copy).`);
+    const lines = [];
+    if (records.length) {
+      lines.push(el("p", {}, el("strong", {}, plural(records.length, "observation")),
+        records[0].processName === walkthroughProcess ? " from walkthrough forms." : `: ${[...byForm].map(([form, n]) => `${n.toLocaleString()} ${form}`).join(", ")}.`));
+      lines.push(missing === 0 ? el("p", { className: "muted" }, "No observations would be removed: every one of these forms is in the upload.")
+        : check.needsReview
+          ? el("div", { className: "callout warning" },
+            el("p", {}, el("strong", {}, `${missing.toLocaleString()} observations of these forms aren't in the upload`),
+              ` (${Object.entries(check.byForm ?? {}).map(([form, n]) => `${n} ${form}`).join(", ")}). That's a lot, so the export may have been filtered (by date, for example).`),
+            el("label", { className: "check" }, confirm, " Remove them anyway (they're kept under Removed Observations, where they can be restored)"))
+          : el("p", { className: "muted" }, `${plural(missing, "observation")} of these forms ${missing === 1 ? "isn't" : "aren't"} in the upload and will be removed (each export is a full copy).`));
+    }
+    if (ttess.length) {
+      lines.push(el("p", {}, el("strong", {}, plural(ttess.length, "T-TESS evaluation")),
+        ttessCheck?.missing ? `. ${plural(ttessCheck.missing, "evaluation")} not in the export will be removed.` : ". None would be removed."));
+    }
     const status = el("p", { className: "muted", role: "status" });
-    const progress = el("progress", { max: rows.length, value: 0, hidden: true });
+    const progress = el("progress", { max: observationRows.length + ttessRows.length, value: 0, hidden: true });
+    const send = async (fn, rows, totals, label) => {
+      for (let start = 0; start < rows.length; start += batchSize) {
+        status.textContent = `Saving ${label} ${Math.min(start + batchSize, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`;
+        const { data: result, error } = await supabase.rpc(fn, { p_district: district.id, p_rows: rows.slice(start, start + batchSize) });
+        if (error) throw error;
+        for (const key of ["added", "updated", "restored"]) totals[key] += result?.[key] ?? 0;
+        progress.value += Math.min(batchSize, rows.length - start);
+      }
+    };
     const upload = el("button", { type: "button", onClick: async () => {
       upload.disabled = true;
       progress.hidden = false;
-      const totals = { added: 0, updated: 0, restored: 0, removed: 0 };
+      const done = [];
       try {
-        for (let start = 0; start < rows.length; start += batchSize) {
-          status.textContent = `Saving ${Math.min(start + batchSize, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`;
-          const { data: result, error } = await supabase.rpc("merge_observation_upload", { p_district: scope.p_district, p_rows: rows.slice(start, start + batchSize) });
+        if (observationRows.length) {
+          const totals = { added: 0, updated: 0, restored: 0 };
+          await send("merge_observation_upload", observationRows, totals, "observations");
+          const { data: finished, error } = await supabase.rpc("finish_observation_upload", { ...observationScope, p_dry_run: false, p_confirm: confirm.checked });
           if (error) throw error;
-          for (const key of ["added", "updated", "restored"]) totals[key] += result?.[key] ?? 0;
-          progress.value = Math.min(start + batchSize, rows.length);
+          const kept = finished?.needsReview && !confirm.checked ? ` (${finished.missing} missing ones kept, not confirmed)` : "";
+          done.push(`Observations: ${totals.added} added, ${totals.updated} updated, ${totals.restored} restored, ${finished?.removed ?? 0} removed${kept}.`);
         }
-        const { data: finished, error } = await supabase.rpc("finish_observation_upload", { ...scope, p_dry_run: false, p_confirm: confirm.checked });
-        if (error) throw error;
-        totals.removed = finished?.removed ?? 0;
-        const kept = finished?.needsReview && !confirm.checked ? ` ${finished.missing} missing observations were kept (not confirmed).` : "";
-        status.textContent = `Done: ${totals.added} added, ${totals.updated} updated, ${totals.restored} restored, ${totals.removed} removed.${kept}`;
+        if (ttessRows.length) {
+          const totals = { added: 0, updated: 0, restored: 0 };
+          await send("merge_ttess_upload", ttessRows, totals, "T-TESS evaluations");
+          const { data: finished, error } = await supabase.rpc("finish_ttess_upload", { p_district: district.id, p_ids: ttessRows.map((r) => r.external_id), p_dry_run: false });
+          if (error) throw error;
+          done.push(`T-TESS: ${totals.added} added, ${totals.updated} updated, ${totals.restored} restored, ${finished?.removed ?? 0} removed.`);
+        }
+        status.textContent = `Done. ${done.join(" ")}`;
+        alert(status.textContent);
         await changed();
       } catch (error) {
         status.textContent = `Couldn't finish: ${error.message ?? error}. What was saved stays; upload the files again to finish.`;
         upload.disabled = false;
       }
-    } }, "Upload Observations");
+    } }, "Upload");
     preview.replaceChildren(
-      table([{ title: "File" }, { title: "Observations", numeric: true }], counts.map((c) => ({ cells: [c.file, c.count.toLocaleString()] })), { limit: null, csv: false }),
-      el("p", {}, el("strong", {}, `${records.length.toLocaleString()} observations`), `: ${[...byForm].map(([form, n]) => `${n.toLocaleString()} ${form}`).join(", ")}.`),
-      removal,
+      table([{ title: "File" }, { title: "Kind" }, { title: "Rows", numeric: true }], counts.map((c) => ({ cells: [c.file, c.kind, c.count.toLocaleString()] })), { limit: null, csv: false }),
+      ...lines,
       el("div", { className: "settings-add" }, upload, el("button", { type: "button", className: "secondary", onClick: () => preview.replaceChildren() }, "Cancel")),
       progress, status);
   }
 
+  const active = data.observations.length;
+  const ttessCount = data.ttess.length;
   return el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Observation Exports"),
-      info("The observation system's exports, one per form (Content Agnostic, Comprehension, Foundational Skills, Math). Each upload is a full copy of its form: new observations are added, changed ones updated, and ones of that form missing from it are removed (a large number waits for you to confirm). Releases and teachers' views recorded in Observation Hub stay. Several files can be uploaded together.")),
-    el("p", { className: "muted" }, active ? `${active.toLocaleString()} observations in the district` : "No observations uploaded yet"),
+    el("div", { className: "card-title" }, el("h3", {}, "Observation and T-TESS Exports"),
+      info("The observation system's exports (one per form: Content Agnostic, Comprehension, Foundational Skills, Math), Google Form walkthrough exports, and T-TESS Observation exports. Each upload is a full copy: new ones are added, changed ones updated, and ones missing from it are removed (a large number waits for you to confirm; a T-TESS export missing more than half is refused). Releases and teachers' views recorded in Observation Hub stay. Several files can be uploaded together.")),
+    el("p", { className: "muted" }, [active ? plural(active, "observation") : "No observations yet", ttessCount ? plural(ttessCount, "T-TESS evaluation") : null].filter(Boolean).join(" · ")),
     el("div", { className: "settings-add" }, input, el("button", { type: "button", className: "secondary", onClick: () => input.click() }, "Upload Files…")),
     preview);
+}
+
+// MARK: Removed Observations
+
+/// Observations and T-TESS evaluations an upload removed (the export no longer had them), as the
+/// app's Data Imports › More › Removed Observations: Restore puts one back; Delete Permanently
+/// deletes it from Observation Hub (a later upload that includes it brings it back).
+export function removedCard({ supabase, district, changed }) {
+  const host = el("div", {}, el("p", { className: "muted" }, "Loading…"));
+  const load = async (table) => {
+    const found = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: rows, error } = await supabase.from(table).select("id, external_id, removed_on, payload, deleted_at")
+        .eq("district_id", district.id).is("deleted_at", null).order("id").range(from, from + 999);
+      if (error) throw error;
+      found.push(...(rows ?? []).filter((r) => r.removed_on));
+      if (!rows || rows.length < 1000) break;
+    }
+    return found;
+  };
+  const describe = (row, ttess) => {
+    const o = ttess ? row.payload?.details ?? {} : row.payload ?? {};
+    // Names as the rest of the site shows them (capitalization fixed, Name Corrections applied).
+    const name = displayName([o.staffLastName, o.staffFirstName].filter(Boolean).join(", ")) || "–";
+    const date = o.date ? new Date(o.date * 1000).toLocaleDateString() : "–";
+    return { name, date, observer: displayName([o.evaluatorLastName, o.evaluatorFirstName].filter(Boolean).join(", ")) || "–", form: ttess ? "T-TESS" : o.form ?? "", removed: new Date(row.removed_on).toLocaleDateString() };
+  };
+  const restore = async (table, row, ttess) => {
+    const payload = structuredClone(row.payload ?? {});
+    if (ttess) delete payload.details?.removedOn; else delete payload.removedOn;
+    return (await supabase.from(table).update({ removed_on: null, payload }).eq("id", row.id)).error;
+  };
+  const remove = async (table, row) => (await supabase.from(table).update({ deleted_at: new Date().toISOString() }).eq("id", row.id)).error;
+
+  Promise.all([load("observations"), load("ttess_evaluations")]).then(([observations, evaluations]) => {
+    const all = [...observations.map((row) => ({ row, table: "observations", ttess: false })), ...evaluations.map((row) => ({ row, table: "ttess_evaluations", ttess: true }))];
+    if (!all.length) { host.replaceChildren(el("p", { className: "muted" }, "None. Observations an upload leaves out are listed here, where they can be restored.")); return; }
+    const act = async (item, kind) => {
+      if (kind === "delete" && !confirm("Delete it permanently? It's deleted from Observation Hub for everyone. A later upload that includes it brings it back.")) return;
+      const error = kind === "delete" ? await remove(item.table, item.row) : await restore(item.table, item.row, item.ttess);
+      if (error) { alert(`Couldn't ${kind === "delete" ? "delete" : "restore"} it: ${error.message}`); return; }
+      await changed();
+    };
+    host.replaceChildren(table(
+      [{ title: "Teacher" }, { title: "Date" }, { title: "Observer" }, { title: "Form" }, { title: "Removed" }, { title: "" }],
+      all.map((item) => {
+        const d = describe(item.row, item.ttess);
+        return { cells: [d.name, d.date, d.observer, d.form, d.removed, el("span", { className: "row-actions" },
+          el("button", { type: "button", className: "link", onClick: () => act(item, "restore") }, "Restore"),
+          el("button", { type: "button", className: "link destructive", onClick: () => act(item, "delete") }, "Delete Permanently"))],
+          sort: [d.name, item.row.payload?.date ?? item.row.payload?.details?.date ?? 0, d.observer, d.form, item.row.removed_on, ""] };
+      }), { csv: false }));
+  }).catch((error) => host.replaceChildren(el("p", { className: "error" }, `Couldn't load them: ${error.message ?? error}`)));
+
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Removed Observations"),
+      info("Observations and T-TESS evaluations that a later upload no longer included (deleted in the observation system). They're left out everywhere. Restore one to count it again, or delete it permanently.")),
+    host);
 }

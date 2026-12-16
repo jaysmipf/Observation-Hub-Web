@@ -16,7 +16,7 @@ export const sampleDistrict = { id: "sample", name: "Sample District", tea_numbe
 /// A sample observer ("Last, First") as a person.
 export const personOf = (name) => (name ? `sample:${displayName(name).toLowerCase()}` : "sample:you");
 
-let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {} };
+let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {}, ttess_evaluations: {} };
 let changes = loadChanges();
 let observers = [];
 let me = storage.getItem(meKey) ?? "";
@@ -29,7 +29,7 @@ function saveChanges() { storage.setItem(changesKey, JSON.stringify(changes)); }
 
 /// Clears the visitor's changes (Reset Sample Data).
 export function resetSample() {
-  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {}, teacher_files: {} };
+  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {}, ttess_evaluations: {}, teacher_files: {} };
   saveChanges();
 }
 
@@ -62,9 +62,17 @@ const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].fil
 /// teacher's next observation within 15 school days as the follow-up, else often a date).
 /// `lookups`: the sample's settings (its Lookups record), for District Settings and its campuses.
 export function seedSample(zone, lookups = null) {
-  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {} };
+  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {}, ttess_evaluations: {} };
   seedSettings(zone, lookups);
   const counts = new Map();
+  // T-TESS evaluations as rows too (Data Imports can upload a T-TESS export in the sample).
+  for (const [key, record] of Object.entries(zone.records)) {
+    if (!key.startsWith("ttess-") || !record.payload?.details) continue;
+    const details = record.payload.details;
+    const id = `ttess:${details.id}`;
+    base.ttess_evaluations[id] = { id, district_id: "sample", external_id: details.id, source: "import", payload: record.payload,
+      released: !/^not viewable/i.test(details.documentStatus ?? ""), removed_on: null, deleted_at: null, teacher_employee_id: details.employeeID ?? "" };
+  }
   for (const [key, record] of Object.entries(zone.records)) {
     if (!key.startsWith("obs-") || !record.payload) continue;
     const { notes, ...payload } = record.payload;
@@ -322,6 +330,8 @@ export const sampleClient = {
     if (name === "replace_teacher_rows") return replaceTeacherRows(params);
     if (name === "merge_observation_upload") return mergeObservations(params);
     if (name === "finish_observation_upload") return finishObservations(params);
+    if (name === "merge_ttess_upload") return mergeTTESS(params);
+    if (name === "finish_ttess_upload") return finishTTESS(params);
     return { data: null, error: { message: `${name} isn't in the sample` } };
   },
 };
@@ -443,6 +453,42 @@ function finishObservations({ p_ids = [], p_whole_files = [], p_forms = [], p_dr
   return { data: { missing: missing.length, byForm, needsReview, removed }, error: null };
 }
 
+/// merge_ttess_upload (0024): add, update, or restore each evaluation, keeping a release made here.
+function mergeTTESS({ p_rows = [] }) {
+  const counts = { added: 0, updated: 0, restored: 0 };
+  for (const incoming of p_rows) {
+    const existing = rows("ttess_evaluations").find((r) => r.external_id === incoming.external_id);
+    const { removedOn, ...details } = incoming.payload?.details ?? {};
+    let released = incoming.released;
+    if (existing?.payload?.details?.releasedInApp != null) { details.releasedInApp = existing.payload.details.releasedInApp; released = true; }
+    const payload = { ...incoming.payload, details };
+    const removed = !!existing && (existing.removed_on || existing.deleted_at);
+    if (existing && !removed && JSON.stringify(existing.payload) === JSON.stringify(payload)) continue;
+    if (!existing) counts.added += 1; else if (removed) counts.restored += 1; else counts.updated += 1;
+    write("ttess_evaluations", { ...(existing ?? { district_id: "sample", source: "import" }), ...incoming, id: existing?.id ?? incoming.id, payload, released, removed_on: null, deleted_at: null });
+  }
+  saveChanges();
+  return { data: counts, error: null };
+}
+
+/// finish_ttess_upload (0024): missing evaluations are removed, unless more than half are (of 20 or more).
+function finishTTESS({ p_ids = [], p_dry_run = true }) {
+  const ids = new Set(p_ids);
+  const active = rows("ttess_evaluations").filter((r) => !r.removed_on && !r.deleted_at);
+  const missing = active.filter((r) => !ids.has(r.external_id));
+  const refused = active.length >= 20 && missing.length * 2 > active.length;
+  let removed = 0;
+  if (!p_dry_run && !refused) {
+    const now = new Date();
+    for (const r of missing) {
+      write("ttess_evaluations", { ...r, removed_on: now.toISOString(), payload: { ...r.payload, details: { ...r.payload.details, removedOn: Math.floor(now.getTime() / 1000) } } });
+      removed += 1;
+    }
+    saveChanges();
+  }
+  return { data: { active: active.length, missing: missing.length, refused, removed }, error: null };
+}
+
 /// save_district_settings (0021): only the keys named change.
 function saveSettings({ p_set = {}, p_remove = [], p_admin = false }) {
   const table = p_admin ? "district_admin_settings" : "district_settings";
@@ -457,7 +503,8 @@ function saveSettings({ p_set = {}, p_remove = [], p_admin = false }) {
 /// The sample's records zone with the visitor's changes: observations (and drafts) and their
 /// feedback cycles in the shape the pages read.
 export function sampleZone(zone) {
-  const records = Object.fromEntries(Object.entries(zone.records).filter(([key]) => !key.startsWith("obs-") && !key.startsWith("til-")));
+  const records = Object.fromEntries(Object.entries(zone.records).filter(([key]) => !key.startsWith("obs-") && !key.startsWith("til-") && !key.startsWith("ttess-")));
+  for (const r of rows("ttess_evaluations").filter((r) => !r.deleted_at)) records[`ttess-${r.external_id}`] = { payload: r.payload };
   const observations = Object.fromEntries(rows("observations").filter((r) => !r.deleted_at).map((r) => [r.id, r]));
   for (const r of Object.values(observations)) {
     records[`obs-${r.external_id}`] = { payload: { ...r.payload, notes: r.feedback_to_teacher ?? "" }, rowID: r.id, districtID: "sample" };

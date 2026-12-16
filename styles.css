@@ -618,3 +618,5 @@ dialog.observation-sheet.grouped .group-row.tier-form { flex-direction: row; fle
 .callout.warning { background: rgba(237, 161, 0, 0.14); border: 1px solid rgba(237, 161, 0, 0.4); }
 .callout p { margin: 0 0 6px; }
 progress { width: 100%; margin-top: 8px; }
+
+.row-actions { display: inline-flex; gap: 12px; white-space: nowrap; }
