@@ -127,6 +127,7 @@ export function buildData(cache, districtChoice = "all") {
   const districtByCampus = {};
   const ownDistricts = new Set();
 
+  let unreadableRecords = 0;
   for (const zone of allZones) {
     const counts = { observations: 0, ttess: 0, cycles: 0 };
     let label = "";
@@ -142,6 +143,12 @@ export function buildData(cache, districtChoice = "all") {
     for (const [name, record] of Object.entries(zone.records)) {
       const item = record.payload;
       if (!item) continue;
+      // A record that isn't the app's shape (a bug, or someone writing to the database directly)
+      // is skipped, so it can't break the pages for everyone else's data.
+      if ((name.startsWith("obs-") && !wellFormed(item)) || (name.startsWith("ttess-") && !(wellFormed(item.details) && isPlainObject(item.ratings ?? {})))) {
+        unreadableRecords += 1;
+        continue;
+      }
       if (name.startsWith("obs-")) {
         if (item.removedOn != null) continue;
         if (item.entry?.status === "draft") {
@@ -193,7 +200,7 @@ export function buildData(cache, districtChoice = "all") {
   const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
   const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));
   return {
-    observations, drafts, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares,
+    observations, drafts, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares, unreadableRecords,
     ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
     districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts, ownsDistrict,
     // Each shown district's license text (from its settings copies), for the plan check.
@@ -390,4 +397,23 @@ function zoneLabel(zoneName) {
   if (zoneName.includes("Person-")) return "Your Profile";
   const marker = zoneName.lastIndexOf("Campus-");
   return marker >= 0 ? zoneName.slice(marker + "Campus-".length).replaceAll("-", " ") : zoneName;
+}
+
+// MARK: Checking records
+
+const isPlainObject = (value) => value != null && typeof value === "object" && !Array.isArray(value);
+const isText = (value) => value == null || typeof value === "string";
+const textKeys = ["id", "form", "processName", "staffFirstName", "staffLastName", "employeeID", "subject", "gradeLevel", "additionalInfo",
+  "formType", "beginTime", "endTime", "documentStatus", "evaluatorFirstName", "evaluatorLastName", "evaluatorTitle", "school", "notes", "nextActionStep"];
+const numberKeys = ["date", "removedOn", "releasedInApp", "viewedInApp"];
+
+/// Whether a record has the app's ClassroomObservation shape where the pages read it.
+function wellFormed(item) {
+  if (!isPlainObject(item)) return false;
+  if (!textKeys.every((key) => isText(item[key]))) return false;
+  if (!numberKeys.every((key) => item[key] == null || (typeof item[key] === "number" && Number.isFinite(item[key])))) return false;
+  if (item.scores != null && !(isPlainObject(item.scores) && Object.values(item.scores).every(isPlainObject))) return false;
+  if (item.actionSteps != null && !(Array.isArray(item.actionSteps) && item.actionSteps.every((s) => isPlainObject(s) && isText(s.name) && isText(s.phase)))) return false;
+  if (item.entry != null && !isPlainObject(item.entry)) return false;
+  return true;
 }

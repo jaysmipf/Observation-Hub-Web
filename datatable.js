@@ -4,7 +4,7 @@
 // Previous Period, and CSV export. Mirrors the app's DataTableView and TTESSDataTableView; each
 // table keeps its own settings.
 
-import { el, info } from "./ui.js";
+import { el, info, csvField } from "./ui.js";
 import { openObservation } from "./observe.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
@@ -408,7 +408,7 @@ function toggleFilter(key, value, rerender) {
 }
 
 function exportCSV(columns, rows, total, grouping, ttess) {
-  const quote = (text) => (/[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+  const quote = csvField;
   const line = (row) => columns.map((c) => {
     const text = cellText(c, row);
     return quote(text === "–" ? "" : text);

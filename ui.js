@@ -205,8 +205,17 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
 const cellText = (cell) => (cell instanceof Node ? cell.textContent : String(cell ?? "")).trim();
 
 /// Saves rows as a CSV file (with a byte-order mark so Excel reads accents), blanks for "–".
+/// One CSV cell: quoted when it holds a comma, quote, or line break. Text a spreadsheet would run as
+/// a formula (a name or note starting with =, +, -, or @) gets a leading apostrophe so it opens as
+/// text; numbers such as -0.25 stay numbers.
+export function csvField(value) {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(text) && !/^[+-]?\d[\d,]*(\.\d+)?%?$/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
 export function downloadCSV(fileName, header, rows) {
-  const quote = (text) => (/[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+  const quote = csvField;
   const line = (cells) => cells.map((cell) => { const text = cellText(cell); return quote(text === "–" ? "" : text); }).join(",");
   const csv = "\uFEFF" + [line(header), ...rows.map(line)].join("\r\n");
   const safe = fileName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Table";

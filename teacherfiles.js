@@ -255,6 +255,9 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
     return page;
   }
   const settings = data.settings;
+  if (data.unreadableRecords > 0) {
+    page.append(el("p", { className: "callout warning" }, `${data.unreadableRecords.toLocaleString()} ${data.unreadableRecords === 1 ? "record" : "records"} in Observation Hub couldn't be read and ${data.unreadableRecords === 1 ? "was" : "were"} skipped. Uploading the files again usually fixes it.`));
+  }
   page.append(el("section", { className: "card" }, el("h3", {}, "Uploads"),
     el("p", { className: "muted" }, sample
       ? "Try uploading a teacher file: it's read in your browser and kept there until Reset Sample Data. In your district, each upload replaces that list for everyone, in the app at its next sync."

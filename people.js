@@ -5,7 +5,7 @@
 // for one person, give emails, activate, remove roles by hand, and upload a user list (CSV or
 // Excel). Nothing is removed by an upload.
 
-import { el, table } from "./ui.js";
+import { el, table, csvField } from "./ui.js";
 import { displayName } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
   fileRows, previewUserList, templateCSV } from "./userlist.js";
@@ -407,7 +407,7 @@ function openAddEmails(waiting, context) {
 /// A user list (CSV) of everyone waiting for an email with everything but the emails filled in,
 /// for Upload User List.
 function downloadMissingEmails(waiting) {
-  const field = (text) => (/[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
+  const field = csvField;
   const rows = [["Name", "Email", "Role", "Campus", "Employee ID"],
     ...waiting.flatMap((m) => m.roles.filter((r) => r.pending).map((r) => [m.name, "", roleTitles[r.role], r.campuses?.name ?? "", r.role === "teacher" ? r.employee_id ?? "" : ""]))];
   const csv = "﻿" + rows.map((row) => row.map(field).join(",")).join("\r\n");
