@@ -16,7 +16,7 @@ export const sampleDistrict = { id: "sample", name: "Sample District", tea_numbe
 /// A sample observer ("Last, First") as a person.
 export const personOf = (name) => (name ? `sample:${displayName(name).toLowerCase()}` : "sample:you");
 
-let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
+let base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {} };
 let changes = loadChanges();
 let observers = [];
 let me = storage.getItem(meKey) ?? "";
@@ -29,7 +29,7 @@ function saveChanges() { storage.setItem(changesKey, JSON.stringify(changes)); }
 
 /// Clears the visitor's changes (Reset Sample Data).
 export function resetSample() {
-  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, teacher_files: {} };
+  changes = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {}, teacher_files: {} };
   saveChanges();
 }
 
@@ -62,7 +62,7 @@ const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].fil
 /// teacher's next observation within 15 school days as the follow-up, else often a date).
 /// `lookups`: the sample's settings (its Lookups record), for District Settings and its campuses.
 export function seedSample(zone, lookups = null) {
-  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {} };
+  base = { observations: {}, feedback_cycles: {}, messages: {}, private_notes: {}, campuses: {}, district_settings: {}, district_admin_settings: {}, teacher_tiers: {} };
   seedSettings(zone, lookups);
   const counts = new Map();
   for (const [key, record] of Object.entries(zone.records)) {
@@ -282,8 +282,11 @@ class Query {
     const changed = [];
     if (this.op === "upsert") {
       for (const value of [this.values].flat()) {
-        const previous = value.id ? find(this.table, value.id) : null;
-        const next = { ...(previous ?? { created_at: new Date().toISOString() }), ...value, id: value.id ?? crypto.randomUUID() };
+        // teacher_tiers match on employee and date (the database's unique key), so a new ID for an
+        // existing day updates it.
+        const previous = (value.id ? find(this.table, value.id) : null)
+          ?? (this.table === "teacher_tiers" ? rows("teacher_tiers").find((r) => r.employee_id === value.employee_id && r.effective_on === value.effective_on) ?? null : null);
+        const next = { ...(previous ?? { created_at: new Date().toISOString() }), ...value, id: previous?.id ?? value.id ?? crypto.randomUUID() };
         this.apply(next, previous);
         changed.push(next);
       }
@@ -333,6 +336,16 @@ function seedSettings(zone, lookups) {
   if (!lookups) return;
   const settings = Object.fromEntries(Object.entries(lookups).filter(([key]) => !listKeys.includes(key)));
   base.district_settings.sample = { id: "sample", district_id: "sample", settings };
+  base.district_admin_settings.sample = { id: "sample", district_id: "sample", settings: {} };
+  // Tiers as rows, so one teacher's tier can be changed (Data Imports › Teacher Tiers).
+  for (const [employee, entries] of Object.entries(lookups.tierHistory?.entries ?? {})) {
+    for (const entry of entries) {
+      const day = new Date(entry.effectiveDate * 1000);
+      const effective = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+      const id = `tier:${employee}|${effective}`;
+      base.teacher_tiers[id] = { id, district_id: "sample", employee_id: employee, effective_on: effective, tier: entry.tier, deleted_at: null };
+    }
+  }
   const schools = [...new Set(Object.values(zone?.records ?? {}).map((r) => r.payload?.school ?? r.payload?.details?.school).filter(Boolean))].sort();
   schools.forEach((name, index) => {
     const id = `campus:${name.toLowerCase()}`;
@@ -349,11 +362,12 @@ export function sampleLookups(lookupsZone) {
   // Teacher files uploaded on Data Imports (replace_teacher_rows), in the Lookups record's shape.
   const uploads = changes.teacher_files ?? {};
   if (uploads.roster) lists.roster = uploads.roster.map((r) => r.payload);
-  if (uploads.tiers) {
-    const entries = {};
-    for (const r of uploads.tiers) (entries[r.employee_id] ??= []).push({ tier: r.tier, effectiveDate: new Date(`${r.effective_on}T00:00:00`).getTime() / 1000 });
-    lists.tierHistory = { entries };
+  // Tiers from their rows (uploads and single changes alike).
+  const entries = {};
+  for (const r of rows("teacher_tiers").filter((r) => !r.deleted_at)) {
+    (entries[r.employee_id] ??= []).push({ tier: r.tier, effectiveDate: new Date(`${r.effective_on}T00:00:00`).getTime() / 1000 });
   }
+  lists.tierHistory = { entries };
   if (uploads.new_teacher) lists.newTeacherIDs = uploads.new_teacher.map((r) => r.employee_id);
   if (uploads.tia) lists.tiaDesignations = Object.fromEntries(uploads.tia.map((r) => [r.employee_id, r.value]));
   if (uploads.doi) lists.doiTeacherIDs = uploads.doi.map((r) => r.employee_id);
@@ -364,17 +378,28 @@ export function sampleLookups(lookupsZone) {
 function replaceTeacherRows({ p_kind, p_rows = [], p_list = null }) {
   const key = p_kind === "list" ? p_list : p_kind;
   if (!["roster", "tiers", "new_teacher", "tia", "doi"].includes(key)) return { data: null, error: { message: `Unknown list ${key}` } };
-  (changes.teacher_files ??= {})[key] = p_rows;
+  if (key === "tiers") {
+    // Like the database: the file's rows (matched on employee and date), every other row deleted.
+    const now = new Date().toISOString();
+    for (const r of rows("teacher_tiers").filter((r) => !r.deleted_at)) write("teacher_tiers", { ...r, deleted_at: now });
+    for (const r of p_rows) {
+      const existing = rows("teacher_tiers").find((x) => x.employee_id === r.employee_id && x.effective_on === r.effective_on);
+      write("teacher_tiers", { ...(existing ?? {}), ...r, id: existing?.id ?? r.id, district_id: "sample", deleted_at: null });
+    }
+  } else {
+    (changes.teacher_files ??= {})[key] = p_rows;
+  }
   saveChanges();
   return { data: p_rows.length, error: null };
 }
 
 /// save_district_settings (0021): only the keys named change.
-function saveSettings({ p_set = {}, p_remove = [] }) {
-  const row = find("district_settings", "sample") ?? { id: "sample", district_id: "sample", settings: {} };
+function saveSettings({ p_set = {}, p_remove = [], p_admin = false }) {
+  const table = p_admin ? "district_admin_settings" : "district_settings";
+  const row = find(table, "sample") ?? { id: "sample", district_id: "sample", settings: {} };
   const settings = { ...row.settings, ...p_set };
   for (const key of p_remove ?? []) delete settings[key];
-  write("district_settings", { ...row, settings });
+  write(table, { ...row, settings });
   saveChanges();
   return { data: null, error: null };
 }

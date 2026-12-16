@@ -199,6 +199,35 @@ async function rowsFor(kind, items, district) {
 
 // MARK: The page
 
+/// Column choices remembered per district (admin settings `websiteColumns`: kind → field →
+/// the heading it was, normalized), so the next file with the same headings needs no changes.
+/// The app keeps its own Match Columns; it ignores this key and never removes it.
+async function savedColumns(supabase, district) {
+  const { data } = await supabase.from("district_admin_settings").select("settings").eq("district_id", district.id);
+  return data?.[0]?.settings?.websiteColumns ?? {};
+}
+
+async function rememberColumns(supabase, district, kind, rows, choice) {
+  if (choice.header < 0) return;
+  const headings = Object.fromEntries(Object.entries(choice.columns).filter(([, index]) => index != null)
+    .map(([field, index]) => [field, norm(rows[choice.header][index])]).filter(([, heading]) => heading));
+  const all = await savedColumns(supabase, district);
+  all[kind] = headings;
+  await supabase.rpc("save_district_settings", { p_district: district.id, p_set: { websiteColumns: all }, p_remove: [], p_admin: true });
+}
+
+/// The saved choices applied to a file whose heading row has those headings.
+export function applySaved(choice, rows, saved) {
+  if (!saved || choice.header < 0) return choice;
+  const headings = rows[choice.header].map(norm);
+  const columns = { ...choice.columns };
+  for (const [field, heading] of Object.entries(saved)) {
+    const index = headings.indexOf(heading);
+    if (index >= 0) columns[field] = index;
+  }
+  return { ...choice, columns };
+}
+
 export function dataImportsPage({ supabase, district, data, changed, sample = false }) {
   const page = el("div");
   if (!district) {
@@ -218,12 +247,13 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
     tia: () => settings.uploadedLists.has("tia") ? `${Object.keys(settings.tia).length.toLocaleString()} TIA designations` : "No list uploaded yet",
     doi: () => settings.uploadedLists.has("doi") ? `${settings.doi.size.toLocaleString()} DOI teachers` : "No list uploaded yet",
   };
-  for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed }));
-  if (Object.keys(settings.tierHistory).length) page.append(tiersTable(data));
+  const saved = savedColumns(supabase, district).catch(() => ({}));
+  for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));
+  page.append(tiersTable(data, { supabase, district, changed }));
   return page;
 }
 
-function fileCard(kind, status, { supabase, district, data, changed }) {
+function fileCard(kind, status, { supabase, district, data, changed, saved }) {
   const spec = kinds[kind];
   const preview = el("div");
   const input = el("input", { type: "file", accept: ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true });
@@ -236,14 +266,14 @@ function fileCard(kind, status, { supabase, district, data, changed }) {
       const rows = await fileRows(file);
       let campuses = [];
       if (kind === "roster") campuses = (await supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id)).data ?? [];
-      showPreview(rows, file.name, campuses);
+      showPreview(rows, file.name, campuses, (await saved)[kind]);
     } catch (error) {
       preview.replaceChildren(el("p", { className: "error" }, `Couldn't read ${file.name}: ${error.message ?? error}`));
     }
   });
 
-  function showPreview(rows, fileName, campuses) {
-    const choice = { ...guess(kind, rows), effective: null };
+  function showPreview(rows, fileName, campuses, remembered) {
+    const choice = { ...applySaved(guess(kind, rows), rows, remembered), effective: null };
     const headings = (choice.header >= 0 ? rows[choice.header] : rows[0] ?? []).map((text, index) =>
       choice.header >= 0 && String(text ?? "").trim() ? `${letter(index)}: ${String(text).trim()}` : `Column ${letter(index)}`);
     const body = el("div");
@@ -264,6 +294,8 @@ function fileCard(kind, status, { supabase, district, data, changed }) {
         status.textContent = "Saving…";
         const error = await replace(kind, result.items, { supabase, district });
         if (error) { status.textContent = `Couldn't save: ${error.message ?? error}`; save.disabled = false; return; }
+        // The columns chosen this time are used first next time.
+        await rememberColumns(supabase, district, kind, rows, choice).catch(() => {});
         status.textContent = "";
         await changed();
       } }, `Replace ${spec.title}`);
@@ -313,21 +345,98 @@ async function replace(kind, items, { supabase, district }) {
   return saved.error ?? null;
 }
 
-/// Each teacher's tier today and their tier history (the app's Teacher Tiers page, read only).
-function tiersTable(data) {
+/// Each teacher's tier today and their tier history (the app's Teacher Tiers page): open a teacher
+/// to set a tier from a date, delete one entry, or remove their tiers; Add Teacher Tier… for a
+/// teacher without one. Each change saves that one row (the app's row ID), not the whole list.
+function tiersTable(data, { supabase, district, changed }) {
   const { settings } = data;
-  const names = new Map();
-  for (const o of data.observations) if (o.employeeID && !names.has(o.employeeID)) names.set(o.employeeID, o.teacher);
-  for (const r of settings.roster) if (r.name && !names.has(r.employeeID)) names.set(r.employeeID, displayName(r.name));
+  const names = teacherNames(data);
   const today = new Date();
+  const tierNow = (entries) => [...entries].sort((a, b) => a.effectiveDate - b.effectiveDate).filter((e) => e.effectiveDate <= today).at(-1)?.tier ?? "No Tier";
+  const open = (id) => tierSheet(id, names.get(id) ?? `Employee ${id}`, settings.tierHistory[id] ?? [], { data, supabase, district, changed });
   const rows = Object.entries(settings.tierHistory).map(([id, entries]) => {
     const sorted = [...entries].sort((a, b) => a.effectiveDate - b.effectiveDate);
-    // Dates here are already Dates (data.js mergeSettings).
-    const now = sorted.filter((e) => e.effectiveDate <= today).at(-1)?.tier ?? "No Tier";
     const history = sorted.map((e) => `${e.tier} from ${e.effectiveDate.toLocaleDateString()}`).join("; ");
-    return { cells: [names.get(id) ?? `Employee ${id}`, id, now, history], sort: [names.get(id) ?? id, id, now, history] };
+    const name = names.get(id) ?? `Employee ${id}`;
+    return { cells: [name, id, tierNow(entries), history], sort: [name, id, tierNow(entries), history], onSelect: () => open(id), hint: "Change this teacher's tier" };
   }).sort((a, b) => a.sort[0].localeCompare(b.sort[0]));
+
+  // Add Teacher Tier…: a teacher without tiers (observed or on the roster).
+  const without = [...names].filter(([id]) => !settings.tierHistory[id]).sort((a, b) => a[1].localeCompare(b[1]));
+  const listID = "tier-teachers";
+  const chooser = el("input", { type: "text", list: listID, placeholder: "Teacher without a tier", "aria-label": "Teacher" });
+  const add = el("button", { type: "button", className: "secondary", onClick: () => {
+    const typed = chooser.value.trim();
+    const match = without.find(([id, name]) => `${name} (${id})` === typed || id === typed);
+    if (!match) { alert("Choose a teacher from the list."); return; }
+    open(match[0]);
+  } }, "Add Teacher Tier…");
   return el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Teacher Tiers"), info("Each teacher's tier today and every tier on file with the date it took effect. Upload a new Teacher Tiers file to change them.")),
-    table([{ title: "Teacher" }, { title: "Employee ID" }, { title: "Tier Today" }, { title: "History" }], rows));
+    el("div", { className: "card-title" }, el("h3", {}, "Teacher Tiers"),
+      info("Each teacher's tier today and every tier on file with the date it took effect. Click a teacher to change their tier from a date, delete an entry, or remove their tiers.")),
+    rows.length ? table([{ title: "Teacher" }, { title: "Employee ID" }, { title: "Tier Today" }, { title: "History" }], rows) : el("p", { className: "muted" }, "No tiers yet."),
+    el("datalist", { id: listID }, without.map(([id, name]) => el("option", { value: `${name} (${id})` }))),
+    el("div", { className: "settings-add" }, chooser, add));
+}
+
+/// Teachers by Employee ID: names from observations, then the roster.
+function teacherNames(data) {
+  const names = new Map();
+  for (const o of data.observations) if (o.employeeID && !names.has(o.employeeID)) names.set(o.employeeID, o.teacher);
+  for (const r of data.settings.roster) if (!names.has(r.employeeID)) names.set(r.employeeID, r.name ? displayName(r.name) : `Employee ${r.employeeID}`);
+  return names;
+}
+
+/// One teacher's tiers in the app's grouped sheet: Current Tier, set a tier from a date, the
+/// history with Delete, and Remove This Teacher's Tiers.
+function tierSheet(id, name, entries, { data, supabase, district, changed }) {
+  const dialog = el("dialog", { className: "observation-sheet grouped", "aria-label": `${name}'s tiers` });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const status = el("p", { className: "muted", role: "status" });
+  const sorted = [...entries].sort((a, b) => b.effectiveDate - a.effectiveDate);
+  const today = new Date();
+  const current = sorted.find((e) => e.effectiveDate <= today)?.tier ?? "None";
+  const options = [...new Set(["Tier 1", "Tier 2", "Tier 3", ...Object.values(data.settings.tierHistory).flat().map((e) => e.tier)])].sort();
+  const tierSelect = el("select", { "aria-label": "Tier" }, options.map((t) => el("option", { value: t, selected: t === (current === "None" ? "Tier 1" : current) }, t)));
+  const dateInput = el("input", { type: "date", value: isoDay(today), "aria-label": "Effective" });
+  const done = async (work) => {
+    status.textContent = "Saving…";
+    const error = await work();
+    if (error) { status.textContent = `Couldn't save: ${error.message ?? error}`; return; }
+    close();
+    await changed();
+  };
+  const save = el("button", { type: "button", onClick: () => done(async () => {
+    if (!dateInput.value) return { message: "Choose the date it takes effect." };
+    const row = { id: await rowID("tier", district.id, `${id}|${dateInput.value}`), district_id: district.id, employee_id: id,
+      effective_on: dateInput.value, tier: tierSelect.value, deleted_at: null };
+    return (await supabase.from("teacher_tiers").upsert(row, { onConflict: "district_id,employee_id,effective_on" })).error;
+  }) }, "Save Tier");
+  const remove = (day) => supabase.from("teacher_tiers").update({ deleted_at: new Date().toISOString() })
+    .eq("district_id", district.id).eq("employee_id", id).eq("effective_on", day);
+  const history = sorted.map((e) => {
+    const day = isoDay(e.effectiveDate);
+    return el("div", { className: "group-row tier-row" }, el("span", {}, e.tier), el("span", { className: "muted" }, `from ${e.effectiveDate.toLocaleDateString()}`),
+      el("button", { type: "button", className: "link destructive", onClick: () => {
+        if (confirm(`Delete ${e.tier} from ${e.effectiveDate.toLocaleDateString()}?`)) done(async () => (await remove(day)).error);
+      } }, "Delete"));
+  });
+  dialog.append(
+    el("header", { className: "sheet-header" }, el("h3", {}, name), el("button", { type: "button", onClick: close }, "Done")),
+    el("div", { className: "observation-body" },
+      el("dl", { className: "facts" }, el("dt", {}, "Employee ID"), el("dd", {}, id), el("dt", {}, "Current Tier"), el("dd", {}, current)),
+      el("h4", {}, "Set Tier"),
+      el("div", { className: "group" }, el("div", { className: "group-row settings-add tier-form" }, tierSelect, el("span", { className: "muted small" }, "from"), dateInput, save)),
+      el("p", { className: "group-footer" }, "Observations from that date on use this tier; earlier ones keep the tier they had."),
+      sorted.length ? el("h4", {}, "History") : null,
+      sorted.length ? el("div", { className: "group" }, history) : null,
+      sorted.length ? el("div", { className: "dialog-buttons" }, el("button", { type: "button", className: "secondary destructive", onClick: () => {
+        if (confirm(`Remove every tier for ${name}? Their observations show No Tier.`)) {
+          done(async () => (await supabase.from("teacher_tiers").update({ deleted_at: new Date().toISOString() }).eq("district_id", district.id).eq("employee_id", id)).error);
+        }
+      } }, "Remove This Teacher's Tiers…")) : null),
+    status);
+  dialog.addEventListener("cancel", close);
+  document.body.append(dialog);
+  dialog.showModal();
 }

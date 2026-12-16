@@ -122,6 +122,8 @@ const articles = [
       "District admins and super admins upload the district's teacher files on **Data Imports** in the Manage section: the **Teacher Roster**, **Teacher Tiers**, **New Teachers**, **TIA Designations**, and **DOI Teachers**. Each upload replaces that whole list for everyone in the district; the app picks it up at its next sync.",
       "Choose **Upload File…** and pick a CSV or Excel file. The columns are guessed from their headings; change any of them in the menus above the preview. The preview shows what will be saved and lists any rows skipped (no Employee ID, a repeated teacher, a designation it couldn't read), then **Replace** saves it.",
       "Teacher Tiers take one column per date the tiers take effect, or a Tier column with one date you choose. \"2\" reads as Tier 2. Roster campuses are matched to the district's campuses, even when spelled differently. In the public sample you can try it with your own made-up file; it stays in your browser.",
+      "The columns you choose are remembered for the district, so the next file with the same headings is read the same way, even with the columns in another order.",
+      "**Teacher Tiers** lists each teacher's tier today and their history. Click a teacher to set a tier from a date (observations from then on use it), delete one entry, or remove their tiers; **Add Teacher Tier…** gives a tier to a teacher who has none.",
       "Observation and T-TESS uploads are still in the app for now.",
     ],
   },
