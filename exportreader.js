@@ -44,7 +44,7 @@ export function scoreFromCell(cell) {
 }
 
 /// The app's LookForScore JSON.
-const scoreJSON = (score) => (score === "N/A" ? { notObserved: {} } : { rating: { _0: score } });
+export const scoreJSON = (score) => (score === "N/A" ? { notObserved: {} } : { rating: { _0: score } });
 
 // MARK: Action steps
 
@@ -107,12 +107,12 @@ export function formFrom(fileName, processName) {
 }
 
 /// A cell without surrounding spaces, blank for spreadsheet errors ("#NAME?", "#REF!", …).
-const clean = (cell) => {
+export const clean = (cell) => {
   const text = String(cell ?? "").trim();
   return ["#name?", "#ref!", "#value!", "#div/0!", "#error!"].includes(text.toLowerCase()) ? "" : text;
 };
 /// Any non-empty cell selects an action step, except explicit no's.
-const isSelected = (cell) => { const v = clean(cell).toLowerCase(); return !!v && !["no", "false", "0", "n", "unchecked"].includes(v); };
+export const isSelected = (cell) => { const v = clean(cell).toLowerCase(); return !!v && !["no", "false", "0", "n", "unchecked"].includes(v); };
 const otherNoteColumns = ["observation notes", "praise", "area of growth", "glow", "grow"];
 
 // MARK: The standard export
@@ -313,7 +313,7 @@ export function gradeName(text) {
 }
 
 /// SHA-256 of text as hex, with the browser's crypto (tests pass their own).
-async function sha256Hex(text) {
+export async function sha256Hex(text) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

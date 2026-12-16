@@ -14,6 +14,9 @@ import {
   isStandardExport, readStandardExport, isWalkthroughForm, readWalkthroughForm, isTTESSExport, readTTESSExport, isRetiredTTESSForm,
   correctObservation, campusMatcher,
 } from "./exportreader.js";
+import {
+  matchFor, readMapped, matchColumnsSheet, savedMappings, storeMapping, addReports, reportNotes, headingRow, isMappedProcess, shortLabel,
+} from "./columnmapping.js";
 
 const batchSize = 500;
 const pad = (n) => String(n).padStart(2, "0");
@@ -36,8 +39,10 @@ export function observationExportsCard({ supabase, district, data, changed }) {
     }
   });
 
-  async function prepare(files) {
+  async function prepare(files, { edit = null } = {}) {
     const observations = [], evaluations = [], counts = [];
+    const campuses = (await supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id)).data ?? [];
+    let mappings = null, mappedReport = null;
     for (const file of files) {
       const rows = await fileRows(file);
       if (isRetiredTTESSForm(rows)) throw new Error(`${file.name} is the old T-TESS walkthrough form, which isn't imported anymore. Export the T-TESS Observation form instead.`);
@@ -49,12 +54,30 @@ export function observationExportsCard({ supabase, district, data, changed }) {
         const read = await readWalkthroughForm(rows);
         counts.push({ file: file.name, kind: "Walkthrough form", count: read.length });
         observations.push(...read);
-      } else if (isStandardExport(rows)) {
+      } else if (isStandardExport(rows) && !edit) {
         const read = readStandardExport(rows, file.name);
         counts.push({ file: file.name, kind: "Observation export", count: read.length });
         observations.push(...read);
       } else {
-        throw new Error(`${file.name} isn't a layout the website reads yet (an observation system export, a Google Form walkthrough, or a T-TESS Observation export). Upload it in the app, where Match Columns reads other layouts.`);
+        // Another district's layout: its saved match, else Match Columns (saved for next time).
+        if (headingRow(rows) == null) throw new Error(`${file.name} has no row of column headings, so it can't be read.`);
+        mappings ??= await savedMappings(supabase, district);
+        let mapping = edit ?? matchFor(mappings, rows);
+        if (!mapping || edit) {
+          preview.replaceChildren(el("p", { className: "muted" }, `Matching ${file.name}'s columns…`));
+          mapping = await matchColumnsSheet({
+            rows, fileName: file.name, mapping: edit, districtName: district.name ?? "", roster: data.settings.roster ?? [],
+            campusNames: campuses.filter((c) => c.included !== false).map((c) => c.name).sort(),
+          });
+          if (!mapping) { preview.replaceChildren(); return; }
+          await storeMapping(supabase, district, { save: mapping });
+          mappings = [...mappings.filter((m) => m.id !== mapping.id && m.name !== mapping.name), mapping];
+          refreshSaved();
+        }
+        const read = await readMapped(rows, mapping, { fileName: file.name, districtName: district.name ?? "", roster: data.settings.roster ?? [] });
+        mappedReport = addReports(mappedReport, read.report);
+        counts.push({ file: file.name, kind: `Matched Columns: ${mapping.name}`, count: read.observations.length });
+        observations.push(...read.observations);
       }
     }
     // A district's observations come from one kind of file (the app's ImportError.differentFormat).
@@ -70,7 +93,6 @@ export function observationExportsCard({ supabase, district, data, changed }) {
     }
 
     const raw = data.settings.copies?.[0] ?? {};
-    const campuses = (await supabase.from("campuses").select("id, name, tea_number").eq("district_id", district.id)).data ?? [];
     const campus = campuses.length ? campusMatcher(campuses, raw.campusMatches ?? {}) : null;
     const campusIDs = new Map(campuses.map((c) => [c.name, c.id]));
     const stepMatches = raw.categoryMap?.stepMatches ?? {};
@@ -84,8 +106,10 @@ export function observationExportsCard({ supabase, district, data, changed }) {
       teacher_employee_id: o.employeeID, observed_on: isoDay(o.date), released: !/^not viewable/i.test(o.documentStatus ?? ""),
       feedback_to_teacher: o.notes, payload: { ...o, notes: "" },
     })));
-    const wholeFiles = incomingWalkthrough ? [walkthroughProcess] : [];
-    const forms = incomingWalkthrough ? [] : [...new Set(records.map((o) => o.form))].filter((f) => f !== "Other");
+    // Walkthrough forms and matched files are each a whole data set; exports are full copies of their forms.
+    const isWholeFile = (o) => o.processName === walkthroughProcess || isMappedProcess(o.processName);
+    const wholeFiles = [...new Set(records.filter(isWholeFile).map((o) => o.processName))];
+    const forms = [...new Set(records.filter((o) => !isWholeFile(o)).map((o) => o.form))].filter((f) => f !== "Other");
     const observationScope = { p_district: district.id, p_ids: records.map((o) => o.id), p_whole_files: wholeFiles, p_forms: forms };
 
     // T-TESS: campus names corrected the same way.
@@ -106,10 +130,10 @@ export function observationExportsCard({ supabase, district, data, changed }) {
     if (ttessCheck.data?.refused) {
       throw new Error(`The T-TESS export leaves out ${ttessCheck.data.missing} of the district's ${ttessCheck.data.active} evaluations, so it was probably filtered (by date, for example). Export every T-TESS evaluation and upload again; nothing was changed.`);
     }
-    show({ counts, records, observationRows, observationScope, check: check.data, ttess, ttessRows, ttessCheck: ttessCheck.data });
+    show({ counts, records, observationRows, observationScope, check: check.data, ttess, ttessRows, ttessCheck: ttessCheck.data, mappedReport });
   }
 
-  function show({ counts, records, observationRows, observationScope, check, ttess, ttessRows, ttessCheck }) {
+  function show({ counts, records, observationRows, observationScope, check, ttess, ttessRows, ttessCheck, mappedReport }) {
     const byForm = new Map();
     for (const o of records) byForm.set(o.form, (byForm.get(o.form) ?? 0) + 1);
     const missing = check?.missing ?? 0;
@@ -118,7 +142,8 @@ export function observationExportsCard({ supabase, district, data, changed }) {
     if (records.length) {
       lines.push(el("p", {}, el("strong", {}, plural(records.length, "observation")),
         records[0].processName === walkthroughProcess ? " from walkthrough forms." : `: ${[...byForm].map(([form, n]) => `${n.toLocaleString()} ${form}`).join(", ")}.`));
-      lines.push(missing === 0 ? el("p", { className: "muted" }, "No observations would be removed: every one of these forms is in the upload.")
+      for (const note of mappedReport ? reportNotes(mappedReport) : []) lines.push(el("p", { className: "warning-text" }, note));
+      lines.push(missing === 0 ? el("p", { className: "muted" }, "No observations would be removed.")
         : check.needsReview
           ? el("div", { className: "callout warning" },
             el("p", {}, el("strong", {}, `${missing.toLocaleString()} observations of these forms aren't in the upload`),
@@ -176,14 +201,48 @@ export function observationExportsCard({ supabase, district, data, changed }) {
       progress, status);
   }
 
+  // Saved matches for other layouts, each with Edit… (choose a file of that kind) and Remove.
+  const saved = el("div");
+  let editing = null;
+  const editInput = el("input", { type: "file", accept: ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true });
+  editInput.addEventListener("change", async () => {
+    const file = editInput.files?.[0];
+    editInput.value = "";
+    if (!file || !editing) return;
+    try {
+      await prepare([file], { edit: editing });
+    } catch (error) {
+      preview.replaceChildren(el("p", { className: "error" }, error.message ?? String(error)));
+    }
+  });
+  async function refreshSaved() {
+    let list = [];
+    try { list = await savedMappings(supabase, district); } catch { list = []; }
+    saved.replaceChildren(...(list.length ? [
+      el("h4", {}, "Matched Columns"),
+      el("p", { className: "muted small" }, "Files in other layouts are read with these saved matches. Edit one by choosing a file of that kind."),
+      el("ul", { className: "settings-list" }, list.map((mapping) => el("li", {},
+        el("span", {}, mapping.name),
+        el("span", { className: "muted small" }, `${Object.keys(mapping.lookFors ?? {}).length} look-fors · campus from ${mapping.campus?.fixed ? (mapping.campus.fixed._0 || "the district's name") : shortLabel(mapping.campus?.column?._0 ?? mapping.campus?.lookup?.column ?? "")}`),
+        el("span", {},
+          el("button", { type: "button", className: "link", onClick: () => { editing = mapping; editInput.click(); } }, "Edit…"),
+          " ",
+          el("button", { type: "button", className: "link destructive", onClick: async () => {
+            if (!confirm(`Remove the match “${mapping.name}”? Observations already uploaded with it stay; the next file of that kind asks you to match its columns again.`)) return;
+            try { await storeMapping(supabase, district, { removeID: mapping.id }); } catch (error) { alert(`Couldn't remove it: ${error.message ?? error}`); }
+            refreshSaved();
+          } }, "Remove")))))] : []));
+  }
+  refreshSaved();
+
   const active = data.observations.length;
   const ttessCount = data.ttess.length;
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Observation and T-TESS Exports"),
-      info("The observation system's exports (one per form: Content Agnostic, Comprehension, Foundational Skills, Math), Google Form walkthrough exports, and T-TESS Observation exports. Each upload is a full copy: new ones are added, changed ones updated, and ones missing from it are removed (a large number waits for you to confirm; a T-TESS export missing more than half is refused). Releases and teachers' views recorded in Observation Hub stay. Several files can be uploaded together.")),
+      info("The observation system's exports (one per form: Content Agnostic, Comprehension, Foundational Skills, Math), Google Form walkthrough exports, T-TESS Observation exports, and observation files in other layouts (matched once with Match Columns). Each upload is a full copy: new ones are added, changed ones updated, and ones missing from it are removed (a large number waits for you to confirm; a T-TESS export missing more than half is refused). Releases and teachers' views recorded in Observation Hub stay. Several files can be uploaded together.")),
     el("p", { className: "muted" }, [active ? plural(active, "observation") : "No observations yet", ttessCount ? plural(ttessCount, "T-TESS evaluation") : null].filter(Boolean).join(" · ")),
-    el("div", { className: "settings-add" }, input, el("button", { type: "button", className: "secondary", onClick: () => input.click() }, "Upload Files…")),
-    preview);
+    el("div", { className: "settings-add" }, input, editInput, el("button", { type: "button", className: "secondary", onClick: () => input.click() }, "Upload Files…")),
+    preview, saved);
 }
 
 // MARK: Removed Observations

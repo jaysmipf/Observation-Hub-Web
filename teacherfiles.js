@@ -30,10 +30,28 @@ export function parseDate(text) {
     if (serial > 36000 && serial < 73000) date = new Date(1899, 11, 30 + Math.floor(serial));
   } else {
     if (/^\d{1,2}\.\d{1,2}\.\d{2,4}(\s|$)/.test(value)) value = value.replaceAll(".", "/");
-    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(\s|$)/.exec(value);
-    if (m) date = new Date(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[1]) - 1, Number(m[2]));
-    else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value))) date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    else if (/^[A-Za-z]{3,9}\.? \d{1,2},? \d{4}$/.test(value)) { const parsed = new Date(value); if (!isNaN(parsed)) date = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()); }
+    // Like the app's date formats: a day that doesn't exist ("2/30", "13/45") isn't a date, and a
+    // time after the date ("10/3/26 14:05", "10/5/2026 1:30:00 PM") is kept.
+    const day = (year, month, dayOfMonth, rest = "") => {
+      const made = new Date(year, month - 1, dayOfMonth);
+      if (made.getFullYear() !== year || made.getMonth() !== month - 1 || made.getDate() !== dayOfMonth) return null;
+      const time = /^\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp])[Mm])?$/.exec(rest);
+      if (time) {
+        let hour = Number(time[1]);
+        if (time[4]) hour = (hour % 12) + (time[4].toLowerCase() === "p" ? 12 : 0);
+        made.setHours(hour, Number(time[2]), Number(time[3] ?? 0));
+      }
+      return made;
+    };
+    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(\s.*|$)/.exec(value);
+    if (m) date = day(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[1]), Number(m[2]), m[4]);
+    else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value))) date = day(Number(m[1]), Number(m[2]), Number(m[3]));
+    else if ((m = /^([A-Za-z]{3,9}) (\d{1,2}),? (\d{4})$/.exec(value))) {
+      const names = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+      const word = m[1].toLowerCase();
+      const month = names.findIndex((n) => n === word || n.slice(0, 3) === word) + 1;
+      if (month) date = day(Number(m[3]), month, Number(m[2]));
+    }
   }
   if (!date || isNaN(date) || date.getFullYear() < 2000 || date.getFullYear() > 2099) return null;
   return date;
