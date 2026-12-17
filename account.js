@@ -10,6 +10,10 @@ import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 
 const $ = (id) => document.getElementById(id);
 
+// A sign-in that just arrived in the address (back from Google or Apple, or an emailed link), read
+// before the Supabase library removes it: it's brand new, never one left unused.
+const arrivedSignedIn = /(^|[#&?])(access_token|code)=/.test(`${location.hash}&${location.search}`);
+
 // The Supabase library is served from this site (vendor/supabase-js-…umd.js, loaded by index.html
 // before the modules), not a CDN.
 const { createClient } = globalThis.supabase;
@@ -39,8 +43,12 @@ let handlers = {};
 export async function startAccount({ onSignedIn, onSignedOut } = {}) {
   handlers = { onSignedIn, onSignedOut };
   wireSignIn();
-  // A remembered sign-in left unused past the limit is signed out at this visit.
+  // A remembered sign-in left unused past the limit is signed out at this visit. One that just
+  // arrived isn't checked: an old "last used" time from an earlier visit would sign it straight out.
   const { data } = await supabase.auth.getSession();
+  if (data.session && arrivedSignedIn) markActive();
+  // Nobody is signed in here, so a "last used" time left from an earlier sign-in means nothing.
+  if (!data.session) clearActivity();
   if (data.session && hasBeenIdle(config.idleSignOutMinutes)) {
     await signOut("You were signed out after " + config.idleSignOutMinutes + " minutes without activity.");
     return;
@@ -91,6 +99,8 @@ const returnURL = () => `${location.origin}${location.pathname}`;
 /// Continue with Google / Sign in with Apple: the provider's page, then back here signed in.
 async function signInWith(provider) {
   showError(null);
+  // The trip to Google or Apple and back counts as being here.
+  markActive();
   const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: returnURL() } });
   if (error) showError(message(error));
 }
