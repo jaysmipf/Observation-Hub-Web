@@ -647,3 +647,4 @@ dialog.observation-sheet.grouped .match-values .match-row { border-top: 1px soli
 /* Data Imports › Delete Data. */
 .delete-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-add input[type="search"] { min-width: 240px; flex: 1; }
+.framed-note { padding: 24px; font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }

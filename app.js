@@ -800,4 +800,9 @@ configureObservations({
   data: () => state.data,
 });
 
-if (isSample) startSample(); else startSupabase();
+// Inside another site's frame, someone could trick clicks (clickjacking); GitHub Pages can't send the
+// header that forbids framing, so the app doesn't start there and offers its own window instead.
+if (window.top !== window.self) {
+  document.body.replaceChildren(el("p", { className: "framed-note" }, "Observation Hub opens only in its own window. ",
+    el("a", { href: location.href, target: "_top", rel: "noopener" }, "Open Observation Hub")));
+} else if (isSample) startSample(); else startSupabase();
