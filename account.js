@@ -4,12 +4,15 @@
 // Only the project's publishable key is here: it's public by design, and the database's row
 // level security decides what each signed-in person may read.
 
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { config } from "./config.js";
 import { el } from "./ui.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 
 const $ = (id) => document.getElementById(id);
+
+// The Supabase library is served from this site (vendor/supabase-js-…umd.js, loaded by index.html
+// before the modules), not a CDN.
+const { createClient } = globalThis.supabase;
 
 export const supabase = createClient(config.supabaseURL, config.supabasePublishableKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
