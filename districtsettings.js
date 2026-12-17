@@ -9,7 +9,7 @@ import { el, card, info } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
-import { presets } from "./theme.js";
+import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
@@ -384,7 +384,7 @@ function districtPane({ district, raw, update }) {
   const showPreview = (colors) => {
     preview.replaceChildren(
       el("strong", { style: `color:${hex(colors.primary)}` }, raw.districtName ?? district.name ?? "District Name"),
-      el("span", { className: "badge-preview", style: `color:${hex(colors.success)};background:${hex(colors.success)}1f` }, "Goal Met"),
+      el("span", { className: "badge-preview", style: `color:${readableHex(colors.success, [tint(colors.success, 0x1f / 255), tint(colors.success, 0x1f / 255, 0xf2f2f7), tint(colors.success, 0x1f / 255, 0x1c1c1e)])};background:${hex(colors.success)}1f` }, "Goal Met"),
       el("span", { className: "button-preview", style: `background:${hex(colors.accent)}` }, "Button"));
   };
   showPreview(current ?? presets[0]);

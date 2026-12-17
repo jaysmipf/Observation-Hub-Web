@@ -800,6 +800,12 @@ configureObservations({
   data: () => state.data,
 });
 
+// Skip to Content moves keyboard focus to the page without adding "#main-content" to the address.
+document.querySelector(".skip-link")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  $("main-content").focus();
+});
+
 // Inside another site's frame, someone could trick clicks (clickjacking); GitHub Pages can't send the
 // header that forbids framing, so the app doesn't start there and offers its own window instead.
 if (window.top !== window.self) {

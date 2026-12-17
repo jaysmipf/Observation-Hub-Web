@@ -58,8 +58,8 @@ export function leaderBoardPage({ data, view, setView }) {
       const numbers = shown ? entryNumbers(entry, rankBy) : null;
       const opens = shown && myCampuses.has(entry.campus);
       const details = el("details", { className: "board-row" },
-        el("summary", { "aria-label": `Number ${entry.rank}, ${entry.campus}` },
-          el("span", { className: `rank rank-${Math.min(entry.rank, 4)}` }, String(entry.rank)),
+        el("summary", {},
+          el("span", { className: `rank rank-${Math.min(entry.rank, 4)}` }, el("span", { className: "visually-hidden" }, "Number "), String(entry.rank)),
           el("span", { className: "board-name" }, el("span", { className: mine ? "strong" : null }, entry.campus),
             numbers?.secondary ? el("span", { className: "muted small" }, numbers.secondary) : null),
           numbers?.primary ? el("span", { className: "board-value" }, numbers.primary) : null,

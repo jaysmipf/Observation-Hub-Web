@@ -4,7 +4,7 @@
 // Previous Period, and CSV export. Mirrors the app's DataTableView and TTESSDataTableView; each
 // table keeps its own settings.
 
-import { el, info, csvField } from "./ui.js";
+import { el, info, csvField, keyboardRow } from "./ui.js";
 import { openObservation } from "./observe.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
@@ -381,19 +381,25 @@ function grid(columns, rows, total, grouping, rerender) {
     const className = [c.kind === "text" ? "" : "number", heat].join(" ").trim();
     // A formatting rule colors a number cell the heatmap doesn't (never the Grand Total).
     const rule = !heat && !row.isTotal && c.kind !== "text" && value != null ? matchingRule(c, value) : null;
-    return el(row.isTotal ? "th" : "td", {
+    // In the Grand Total row a cell with nothing in it is a plain cell, not an empty header.
+    const text = cellText(c, row);
+    return el(row.isTotal && text !== "" ? "th" : "td", {
       className: className || null,
       style: rule ? `background-color:${ruleColors[rule.color]}` : null,
       title: rule ? ruleSummary(rule, [c]) : null,
-    }, cellText(c, row));
+    }, text);
   });
   // An observation's row opens it (not T-TESS); a group's row filters to that group.
   const opens = (row) => row.observation && kind !== kinds.ttess;
-  const body = el("tbody", {}, sorted.map((row) => el("tr", {
-    className: canFilter || opens(row) ? "clickable" : null,
-    title: opens(row) ? "Open the observation" : canFilter ? `Filter to ${row.name}` : null,
-    onClick: opens(row) ? () => openObservation(row.observation) : canFilter ? () => toggleFilter(grouping.key, row.name, rerender) : null,
-  }, cells(row))));
+  const body = el("tbody", {}, sorted.map((row) => {
+    const action = opens(row) ? () => openObservation(row.observation) : canFilter ? () => toggleFilter(grouping.key, row.name, rerender) : null;
+    return el("tr", {
+      className: action ? "clickable" : null,
+      title: opens(row) ? "Open the observation" : canFilter ? `Filter to ${row.name}` : null,
+      onClick: action,
+      ...keyboardRow(action),
+    }, cells(row));
+  }));
   return el("div", { className: `data-grid${table.compact ? " compact" : ""}` },
     el("table", {}, el("thead", {}, head), body, el("tfoot", {}, el("tr", { className: "total" }, cells(total)))));
 }
@@ -586,10 +592,14 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
   rows.push({ name: "Grand Total", metrics: window.map((b) => kind.metrics(b.observations)), isTotal: true });
 
   const canFilter = dimensions.some((d) => d.key === grouping.key);
-  const rowElement = (row, cells) => el("tr", {
-    className: [row.isTotal ? "total" : "", canFilter && !row.isTotal ? "clickable" : ""].join(" ").trim() || null,
-    onClick: canFilter && !row.isTotal ? () => toggleFilter(grouping.key, row.name, rerender) : null,
-  }, el(row.isTotal ? "th" : "td", {}, row.name), cells);
+  const rowElement = (row, cells) => {
+    const action = canFilter && !row.isTotal ? () => toggleFilter(grouping.key, row.name, rerender) : null;
+    return el("tr", {
+      className: [row.isTotal ? "total" : "", action ? "clickable" : ""].join(" ").trim() || null,
+      onClick: action,
+      ...keyboardRow(action),
+    }, el(row.isTotal ? "th" : "td", {}, row.name), cells);
+  };
 
   let head;
   let body;

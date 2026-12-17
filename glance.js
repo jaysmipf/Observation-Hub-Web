@@ -175,7 +175,8 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     page.append(el("h2", { className: "section-heading" }, title),
       el("div", { className: "glance-grid" }, shown.map(([key, name]) => {
         const g = cards[key]();
-        return el("button", { type: "button", className: "glance-card", onClick: () => openPage(key), "aria-label": `${name}: ${g.value}, ${g.caption}` },
+        // The card's own text names it for screen readers (title, number, caption).
+        return el("button", { type: "button", className: "glance-card", onClick: () => openPage(key) },
           el("div", { className: "glance-title" }, name, el("span", { className: "muted", "aria-hidden": "true" }, "›")),
           el("div", { className: `glance-value${g.warning ? " warning" : ""}` }, g.value),
           el("div", { className: "muted" }, g.caption),

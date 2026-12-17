@@ -74,6 +74,49 @@ function lighten(rgb, amount) {
   return result;
 }
 
+/// WCAG contrast between two colors (0xRRGGBB).
+function contrast(a, b) {
+  const luminance = (rgb) => {
+    const [r, g, bl] = [16, 8, 0].map((shift) => {
+      const c = ((rgb >> shift) & 0xff) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/// A color for text: the district's color, darkened (or, in dark mode, lightened) just enough to read
+/// at 4.5:1 on every background it sits on (the page, cards, and the light-blue highlighted areas).
+export function readableText(rgb, dark = isDark(), extraBackgrounds = []) {
+  const backgrounds = [...(dark ? [0x000000, 0x1c1c1e, 0x1d3550] : [0xffffff, 0xf2f2f7, 0xdbe8f6]), ...extraBackgrounds];
+  let color = rgb;
+  for (let step = 0; step < 40 && backgrounds.some((bg) => contrast(color, bg) < 4.5); step += 1) {
+    color = dark ? lighten(color, 0.08) : darken(color, 0.08);
+  }
+  return color;
+}
+
+/// Moves each channel toward black by `amount`.
+function darken(rgb, amount) {
+  let result = 0;
+  for (const shift of [16, 8, 0]) result |= Math.round(((rgb >> shift) & 0xff) * (1 - amount)) << shift;
+  return result;
+}
+
+export const readableHex = (rgb, extraBackgrounds = []) => hex(readableText(rgb, isDark(), extraBackgrounds));
+
+/// The color seen when `rgb` is laid over `background` (default: white, or black in dark mode) at `alpha`.
+export function tint(rgb, alpha, background = isDark() ? 0x000000 : 0xffffff) {
+  let result = 0;
+  for (const shift of [16, 8, 0]) {
+    const base = (background >> shift) & 0xff;
+    result |= Math.round(base + (((rgb >> shift) & 0xff) - base) * alpha) << shift;
+  }
+  return result;
+}
+
 const isDark = () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 
 /// The chart series colors in order; refilled when the colors or light/dark mode change, so
@@ -98,6 +141,8 @@ export function applyTheme() {
   ratingColors.splice(0, ratingColors.length, ...ratingSteps.map(([light, darkColor]) => hex(dark ? darkColor : light)));
   if (typeof document !== "undefined" && document.documentElement?.style) {
     document.documentElement.style.setProperty("--blue", themeColors.accent);
+    // Text in the district's color, dark enough (or light enough) to read on every background.
+    document.documentElement.style.setProperty("--blue-text", hex(readableText(parseInt(themeColors.accent.slice(1), 16), dark)));
     document.documentElement.style.setProperty("--navy", themeColors.primary);
     document.documentElement.style.setProperty("--green", themeColors.success);
   }

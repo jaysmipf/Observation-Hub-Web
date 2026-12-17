@@ -75,6 +75,11 @@ export function clearCharts() {
 
 
 /// Redraws every chart at its box's size (printing changes the page width).
+// People who ask their system for reduced motion get charts that appear without animating.
+if (typeof matchMedia === "function" && typeof Chart !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  Chart.defaults.animation = false;
+}
+
 /// While printing, animation is off so the printout never catches a chart mid-animation.
 export function resizeCharts({ printing = false } = {}) {
   for (const chart of charts) {
@@ -84,11 +89,23 @@ export function resizeCharts({ printing = false } = {}) {
   }
 }
 
+/// Row attributes that make a clickable table row work from the keyboard too (Tab to it, then
+/// Enter or Space), as ui.table's rows do.
+export function keyboardRow(action) {
+  if (!action) return {};
+  return { tabIndex: 0, onKeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); action(); } } };
+}
+
 /// A chart in a fixed-height box; drawn once the box is on the page.
 export function chartBox(config, height = 280) {
-  const canvas = el("canvas", { role: "img", "aria-label": config.label ?? "Chart" });
+  const canvas = el("canvas", { role: "img", "aria-label": config.label || "Chart" });
   requestAnimationFrame(() => {
     if (!canvas.isConnected) return;
+    // Without a label of its own, a chart is named after its card ("Observation Count chart").
+    if (!config.label) {
+      const title = canvas.closest("section, .card")?.querySelector("h3, h2")?.textContent?.replace("ⓘ", "").trim();
+      if (title) canvas.setAttribute("aria-label", `${title} chart`);
+    }
     charts.push(new Chart(canvas, config.chart));
   });
   return el("div", { className: "chart-box", style: `height:${height}px` }, canvas);
