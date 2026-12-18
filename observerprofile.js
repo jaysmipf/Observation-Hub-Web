@@ -132,13 +132,11 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
     const weekly = perWeek(mine);
     page.append(el("div", { className: "card-grid two" },
       el("section", { className: "card" }, el("h3", {}, "Observations per Week"), barChart(weekly.labels, weekly.values, { label: "Observations" })),
-      el("section", { className: "card" }, el("h3", {}, "When They Observe"), barChart(weekdays.map((d) => d.slice(0, 3)), byWeekday(mine), { label: "Observations" }))));
-    if (mine.some((o) => startHour(o) != null)) {
-      page.append(el("section", { className: "card" },
-        el("div", { className: "card-title" }, el("h3", {}, "Time of Day"),
-          info("How many of these observations began in each hour of each school day. An observer who only visits at the same times sees only part of each teacher's day.")),
-        timeOfDayGrid(mine)));
-    }
+      el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "When They Observe"),
+          info("How many of these observations began in each hour of each school day, darker for more, with each day's total. An observer who only visits at the same times sees only part of each teacher's day. Without begin times, it shows each day's count.")),
+        // Days and hours when the files have begin times; days alone otherwise.
+        mine.some((o) => startHour(o) != null) ? timeOfDayGrid(mine) : barChart(weekdays.map((d) => d.slice(0, 3)), byWeekday(mine), { label: "Observations" }))));
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix"), info(`The share of 1s, 2s, 3s, and 4s this observer gave${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
       ratingMixChart([{ name: "This Observer", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));

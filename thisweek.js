@@ -153,7 +153,10 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
     if (cache.district === district.id) teachers = cache.teachers;
     load(context.supabase, district, rerender);
   } else {
-    teachers = localVisitTeachers(data, { excluding: access.teacherEmployeeIDs ?? [] });
+    // Like the database's visit_schedule: every visit and tier (the whole sample while viewing it as
+    // a role), for the campuses the role covers.
+    teachers = localVisitTeachers(data.visitSource ?? data, { excluding: access.teacherEmployeeIDs ?? [] })
+      .filter((t) => !access.visitCampuses || access.visitCampuses.includes(t.campus));
   }
   const holidays = holidayDays(data.settings);
   const due = teachers ? visitsDue(teachers, { yearStart: data.settings.schoolYearStart, holidays }) : null;

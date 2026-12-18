@@ -50,7 +50,7 @@ export function timeOfDayGrid(observations, noun = "observations") {
   if (!grid.hours.length) return el("p", { className: "muted" }, `No ${noun} with a begin time in these dates.`);
   const most = Math.max(1, ...grid.counts.flat());
   return el("div", { className: "table-wrap" }, el("table", { className: "time-grid", "aria-label": `${noun} by weekday and hour` },
-    el("thead", {}, el("tr", {}, el("th", {}, ""), grid.hours.map((h) => el("th", { scope: "col" }, hourLabel(h))))),
+    el("thead", {}, el("tr", {}, el("th", {}, ""), grid.hours.map((h) => el("th", { scope: "col" }, hourLabel(h))), el("th", { scope: "col" }, "Total"))),
     el("tbody", {}, weekdays.map((day, d) => el("tr", {},
       el("th", { scope: "row" }, day),
       grid.hours.map((h, i) => {
@@ -61,5 +61,6 @@ export function timeOfDayGrid(observations, noun = "observations") {
           style: count ? `--share:${(15 + 85 * share).toFixed(0)}%` : null,
           title: `${day} at ${hourLabel(h)}: ${count} ${noun}`,
         }, count ? count.toLocaleString() : "");
-      }))))));
+      }),
+      el("td", { className: "total" }, grid.counts[d].reduce((a, b) => a + b, 0).toLocaleString()))))));
 }

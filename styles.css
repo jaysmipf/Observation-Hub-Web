@@ -692,3 +692,8 @@ table.time-grid td { min-width: 44px; height: 32px; text-align: center; border-r
 table.time-grid td.empty { background: var(--chip); }
 table.time-grid td.filled { background: color-mix(in srgb, var(--blue) var(--share), var(--card)); color: var(--text); }
 table.time-grid td.filled.strong { color: #fff; }
+table.time-grid td.total { color: var(--text); font-weight: 700; }
+
+/* Viewing the sample as a role: the banner, and People's list. */
+.preview-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--blue); }
+.sample-people li { grid-template-columns: 1fr auto; }

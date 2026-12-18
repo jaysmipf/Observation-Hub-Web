@@ -41,6 +41,7 @@ import { dataQualityPage } from "./dataquality.js";
 import { districtsPage } from "./districts.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
+import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
@@ -273,15 +274,43 @@ async function refreshSample(renders = true) {
   const key = sampleZoneKey();
   // The visitor's District Settings changes too.
   rebuild({ zones: { ...sampleFile.zones, [key]: sampleZone(sampleFile.zones[key]), [sampleLookupsKey()]: sampleLookups(sampleLookupsZone()) } });
+  // Viewing the sample as one of its made-up people: People lists them from the whole sample;
+  // the pages see only that role's data.
+  state.data.samplePeopleList = samplePeople(state.data.observations, state.data.settings.roster);
+  narrowForRole(state.data, samplePreview);
   state.data.ranking = sampleRanking(state.data);
   state.data.hasRankingNumbers = state.data.ranking != null;
   await loadInbox();
   if (renders) render();
 }
 
+/// The made-up person the sample is viewed as (null: everything). In memory only.
+let samplePreview = null;
+let samplePreviewMe = null;
+
+async function viewSampleAs(person) {
+  // An observer is "you" in the sample (Mine, My Profile); put back who you were afterward.
+  if (person?.role === "observer") {
+    samplePreviewMe ??= sampleMe();
+    setSampleMe(person.observer);
+  } else if (samplePreviewMe != null) {
+    setSampleMe(samplePreviewMe);
+    samplePreviewMe = null;
+  }
+  samplePreview = person;
+  seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
+  await refreshSample(false);
+  if (!person) state.page = "people";
+  else if (person.role === "teacher") { state.view.profileTeacher = person.employeeID; storage.setItem(viewKey, JSON.stringify(state.view)); state.page = "teacherProfile"; }
+  else if (person.role === "observer") state.page = "thisWeek";
+  else if (person.role !== "district_admin") state.page = "glance";
+  render();
+}
+
 /// In the sample: who "you" are (one of the sample's observers) and Reset Sample Data.
 function sampleBar() {
-  if (!isSample) return null;
+  // Viewing as someone: the banner says who; "You are" comes back afterward.
+  if (!isSample || samplePreview) return null;
   const select = el("select", { "aria-label": "You are", onChange: async () => {
     setSampleMe(select.value);
     seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
@@ -475,8 +504,9 @@ const pages = [
   { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
   { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   // District admins and super admins: the district's people and roles (the app's Manage › People).
-  { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => supabaseMode && !state.data.isAllDistricts,
-    render: () => peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
+  // In the sample: its made-up people, with View As.
+  { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => isSample ? samplePeoplePage({ people: state.data.samplePeopleList ?? [], viewing: samplePreview, viewAs: viewSampleAs }) : peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
       isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), rerender: render, rolesChanged: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Imports (teacher files so far).
   { key: "dataImports", title: "Data Imports", section: "Manage", usesFilters: false, hasData: () => true,
@@ -517,7 +547,7 @@ function visiblePages() {
 /// per district.
 function allowedByShares(key) {
   if (state.data.isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
-  if (isSample) return true;
+  if (isSample) return samplePreview ? pageAllowed(key, sampleRoleAccess(samplePreview)) : true;
   return pageAllowed(key, currentAccess());
 }
 
@@ -532,7 +562,8 @@ function render() {
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
-  $("page").replaceChildren(hasData || !page.usesFilters ? page.render() : emptyState());
+  const content = hasData || !page.usesFilters ? page.render() : emptyState();
+  $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : []), content);
 }
 
 // MARK: Printing (Export PDF)
@@ -799,7 +830,7 @@ configureObservations({
   personID: () => (isSample ? personOf(sampleMe()) : personID),
   personName: () => (isSample ? sampleMe() : personName),
   district: () => (isSample ? sampleDistrict : shownDistrict()),
-  access: () => (isSample ? sampleAccess : supabaseMode ? currentAccess() : {}),
+  access: () => (isSample ? (samplePreview ? sampleRoleAccess(samplePreview) : sampleAccess) : supabaseMode ? currentAccess() : {}),
   changed: () => (isSample ? refreshSample() : refreshSupabase()),
   data: () => state.data,
 });
