@@ -264,7 +264,9 @@ td.late { color: #c62828; font-weight: 600; }
 .alignment { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .alignment:last-child { border-bottom: none; }
 .agree { color: #2e7d32; font-weight: 600; font-size: 0.85rem; }
-.disagree { color: #d95926; font-weight: 600; font-size: 0.85rem; }
+.disagree, .close-call { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+.alignment.detail strong { font-weight: 500; }
+.alignment .count { color: var(--muted); font-size: 0.8rem; }
 td.good { color: #2e7d32; font-weight: 600; }
 .headline-row.single { grid-template-columns: minmax(min(260px, 100%), 520px); }
 tr.clickable { cursor: pointer; }

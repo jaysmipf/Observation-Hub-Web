@@ -3,8 +3,8 @@
 // time; and look-fors by teacher group. Mirrors the app's LookForsView.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups } from "./metrics.js";
-import { applyFilters, togglePeriodRange } from "./filters.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus } from "./metrics.js";
+import { applyFilters, togglePeriodRange, compareValues } from "./filters.js";
 import { periodBar } from "./trends.js";
 
 const categories = [
@@ -64,6 +64,48 @@ export function lookForsPage({ data, view, setView }) {
     ratingMixChart(periods.map((b) => ({ name: b.period.label, counts: countRatings(b.observations, chosen ? [chosen] : lookFors.map((l) => l.name)) })),
       { horizontal: false, label: "Score Mix Over Time" })));
 
+  // Score Mix by Group and Teachers by Average (one grouping for both)
+  const choices = mixGroupings(settings);
+  const grouping = choices.find((g) => g.key === view.mixGrouping) ?? choices.find((g) => g.key === "campus") ?? choices[0];
+  if (grouping) {
+    const byValue = new Map();
+    for (const o of observations) {
+      const value = grouping.value(o) || "Not Set";
+      if (!byValue.has(value)) byValue.set(value, []);
+      byValue.get(value).push(o);
+    }
+    const groups = [...byValue].sort(([a], [b]) => compareValues(grouping.key, a, b)).map(([name, list]) => ({ name, observations: list }));
+    // The chart shows the 15 groups with the most observations; the table has them all.
+    const charted = groups.length > 15 ? [...groups].sort((a, b) => b.observations.length - a.observations.length).slice(0, 15) : groups;
+    const groupingPicker = () => el("select", { "aria-label": "Group By", onChange: (e) => setView({ mixGrouping: e.target.value }) },
+      choices.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
+    const pct = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : "–");
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Score Mix by Group"), groupingPicker(),
+        info(`The share of 1s, 2s, 3s, and 4s across every look-for scored, for each ${grouping.title.toLowerCase()}. Two groups can have the same average with very different spreads.${groups.length > 15 ? " The chart shows the 15 with the most observations; the table has every one." : ""}`)),
+      ratingMixChart(charted.map((g) => ({ name: g.name, counts: countRatings(g.observations, lookFors.map((l) => l.name)) })), { label: "Score Mix by Group" }),
+      table([{ title: grouping.title }, { title: "1s", numeric: true }, { title: "2s", numeric: true }, { title: "3s", numeric: true }, { title: "4s", numeric: true },
+        { title: "Scores", numeric: true }, { title: "Observations", numeric: true }],
+        groups.map((g) => {
+          const counts = countRatings(g.observations, lookFors.map((l) => l.name));
+          const total = counts.reduce((a, b) => a + b, 0);
+          return { cells: [g.name, ...counts.map((n) => pct(n, total)), total.toLocaleString(), g.observations.length.toLocaleString()],
+            sort: [g.name, ...counts.map((n) => (total ? n / total : 0)), total, g.observations.length] };
+        }))));
+    const bandRows = [{ name: "All Teachers", observations }, ...groups];
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "Teachers by Average"), groupingPicker(),
+        info("Each teacher counted once, by their average across these observations: below 2, 2 to 2.49, 2.5 to 2.99, or 3 or higher (High Quality). Score mixes and averages count every observation, so teachers observed most often weigh the most; this doesn't. A teacher observed in two groups counts in each.")),
+      ratingMixChart([{ name: "All Teachers", observations }, ...charted].map((g) => ({ name: g.name, counts: teacherBandCounts(g.observations) })),
+        { label: "Teachers by Average", ratingNames: teacherBands }),
+      table([{ title: grouping.title }, ...teacherBands.map((t) => ({ title: t, numeric: true })), { title: "Teachers", numeric: true }],
+        bandRows.map((g, index) => {
+          const counts = teacherBandCounts(g.observations);
+          const total = counts.reduce((a, b) => a + b, 0);
+          return { cells: [g.name, ...counts.map((n) => pct(n, total)), total.toLocaleString()], sort: [index === 0 ? "" : g.name, ...counts.map((n) => (total ? n / total : 0)), total] };
+        }))));
+  }
+
   // By teacher group
   const groupCard = teacherGroups(observations, settings);
   if (groupCard) page.append(groupCard);
@@ -71,7 +113,43 @@ export function lookForsPage({ data, view, setView }) {
 }
 
 /// How many 1s, 2s, 3s, and 4s these look-fors received.
-function countRatings(observations, names) {
+/// Teachers' averages in four bands, lowest first (the app's ScoreMix.teacherBands).
+export const teacherBands = ["Below 2", "2 to 2.49", "2.5 to 2.99", "3 or Higher"];
+
+export function teacherBand(average) {
+  const value = Math.round(average * 100) / 100;
+  return value < 2 ? 0 : value < 2.5 ? 1 : value < 3 ? 2 : 3;
+}
+
+/// Each teacher once: how many teachers' averages across these observations fall in each band.
+export function teacherBandCounts(observations) {
+  const byTeacher = new Map();
+  for (const o of observations) {
+    const key = o.employeeID || o.teacher;
+    if (!byTeacher.has(key)) byTeacher.set(key, []);
+    byTeacher.get(key).push(o);
+  }
+  const counts = [0, 0, 0, 0];
+  for (const list of byTeacher.values()) {
+    const average = observationMetrics(list).average;
+    if (average != null) counts[teacherBand(average)] += 1;
+  }
+  return counts;
+}
+
+/// Score Mix by Group's choices, in the app's order (ScoreMix.groupings), those the data has.
+function mixGroupings(settings) {
+  const base = Object.fromEntries(availableGroupings(settings).map((g) => [g.key, { key: g.key, title: g.title, value: (o) => groupValue(g, o, settings) }]));
+  const lists = [
+    Object.keys(settings.tierHistory ?? {}).length ? { key: "tier", title: "Teacher Tier", value: (o) => tierFor(o, settings) } : null,
+    hasTeacherList(settings, "newTeachers") ? { key: "newTeacher", title: "New Teacher", value: (o) => newTeacherStatus(o, settings) } : null,
+    hasTeacherList(settings, "tia") ? { key: "tia", title: "TIA Designation", value: (o) => tiaStatus(o, settings) } : null,
+    hasTeacherList(settings, "doi") ? { key: "doi", title: "DOI", value: (o) => doiStatus(o, settings) } : null,
+  ];
+  return [base.district, base.campus, base.observer, base.gradeBand, base.grade, base.subject, ...lists].filter(Boolean);
+}
+
+export function countRatings(observations, names) {
   const counts = [0, 0, 0, 0];
   for (const o of observations) {
     for (const name of names) {

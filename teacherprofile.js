@@ -2,13 +2,13 @@
 // everyone at their campus (when there are at least 3 other teachers with 10 observations),
 // look-fors, score mix, every observation (with its action steps, feedback cycle, and document
 // status), observation Document Status, their T-TESS with
-// each dimension's latest rating, and Observations and T-TESS in plain words. Only the date
+// each dimension's latest rating, and Observations and T-TESS in plain words (with closer pairs). Only the date
 // filter applies. The tier and New Teacher show only when that teacher's tier was shared (a
 // teacher shared on their own never receives it).
 
 import { openObservation } from "./observe.js";
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors } from "./metrics.js";
 import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -16,6 +16,7 @@ import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { cycleRecord, cycleStatus } from "./cycles.js";
 import { hasEnough, scoreCounts, lookForBars, ttessSection, lowerFirst } from "./campusprofile.js";
 import { actionStepPairs, followUpObservations, categoryFor, stepName } from "./actionsteps.js";
+import { countRatings } from "./lookfors.js";
 
 /// Every teacher in the shared data (observations, T-TESS, roster), by name.
 function teacherChoices(data) {
@@ -126,6 +127,13 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix"), info("The share of 1s, 2s, 3s, and 4s across every look-for scored.")),
       ratingMixChart([{ name: "This Teacher", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
+    const byLookFor = lookFors.map((l) => ({ name: l.name, counts: countRatings(mine, [l.name]) })).filter((r) => r.counts.some((n) => n > 0));
+    if (byLookFor.length) {
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Score Mix by Look-For"),
+          info("The share of 1s, 2s, 3s, and 4s each look-for received in this teacher's observations, in the usual order. A look-for with mostly 2s is a steadier place to grow than one with a few 1s among 4s.")),
+        ratingMixChart(byLookFor, { label: "Score Mix by Look-For" })));
+    }
   }
 
   // Every observation in one table, newest first: its action steps, its feedback cycle's status,
@@ -206,32 +214,64 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
   // Left out when only this one teacher was shared (likely the teacher themselves), like the app.
   const singleTeacherShare = !data.hasCampusShares && data.hasTeacherShares && choices.length === 1;
   if ((mine.length || evaluations.length) && !singleTeacherShare) {
-    page.append(el("h2", { className: "section-heading" }, "Teacher Details"), alignment(metrics, ttessMetrics(evaluations)));
+    page.append(el("h2", { className: "section-heading" }, "Teacher Details"), alignment(mine, evaluations));
   }
   return page;
 }
 
-/// Look-for category averages beside the matching T-TESS domain: Learning Environment with
-/// Domain 3, Instructional Delivery and Monitoring & Responding with Domain 2 (Instruction).
-function alignment(metrics, ttess) {
-  const categories = metrics.categoryAverages;
-  const instruction = [categories["Instructional Delivery"], categories["Monitoring & Responding to Student Learning"]].filter((v) => v != null);
-  const areas = [
-    { name: "Learning Environment", domain: "Domain 3: Learning Environment", observations: categories["Learning Environment"] ?? null, ttess: ttess.domainAverages["Learning Environment"] ?? null },
-    { name: "Instruction", domain: "Domain 2: Instruction", observations: instruction.length ? instruction.reduce((a, b) => a + b, 0) / instruction.length : null, ttess: ttess.domainAverages.Instruction ?? null },
+/// Observations beside T-TESS (the app's ObservationsAndTTESS): two broad areas (look-for
+/// categories with T-TESS domains), then closer pairs (a look-for with the dimension it matches).
+/// Only observations from the evaluations' school years count. Close: one side within 0.25 of its bar.
+export function alignmentAreas(observations, evaluations) {
+  const yearOf = (date) => (date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1);
+  const years = new Set(evaluations.filter((e) => e.date).map((e) => yearOf(e.date)));
+  const pool = observations.filter((o) => o.date && years.has(yearOf(o.date)));
+  const namesIn = (category) => lookFors.filter((l) => l.category === category).map((l) => l.name);
+  const observed = (names) => {
+    const values = pool.flatMap((o) => names.map((n) => o.scores[n]).filter((v) => v != null));
+    return { average: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+      count: pool.filter((o) => names.some((n) => o.scores[n] != null)).length };
+  };
+  const rated = (codes) => {
+    const values = evaluations.flatMap((e) => codes.map((c) => e.ratings?.[c]).filter((v) => v != null));
+    return { average: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+      count: evaluations.filter((e) => codes.some((c) => e.ratings?.[c] != null)).length };
+  };
+  const area = (name, domain, names, codes, detail = false) => {
+    const left = observed(names), right = rated(codes);
+    return { name, domain, observations: left.average, observationCount: left.count, ttess: right.average, evaluationCount: right.count, detail };
+  };
+  const all = [
+    area("Learning Environment", "Domain 3: Learning Environment", namesIn("Learning Environment"), ["3.1", "3.2", "3.3"]),
+    area("Instruction", "Domain 2: Instruction", [...namesIn("Instructional Delivery"), ...namesIn("Monitoring & Responding to Student Learning")], ["2.1", "2.2", "2.3", "2.4", "2.5"]),
+    area("Routines", "3.1 Classroom Environment, Routines, and Procedures", ["Routines"], ["3.1"], true),
+    area("Classroom Management", "3.2 Managing Student Behavior", ["Classroom Management"], ["3.2"], true),
+    area("Classroom Culture", "3.3 Classroom Culture", ["Classroom Culture"], ["3.3"], true),
+    area("Monitoring & Responding", "2.5 Monitor and Adjust", namesIn("Monitoring & Responding to Student Learning"), ["2.5"], true),
   ];
+  return all.filter((a) => !a.detail || (a.observations != null && a.ttess != null)).map((a) => ({ ...a, agreement: agreementOf(a) }));
+}
+
+function agreementOf(area) {
+  if (area.observations == null || area.ttess == null) return null;
+  if ((area.observations >= 3) === (area.ttess >= 3)) return "They agree";
+  return Math.abs(area.observations - 3) <= 0.25 || Math.abs(area.ttess - 3) <= 0.25 ? "Close" : "They disagree";
+}
+
+function alignment(observations, evaluations) {
+  const areas = alignmentAreas(observations, evaluations);
+  const gap = (v) => { const r = Math.round((v - 3) * 100) / 100; return r === 0 ? "+0.00" : `${r > 0 ? "+" : ""}${r.toFixed(2)}`; };
+  const plural = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Observations and T-TESS"),
-      info("Whether observations (High Quality is 3 or higher on the 1–4 scale) and T-TESS (Proficient is 3 or higher on the 1–5 scale) agree in each area.")),
-    areas.map((area) => {
-      const observationsMeet = area.observations == null ? null : area.observations >= 3;
-      const ttessMeets = area.ttess == null ? null : area.ttess >= 3;
-      const agreement = observationsMeet == null || ttessMeets == null ? null : observationsMeet === ttessMeets ? "They agree" : "They disagree";
-      return el("div", { className: "alignment" },
-        el("div", { className: "row", style: "margin-top:0;justify-content:space-between" },
-          el("strong", {}, area.name),
-          agreement ? el("span", { className: agreement === "They agree" ? "agree" : "disagree" }, agreement === "They agree" ? `✓ ${agreement}` : `⚠ ${agreement}`) : null),
-        el("div", {}, `Observations: ${area.observations == null ? "–" : `${area.observations.toFixed(2)} of 4 · ${observationsMeet ? "At High Quality" : "Below High Quality"}`}`),
-        el("div", {}, `T-TESS, ${area.domain}: ${area.ttess == null ? "–" : `${area.ttess.toFixed(2)} of 5 · ${ttessMeets ? "Proficient or above" : "Below Proficient"}`}`));
-    }));
+      info("Whether the teacher's observations and T-TESS evaluations tell the same story. First the broad areas: Learning Environment (look-fors) with T-TESS Domain 3, and Instruction (Instructional Delivery and Monitoring & Responding) with Domain 2. Then closer pairs: Routines with 3.1, Classroom Management with 3.2, Classroom Culture with 3.3, and Monitoring & Responding with 2.5 Monitor and Adjust. Observations meet the bar at 3 (High Quality) on their 1–4 scale; T-TESS at 3 (Proficient) on its 1–5 scale. The number in parentheses is the distance from that bar. Close: one side is within 0.25 of its bar, too near to call a disagreement. Only observations from the school years of these evaluations count, and the counts show how much each side rests on.")),
+    areas.map((area) => el("div", { className: area.detail ? "alignment detail" : "alignment" },
+      el("div", { className: "row", style: "margin-top:0;justify-content:space-between" },
+        el("strong", {}, area.name),
+        area.agreement ? el("span", { className: area.agreement === "They agree" ? "agree" : area.agreement === "Close" ? "close-call" : "disagree" },
+          `${area.agreement === "They agree" ? "✓" : area.agreement === "Close" ? "=" : "⇄"} ${area.agreement}`) : null),
+      el("div", {}, `Observations: ${area.observations == null ? "–" : `${area.observations.toFixed(2)} of 4 · ${area.observations >= 3 ? "At High Quality" : "Below High Quality"} (${gap(area.observations)})`} `,
+        el("span", { className: "count" }, `· ${plural(area.observationCount, "observation")}`)),
+      el("div", {}, `T-TESS, ${area.domain}: ${area.ttess == null ? "–" : `${area.ttess.toFixed(2)} of 5 · ${area.ttess >= 3 ? "Proficient or above" : "Below Proficient"} (${gap(area.ttess)})`} `,
+        el("span", { className: "count" }, `· ${plural(area.evaluationCount, "evaluation")}`)))));
 }
