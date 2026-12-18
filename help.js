@@ -49,6 +49,15 @@ const articles = [
     ],
   },
   {
+    title: "This Week and Visit Targets",
+    body: [
+      "**This Week** (under Observe) shows what to do next: teachers due a visit, your open follow-ups, your drafts, and your observations waiting to be released. Teachers don't have this page.",
+      "**Visits Due** lists every teacher at the campuses your roles cover (the whole district for district admins and users) who is **Overdue** or **Due This Week**, most overdue first. Check **Show On Schedule** to see everyone, or pick one campus. Observers can click a teacher to start an observation of them.",
+      "District admins set how often teachers should be observed under **Data Imports › Visit Targets**: every 1 to 12 weeks for each tier, for New Teachers, and for Teachers Without a Tier. When more than one applies (a new teacher in Tier 1), the most frequent wins. Any observation or T-TESS evaluation, by anyone, counts as a visit; drafts don't.",
+      "A teacher is due that many weeks after their last visit, counted in school days (5 a week), so holidays and breaks push it back. A teacher not visited yet this school year is due that long after the First Day of School. Teachers never see their targets, and nobody sees their own row. Observers and coaches get the list from Observation Hub, which tells them only who's due and when, never a tier.",
+    ],
+  },
+  {
     title: "Inbox",
     body: [
       "**Inbox** (under Observe) holds your messages, like email: who sent it, the subject, and when. Teachers get one when an observation of them is released. Observers and coaches get one when someone else assigns them a follow-up. When a feedback cycle has been **Feedback Delayed** or **Follow-Up Delayed** for more than a school day, its assignee and its observer each get one nudge for that delay (sent on weekday mornings).",
@@ -123,6 +132,7 @@ const articles = [
       "Choose **Upload File…** and pick a CSV or Excel file. The columns are guessed from their headings; change any of them in the menus above the preview. The preview shows what will be saved and lists any rows skipped (no Employee ID, a repeated teacher, a designation it couldn't read), then **Replace** saves it.",
       "Teacher Tiers take one column per date the tiers take effect, or a Tier column with one date you choose. \"2\" reads as Tier 2. Roster campuses are matched to the district's campuses, even when spelled differently. In the public sample you can try it with your own made-up file; it stays in your browser.",
       "The columns you choose are remembered for the district, so the next file with the same headings is read the same way, even with the columns in another order.",
+      "**Visit Targets** set how often each tier, new teachers, and teachers without a tier should be observed; **This Week** lists who's due.",
       "**Teacher Tiers** lists each teacher's tier today and their history. Click a teacher to set a tier from a date (observations from then on use it), delete one entry, or remove their tiers; **Add Teacher Tier…** gives a tier to a teacher who has none.",
       "**Observation and T-TESS Exports:** upload the observation system's exports (one file per form, or several at once). Each is a full copy of its form: new observations are added, changed ones updated, and observations of that form missing from it are removed. Before saving, the website shows how many would be removed; if it's a lot (the export may have been filtered), it waits for you to confirm. Releases and teachers' views recorded in Observation Hub stay. Action steps take the guides' exact names and campuses the district's names, as in the app.",
       "**T-TESS Observation exports** and **Google Form walkthrough exports** upload the same way, in the same card. A T-TESS export missing more than half of the district's evaluations looks filtered and is refused. A district's observations come from one kind of file: observation system exports or walkthrough forms.",

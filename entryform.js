@@ -215,7 +215,8 @@ function formLookFors(form, withCulture) {
 
 /// Shows the form in `host`, for a new observation or one of the observer's drafts or
 /// submitted ones. `done` returns to Observations (after a refresh when something saved).
-export function showEntryForm(host, { data, supabase, district, personID, observer, existing = null, privateNotes = "", done }) {
+/// `teacher` ({ employeeID, name, campus }): a new observation starts with this teacher chosen (This Week's Observe).
+export function showEntryForm(host, { data, supabase, district, personID, observer, existing = null, privateNotes = "", teacher = null, done }) {
   let record = existing ? structuredClone(existing) : null;
   let notesText = privateNotes;
   let saved = record ? JSON.stringify([record, notesText]) : "";
@@ -603,4 +604,10 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     header, previous, lookForHost, stepHost, followUpCard, feedback, notes, actions));
   // The top "Observations" button is a copy; give it the same action.
   host.querySelector(".entry-top button").addEventListener("click", leave);
+  // This Week's Observe: choose the teacher as if picked from the list.
+  if (teacher && !existing && !record.employeeID) {
+    if (!teacherList.some((t) => t.employeeID === teacher.employeeID)) teacherList.push(teacher);
+    teacherInput.value = `${teacher.name} · ${teacher.campus} · ${teacher.employeeID}`;
+    teacherInput.dispatchEvent(new Event("change"));
+  }
 }

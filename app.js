@@ -40,6 +40,7 @@ import { dataImportsPage } from "./teacherfiles.js";
 import { dataQualityPage } from "./dataquality.js";
 import { districtsPage } from "./districts.js";
 import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
+import { thisWeekPage } from "./thisweek.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
@@ -439,6 +440,9 @@ async function refresh() {
 /// The sidebar's pages. More are added as the website grows (see README).
 const pages = [
   // Observers' entered observations, and teachers' own (Observation Hub only, not the sample).
+  // Teachers due a visit (visit targets), open follow-ups, drafts, and observations not released.
+  { key: "thisWeek", title: "This Week", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
+    render: () => thisWeekPage({ data: state.data, rerender: render, openPage, sample: isSample, header: sampleBar() }) },
   { key: "inbox", title: "Inbox", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => inboxPage({ data: state.data, rerender: render, header: sampleBar() }) },
   { key: "myObservations", title: "Observations", section: "Observe", usesFilters: true, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
@@ -562,7 +566,7 @@ function openTeacher(employeeID) {
 
 /// Each page's icon (Lucide, chosen to match the app's SF Symbols).
 const pageIcons = {
-  inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
+  thisWeek: "list-todo", inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",

@@ -12,6 +12,7 @@ import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
 import { observationExportsCard, removedCard } from "./exportupload.js";
 import { backupCard, deleteDataCard } from "./admintools.js";
+import { weekLabel } from "./thisweek.js";
 
 const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
@@ -274,6 +275,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   page.append(observationExportsCard({ supabase, district, data, changed }));
   const saved = savedColumns(supabase, district).catch(() => ({}));
   for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));
+  page.append(visitTargetsCard(data, { supabase, district, changed }));
   page.append(tiersTable(data, { supabase, district, changed }));
   page.append(removedCard({ supabase, district, changed }));
   page.append(backupCard({ supabase, district, sample }));
@@ -405,6 +407,48 @@ function tiersTable(data, { supabase, district, changed }) {
     rows.length ? table([{ title: "Teacher" }, { title: "Employee ID" }, { title: "Tier Today" }, { title: "History" }], rows) : el("p", { className: "muted" }, "No tiers yet."),
     el("datalist", { id: listID }, without.map(([id, name]) => el("option", { value: `${name} (${id})` }))),
     el("div", { className: "settings-add" }, chooser, add));
+}
+
+/// Visit Targets (the app's Teacher Tiers › Visit Targets): how often each tier, new teachers, and
+/// teachers without a tier should be observed, for This Week. Saved as the `visitTargets` setting,
+/// read fresh and written through `save_district_settings` like every setting.
+const weekChoices = [1, 2, 3, 4, 5, 6, 8, 9, 12];
+function visitTargetsCard(data, { supabase, district, changed }) {
+  const status = el("p", { className: "muted", role: "status" });
+  const current = (data.settings.copies ?? []).find((c) => c?.visitTargets)?.visitTargets ?? {};
+  const tiers = [...new Set(["Tier 1", "Tier 2", "Tier 3", ...Object.values(data.settings.tierHistory).flat().map((e) => e.tier),
+    ...Object.keys(current.tierWeeks ?? {})])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  /// Reads the setting fresh, changes one part, and saves it (removing the key when nothing is set).
+  async function save(change) {
+    status.textContent = "Saving…";
+    const { data: rows, error: readError } = await supabase.from("district_settings").select("settings").eq("district_id", district.id);
+    if (readError) { status.textContent = `Couldn't read the settings: ${readError.message}`; return; }
+    const next = structuredClone(rows?.[0]?.settings?.visitTargets ?? {});
+    change(next);
+    if (next.tierWeeks && !Object.keys(next.tierWeeks).length) delete next.tierWeeks;
+    for (const key of ["newTeacherWeeks", "untieredWeeks"]) if (next[key] == null) delete next[key];
+    const empty = !Object.keys(next).length;
+    const { error } = await supabase.rpc("save_district_settings", empty
+      ? { p_district: district.id, p_set: {}, p_remove: ["visitTargets"] }
+      : { p_district: district.id, p_set: { visitTargets: next }, p_remove: [] });
+    if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+    status.textContent = "Saved.";
+    await changed();
+  }
+  const picker = (label, value, set) => el("div", { className: "settings-row" }, el("label", {}, label),
+    el("div", { className: "settings-control" }, el("select", { "aria-label": `${label} visit target`, onChange: (e) => save((t) => set(t, e.target.value ? Number(e.target.value) : null)) },
+      el("option", { value: "", selected: value == null }, "No Target"),
+      weekChoices.map((n) => el("option", { value: String(n), selected: value === n }, weekLabel(n))))));
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Visit Targets"),
+      info("How often teachers should be observed. When more than one applies (a new teacher in Tier 1), the most frequent wins. Any observation or T-TESS evaluation counts as a visit. Observers see who's due on This Week; teachers never see their targets.")),
+    ...tiers.map((tier) => picker(tier, current.tierWeeks?.[tier] ?? null, (t, n) => {
+      t.tierWeeks ??= {};
+      if (n == null) delete t.tierWeeks[tier]; else t.tierWeeks[tier] = n;
+    })),
+    picker("New Teachers", current.newTeacherWeeks ?? null, (t, n) => { t.newTeacherWeeks = n; }),
+    picker("Teachers Without a Tier", current.untieredWeeks ?? null, (t, n) => { t.untieredWeeks = n; }),
+    status);
 }
 
 /// Teachers by Employee ID: names from observations, then the roster.

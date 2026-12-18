@@ -70,6 +70,8 @@ export function pageAllowed(key, access) {
   // users without teacher data see totals only.
   if (key === "myObservations" || key === "evaluations") return access.hasRole && !access.seesTotalsOnly;
   if (key === "inbox") return access.hasRole;
+  // Observers, coaches, campus and district users, and admins: not teachers or regional totals.
+  if (key === "thisWeek") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
   // District admins and super admins manage the district's people.
   if (key === "people") return access.isAdmin;
   if (key === "districtSettings") return access.isAdmin;

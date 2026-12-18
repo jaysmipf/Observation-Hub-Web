@@ -21,6 +21,12 @@ let editing = null;
 /// district, and a refresh after a change.
 let context = { supabase: null, personID: () => null, access: () => ({}), changed: async () => {} };
 
+/// This Week's Observe: the next time Observations opens, it starts a new observation of this
+/// teacher ({ employeeID, name, campus }).
+export function startObservationOf(teacher) {
+  editing = { record: null, privateNotes: "", teacher };
+}
+
 export function configureObservations(values) {
   context = { ...context, ...values };
 }
@@ -109,7 +115,7 @@ export function observationsPage({ data, rerender }) {
   if (editing && canEnter) {
     showEntryForm(page, {
       data, supabase: context.supabase, district, personID: me, observer: context.personName?.() ?? "",
-      existing: editing.record, privateNotes: editing.privateNotes,
+      existing: editing.record, privateNotes: editing.privateNotes, teacher: editing.teacher ?? null,
       done: async (changed) => {
         editing = null;
         if (changed) await context.changed(); else rerender();
