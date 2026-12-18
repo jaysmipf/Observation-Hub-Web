@@ -231,19 +231,23 @@ function calendarPane({ data, raw, update }) {
     if (!cutoff) { newYearNote.textContent = ""; return; }
     const oldRoutines = routines.filter((r) => fromSeconds(r.endDate) < cutoff).length;
     const oldHolidays = holidays.filter((h) => fromSeconds(h.end) < cutoff).length;
-    newYearNote.textContent = `Clears ${oldRoutines} PM Routine${oldRoutines === 1 ? "" : "s"} and ${oldHolidays} holiday${oldHolidays === 1 ? "" : "s"} or break${oldHolidays === 1 ? "" : "s"}.`;
+    newYearNote.textContent = `Moves ${oldRoutines} PM Routine${oldRoutines === 1 ? "" : "s"} and ${oldHolidays} holiday${oldHolidays === 1 ? "" : "s"} or break${oldHolidays === 1 ? "" : "s"} to Past School Years.`;
   };
   newYearInput.addEventListener("input", describe);
   describe();
   const startYear = el("button", { type: "button", className: "secondary", onClick: async () => {
     const cutoff = fromInput(newYearInput.value);
     if (!cutoff) return;
-    if (!confirm(`Start a new school year on ${shortDay(cutoff)}? PM Routines and holidays that ended before it are cleared. Observations, tiers, and campus leaders are kept.`)) return;
+    if (!confirm(`Start a new school year on ${shortDay(cutoff)}? Last year's first day, PM Routines, and holidays move to Past School Years. Observations, tiers, and campus leaders are kept.`)) return;
     startYear.disabled = true;
     const limit = seconds(cutoff);
-    await update("routines", (list = []) => list.filter((r) => r.endDate >= limit));
-    await update("holidays", (list = []) => list.filter((h) => h.end >= limit));
-    await update("schoolYearStart", () => limit);
+    // Keep last year first, so nothing is lost if a later step fails.
+    const kept = await update("pastSchoolYears", (past = []) => archiveSchoolYear(past, { cutoff: limit, schoolYearStart: raw.schoolYearStart ?? null, routines, holidays }));
+    if (kept) {
+      await update("routines", (list = []) => list.filter((r) => r.endDate >= limit));
+      await update("holidays", (list = []) => list.filter((h) => h.end >= limit));
+      await update("schoolYearStart", () => limit);
+    }
     startYear.disabled = false;
   } }, "Start a New School Year…");
 
@@ -293,7 +297,7 @@ function calendarPane({ data, raw, update }) {
       row(el("span", {}, setFirst, " Set First Day of School"), firstInput),
       footer("The first Performance Management Routine (PM Routine) starts on this day. Without it, the first routine starts July 1."),
       el("div", { className: "settings-add" }, el("span", {}, "New year starting"), newYearInput, startYear, newYearNote),
-      footer("At the end of a year: set the new first day of school and clear last year's PM Routines and holidays. Observations, tiers, and campus leaders are kept, and last year stays viewable with the date menu's School Year choices.")),
+      footer("At the end of a year: set the new first day of school. Last year's first day, PM Routines, and holidays move to Past School Years below, so last year's PM Routines still work in the date choices and charts. Observations, tiers, and campus leaders are kept.")),
     el("section", { className: "card" }, el("h3", {}, "Holidays & Breaks"),
       holidayRows.length ? el("ul", { className: "settings-list" }, holidayRows) : el("p", { className: "muted" }, "No holidays yet."),
       el("div", { className: "settings-add" }, holidayName, el("span", { className: "muted small" }, "First day off"), holidayStart,
@@ -302,8 +306,63 @@ function calendarPane({ data, raw, update }) {
     el("section", { className: "card" }, el("h3", {}, "Performance Management Routines"),
       routineRows.length ? el("ul", { className: "settings-list" }, routineRows) : el("p", { className: "muted" }, "No Performance Management Routines yet."),
       el("div", { className: "settings-add" }, routineName, el("span", { className: "muted small" }, "Ends on"), routineEnd, addRoutine),
-      footer("Each Performance Management Routine runs from the day after the previous one ends through its end date. Observations after the last end date aren't in any routine until you add the next one.")));
+      footer("Each Performance Management Routine runs from the day after the previous one ends through its end date. Observations after the last end date aren't in any routine until you add the next one.")),
+    pastYearsCard(raw.pastSchoolYears ?? [], update));
   return wrap;
+}
+
+/// Past School Years: each kept year's first day, PM Routines, and holidays (read-only), with Remove.
+function pastYearsCard(years, update) {
+  if (!years.length) return null;
+  const yearName = (y) => `${y.startYear}–${String(y.startYear + 1).slice(2)}`;
+  const rows = [...years].sort((a, b) => b.startYear - a.startYear).map((year) => {
+    const periods = routinePeriods({ routines: year.routines ?? [], schoolYearStart: fromSeconds(year.firstDay) });
+    const parts = [year.firstDay != null ? `First day ${shortDay(fromSeconds(year.firstDay))}` : null,
+      ...periods.map((p) => `${p.label}: ${shortDay(p.start)} – ${shortDay(addDays(p.end, -1))}`),
+      `${(year.holidays ?? []).length} holiday${(year.holidays ?? []).length === 1 ? "" : "s"} or break${(year.holidays ?? []).length === 1 ? "" : "s"}`].filter(Boolean);
+    return el("li", {}, el("span", {}, `${yearName(year)} School Year`), el("span", { className: "muted" }, parts.join(" · ")),
+      el("button", { type: "button", className: "link destructive", onClick: () => {
+        if (confirm(`Remove the ${yearName(year)} school year's calendar? Its PM Routines leave the date choices and charts.`)) {
+          update("pastSchoolYears", (list = []) => { const left = list.filter((y) => y.startYear !== year.startYear); return left.length ? left : undefined; });
+        }
+      } }, "Remove"));
+  });
+  return el("section", { className: "card" }, el("h3", {}, "Past School Years"),
+    el("ul", { className: "settings-list" }, rows),
+    footer("Kept by Start a New School Year. Their PM Routines appear in the date choices and charts with the year in their names, and their holidays still count in school days for those dates."));
+}
+
+/// Start a New School Year (the app's PastSchoolYear.archiving): what ended before the new first
+/// day moves into the past year it belongs to (the old first day's school year, else the last
+/// routine's or holiday's), merged with that year if it's already kept. Dates are seconds since 1970.
+export function archiveSchoolYear(past, { cutoff, schoolYearStart, routines, holidays }) {
+  const oldRoutines = routines.filter((r) => r.endDate < cutoff);
+  const oldHolidays = holidays.filter((h) => h.end < cutoff);
+  const oldFirstDay = schoolYearStart != null && schoolYearStart < cutoff ? schoolYearStart : null;
+  if (!oldRoutines.length && !oldHolidays.length && oldFirstDay == null) return past.length ? past : undefined;
+  const anchor = oldFirstDay ?? (oldRoutines.length ? Math.max(...oldRoutines.map((r) => r.endDate)) : null)
+    ?? (oldHolidays.length ? Math.max(...oldHolidays.map((h) => h.end)) : cutoff - 86400);
+  const date = new Date(anchor * 1000);
+  const startYear = date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1;
+  const years = past.map((y) => ({ ...y }));
+  const existing = years.find((y) => y.startYear === startYear);
+  if (existing) {
+    if (existing.firstDay == null && oldFirstDay != null) existing.firstDay = oldFirstDay;
+    const routineIDs = new Set((existing.routines ?? []).map((r) => String(r.id).toUpperCase()));
+    existing.routines = [...(existing.routines ?? []), ...oldRoutines.filter((r) => !routineIDs.has(String(r.id).toUpperCase()))];
+    const holidayIDs = new Set((existing.holidays ?? []).map((h) => String(h.id).toUpperCase()));
+    existing.holidays = [...(existing.holidays ?? []), ...oldHolidays.filter((h) => !holidayIDs.has(String(h.id).toUpperCase()))];
+  } else {
+    years.push({ startYear, ...(oldFirstDay != null ? { firstDay: oldFirstDay } : {}), routines: oldRoutines, holidays: oldHolidays });
+  }
+  // The app's shape: sorted, empty lists left out.
+  return years.sort((a, b) => a.startYear - b.startYear).map((y) => {
+    const out = { startYear: y.startYear };
+    if (y.firstDay != null) out.firstDay = y.firstDay;
+    if (y.routines?.length) out.routines = [...y.routines].sort((a, b) => a.endDate - b.endDate);
+    if (y.holidays?.length) out.holidays = [...y.holidays].sort((a, b) => a.start - b.start);
+    return out;
+  });
 }
 
 /// Mid-August of this year, or next year once August has passed (the app's suggestion).

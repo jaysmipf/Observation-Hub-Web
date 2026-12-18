@@ -237,6 +237,7 @@ function combinedSettings(copiesByDistrict, named) {
   const all = mergeSettings([...copiesByDistrict.values()].flat());
   all.isAllDistricts = true;
   all.routines = [];
+  all.pastSchoolYears = [];
   all.roster = [];
   all.gradeBands = {};
   all.teacherAliases = {};
@@ -326,7 +327,7 @@ export function hasNoScores(observation) {
 /// settings this person sees (SyncedLookups.merged in the app).
 function mergeSettings(copies) {
   const merged = {
-    nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [],
+    nameCorrections: {}, schoolYearStart: null, holidays: [], routines: [], pastSchoolYears: [],
     tierHistory: {}, newTeacherIDs: new Set(), tia: {}, doi: new Set(), uploadedLists: new Set(), gradeBands: {}, leaders: [], leaderWeeklyGoal: null, roster: [],
     observerAliases: {}, teacherAliases: {}, categoryOverrides: {}, phaseOverrides: {}, copies,
   };
@@ -367,6 +368,7 @@ function mergeSettings(copies) {
     }
     if (merged.holidays.length === 0 && copy.holidays?.length) merged.holidays = copy.holidays;
     if (merged.routines.length === 0 && copy.routines?.length) merged.routines = copy.routines;
+    if (merged.pastSchoolYears.length === 0 && copy.pastSchoolYears?.length) merged.pastSchoolYears = copy.pastSchoolYears;
   }
   return merged;
 }

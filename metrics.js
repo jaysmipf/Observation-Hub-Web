@@ -119,6 +119,16 @@ export function periodDates(period) {
 /// PM Routine periods: the first starts on the first day of school (or July 1), each later one
 /// the day after the previous one ends (PMRoutinePeriod.periods in the app).
 export function routinePeriods(settings) {
+  // Kept school years first (the app's PastSchoolYear), each from its own first day and named
+  // with its year ("PM Routine 1 (2025–26)"), then this year's.
+  const past = [...(settings.pastSchoolYears ?? [])].sort((a, b) => a.startYear - b.startYear).flatMap((year) =>
+    routinePeriods({ routines: year.routines ?? [], schoolYearStart: year.firstDay != null ? new Date(year.firstDay * 1000) : null })
+      .map((p) => ({ ...p, label: `${p.label} (${year.startYear}–${String(year.startYear + 1).slice(2)})` })));
+  return [...past, ...currentRoutinePeriods(settings)];
+}
+
+/// This school year's PM Routine periods.
+function currentRoutinePeriods(settings) {
   const routines = [...(settings.routines ?? [])]
     .map((r) => ({ name: r.name, endDate: new Date(r.endDate * 1000) }))
     .sort((a, b) => a.endDate - b.endDate);
@@ -197,7 +207,8 @@ export function holidaysFor(campus, fallback) {
 export function holidayDays(settings) {
   if (settings.holidaySet) return settings.holidaySet;
   const days = new Set();
-  for (const holiday of settings.holidays ?? []) {
+  // Kept school years' holidays too, so last year's dates skip last year's days off.
+  for (const holiday of [...(settings.pastSchoolYears ?? []).flatMap((y) => y.holidays ?? []), ...(settings.holidays ?? [])]) {
     let day = startOfDay(new Date(holiday.start * 1000));
     const last = startOfDay(new Date(holiday.end * 1000));
     while (day <= last) {
