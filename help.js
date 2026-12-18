@@ -93,6 +93,7 @@ const articles = [
       "- **Look-Fors:** each look-for and category over time, and the mix of 1s to 4s.",
       "- **Data Table:** every number by group and period. Choose columns, a heatmap, formatting rules, or Compare with Previous Period; Export CSV saves what's shown.",
       "- **Document Status:** whether observations reached teachers. An observation counts as viewed when the export says so, or once its teacher opens it in Observation Hub; T-TESS evaluations the same way. **Action Steps** and **Feedback Cycles** follow coaching.",
+      "- **Did the Action Step Work?** (Action Steps) compares the teacher's average for each step's category where it was assigned with the follow-up (the feedback cycle's follow-up observation, else the next observation). **Typical** is how much that category usually changes from the same starting score with no step in it, and **Beyond Typical** is the step's change minus that, since low scores tend to rise on their own. Higher, Same, Lower, and Held split the follow-ups; Group By switches to Category, Observer, or Campus. **Same Step Again and Again** lists teachers given the same step 3 or more times without their category average rising. A Teacher Profile's **Action Steps and What Followed** shows each of that teacher's steps the same way.",
     ],
   },
   {

@@ -15,6 +15,7 @@ import { periodBar } from "./trends.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { cycleRecord, cycleStatus } from "./cycles.js";
 import { hasEnough, scoreCounts, lookForBars, ttessSection, lowerFirst } from "./campusprofile.js";
+import { actionStepPairs, followUpObservations, categoryFor, stepName } from "./actionsteps.js";
 
 /// Every teacher in the shared data (observations, T-TESS, roster), by name.
 function teacherChoices(data) {
@@ -159,6 +160,25 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
         if (showsDocuments) { cells.push(document); sort.push(document); }
         return { cells, sort, tints, onSelect: () => openObservation(o), hint: "Opens the observation" };
       }))));
+    // Action Steps and What Followed (the app's ActionStepImpact for one teacher).
+    const shown = new Set(mine.map((o) => o.id));
+    const history = data.observations.filter((o) => o.employeeID === id);
+    const pairs = actionStepPairs(history, { categoryOf: (step) => categoryFor(step.name, settings.categoryOverrides ?? {}),
+      followUps: followUpObservations(data.cycles), isAssignment: (o) => shown.has(o.id) }).reverse();
+    if (pairs.length) {
+      const short = (name) => name.replace(" to Student Learning", "");
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Action Steps and What Followed"),
+          info("Each action step in these dates, newest first: the teacher's average for the step's category (Learning Environment, Instructional Delivery, or Monitoring & Responding) when it was given and at the follow-up (the feedback cycle's follow-up observation when one is linked, else the next observation). Held: the visit after the follow-up was still above where it started. One visit is a snapshot; look for a pattern.")),
+        table([{ title: "Given" }, { title: "Action Step" }, { title: "Category" }, { title: "Then", numeric: true }, { title: "Follow-Up" },
+          { title: "At Follow-Up", numeric: true }, { title: "Change", numeric: true }, { title: "Held" }],
+          pairs.map((p) => ({
+            cells: [p.assignedOn.toLocaleDateString(), stepName(p.step.name), short(p.category), format.score(p.before), p.followUpOn.toLocaleDateString(),
+              format.score(p.after), Math.round(p.change * 100) === 0 ? "+0.00" : `${p.change > 0 ? "+" : ""}${p.change.toFixed(2)}`, p.held == null ? "Not Yet" : p.held ? "Yes" : "No"],
+            sort: [p.assignedOn.getTime(), p.step.name, p.category, p.before, p.followUpOn.getTime(), p.after, p.change, p.held == null ? -1 : p.held ? 1 : 0],
+            tints: { 6: p.change >= 0.005 ? "good" : p.change <= -0.005 ? "late" : "" },
+          })))));
+    }
     if (showsDocuments) {
       const counts = hidesNotReleased ? { Viewed: 0, "Released, Not Viewed": 0 } : { Viewed: 0, "Released, Not Viewed": 0, "Not Released": 0 };
       for (const o of mine) { const name = documentStatusName(o); if (name in counts) counts[name] += 1; }
