@@ -7,6 +7,7 @@ import { el, tile, headline, info, table } from "./ui.js";
 import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
+import { timeOfDayGrid, startHour } from "./timeofday.js";
 import { displayName } from "./names.js";
 
 const windows = [
@@ -164,6 +165,15 @@ export function coveragePage({ data, view, setView }) {
         return { cells, sort };
       }).sort((a, b) => b.sort.at(-1) - a.sort.at(-1)))
       : el("p", { className: "muted" }, `Every teacher has been ${verb} in this window.`)));
+
+  // When observations happen in the window (begin times), weekdays by hour.
+  const timed = visits.filter((v) => inWindow(v.date));
+  if (timed.some((v) => startHour(v) != null)) {
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, `When ${ttess ? "Evaluations" : "Observations"} Happen`),
+        info(`How many ${noun}s began in each hour of each school day in this window, darker for more. A campus seen only in the mornings, or only on some days, misses part of the school day.`)),
+      timeOfDayGrid(timed, `${noun}s`)));
+  }
 
   // Visit frequency, over every date in the filters
   const visitsInFilters = ttess ? filteredTTESS(data) : applyFilters(data.observations, settings);

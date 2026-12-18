@@ -7,7 +7,7 @@
 // teacher shared on their own never receives it).
 
 import { openObservation } from "./observe.js";
-import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
+import { el, tile, headline, info, table, lineChart, ratingMixChart, barChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors } from "./metrics.js";
 import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
@@ -17,6 +17,7 @@ import { cycleRecord, cycleStatus } from "./cycles.js";
 import { hasEnough, scoreCounts, lookForBars, ttessSection, lowerFirst } from "./campusprofile.js";
 import { actionStepPairs, followUpObservations, categoryFor, stepName } from "./actionsteps.js";
 import { countRatings } from "./lookfors.js";
+import { byHour, hourLabel } from "./timeofday.js";
 
 /// Every teacher in the shared data (observations, T-TESS, roster), by name.
 function teacherChoices(data) {
@@ -127,6 +128,13 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix"), info("The share of 1s, 2s, 3s, and 4s across every look-for scored.")),
       ratingMixChart([{ name: "This Teacher", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
+    const hours = byHour(mine);
+    if (hours.length) {
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Times Observed"),
+          info("The hour each of these observations began. Visits always at the same time may see only one subject or class period.")),
+        barChart(hours.map((h) => hourLabel(h.hour)), hours.map((h) => h.observations.length), { label: "Observations" })));
+    }
     const byLookFor = lookFors.map((l) => ({ name: l.name, counts: countRatings(mine, [l.name]) })).filter((r) => r.counts.some((n) => n > 0));
     if (byLookFor.length) {
       page.append(el("section", { className: "card" },

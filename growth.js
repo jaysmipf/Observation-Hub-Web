@@ -2,7 +2,7 @@
 // ObserverCalibrationView, with TeacherTrend, ObserverCalibration, and TTESSCalibration).
 
 import { el, tile, headline, card, info, table, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, grains } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, grains, yearSpans, inThisYear, inLastYear, sharedLookFors, returningTeachers, lookFors } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { filteredTTESS, rating, dimensionList, ratingNames, proficientShare, ttessMetrics } from "./ttess.js";
 import { firstLast } from "./names.js";
@@ -125,6 +125,31 @@ export function teacherGrowthPage({ data, view, setView, openTeacher, canOpenTea
         tints: { 6: t.change >= 0.005 ? "good" : t.change <= -0.005 ? "late" : "" },
         onSelect: open(t), hint: "Open Teacher Profile",
       }))) : empty(`No teacher was observed in two ${noun}s with ${minimum} or more scored observations each.`)));
+
+  // Returning Teachers: each teacher observed in both years (the app's ReturningTeacher).
+  const everyDate = applyFilters(data.observations, settings, null, { ignoreDates: true });
+  const latest = everyDate.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
+  if (latest) {
+    const spans = yearSpans(latest, settings);
+    const nowList = everyDate.filter((o) => inThisYear(spans, o.date)), beforeList = everyDate.filter((o) => inLastYear(spans, o.date));
+    const shared = sharedLookFors(nowList, beforeList);
+    const returning = beforeList.length ? returningTeachers(spans, everyDate, shared) : [];
+    if (returning.length) {
+      const higher = returning.filter((t) => t.change > 0.05).length, lower = returning.filter((t) => t.change < -0.05).length;
+      const leftOut = lookFors.map((l) => l.name).filter((n) => !shared.includes(n));
+      page.append(el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Returning Teachers: This Year vs. Last"),
+          info(`Each teacher observed in both years, with their average last year and this year, lowest change first. ${spans.explanation}${leftOut.length ? ` Averages leave out ${leftOut.join(", ")}, scored in only one of the years.` : ""} Every filter applies except the date range.`)),
+        el("p", { className: "muted" }, `${returning.length.toLocaleString()} teachers observed in both years: ${higher} higher this year, ${lower} lower, ${returning.length - higher - lower} about the same.`),
+        table([{ title: "Teacher" }, { title: "Campus" }, { title: spans.lastName, numeric: true }, { title: spans.year.name, numeric: true },
+          { title: "Change", numeric: true }, { title: `Observations ${spans.lastName}`, numeric: true }, { title: `Observations ${spans.year.name}`, numeric: true }],
+          returning.map((t) => ({
+            cells: [t.name, t.campus, format.score(t.lastYear), format.score(t.thisYear), signed(t.change), t.lastCount.toLocaleString(), t.thisCount.toLocaleString()],
+            sort: [t.name, t.campus, t.lastYear, t.thisYear, t.change, t.lastCount, t.thisCount],
+            tints: { 4: t.change >= 0.005 ? "good" : t.change <= -0.005 ? "late" : "" },
+          })))));
+    }
+  }
   return page;
 }
 

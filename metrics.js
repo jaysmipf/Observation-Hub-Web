@@ -352,3 +352,83 @@ export function schoolYearContaining(date) {
   const startYear = date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1;
   return { startYear, start: new Date(startYear, 6, 1), name: `${startYear}–${String(startYear + 1).slice(2)}` };
 }
+
+// MARK: This school year vs. last (the app's YearSpans, SharedLookFors, ReturningTeacher)
+
+/// A school year's First Day of School: this year's from School Calendar, an earlier one's from
+/// Past School Years (null when not known).
+export function firstDayOf(startYear, settings) {
+  const start = settings.schoolYearStart;
+  if (start && schoolYearContaining(start).startYear === startYear) return startOfDay(start);
+  const past = (settings.pastSchoolYears ?? []).find((y) => y.startYear === startYear);
+  return past?.firstDay != null ? startOfDay(new Date(past.firstDay * 1000)) : null;
+}
+
+/// The day `count` school days after `date` (weekends and holidays skipped).
+function addingSchoolDays(date, count, holidays) {
+  let day = startOfDay(date);
+  for (let left = count, steps = 0; left > 0 && steps < 3660; steps += 1) {
+    day = addDays(day, 1);
+    if (day.getDay() !== 0 && day.getDay() !== 6 && !holidays.has(day.getTime())) left -= 1;
+  }
+  return day;
+}
+
+/// This school year so far and the matching part of last year: lined up by school days from each
+/// year's First Day of School when both are known, else by calendar date from July 1.
+export function yearSpans(latest, settings) {
+  const year = schoolYearContaining(latest);
+  const lastName = `${year.startYear - 1}–${String(year.startYear).slice(2)}`;
+  const through = startOfDay(latest);
+  const holidays = holidayDays(settings);
+  const thisFirst = firstDayOf(year.startYear, settings);
+  const lastFirst = firstDayOf(year.startYear - 1, settings);
+  const short = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (thisFirst && lastFirst && thisFirst <= through) {
+    const days = Math.max(networkDays(thisFirst, through, holidays), 1);
+    const lastEnd = new Date(year.startYear, 5, 30);
+    let lastThrough = addingSchoolDays(lastFirst, days - 1, holidays);
+    if (lastThrough > lastEnd) lastThrough = lastEnd;
+    return { year, lastName, thisStart: thisFirst, through, lastStart: lastFirst, lastThrough, bySchoolDays: true, schoolDays: days,
+      explanation: `${year.name} from its first day (${short(thisFirst)}) through ${short(through)}, ${days} school days, compared with the first ${days} school days of ${lastName} (${short(lastFirst)} through ${short(lastThrough)}). Lined up by school days from each year's First Day of School, so holidays and different start dates don't skew it.` };
+  }
+  const lastThrough = new Date(through); lastThrough.setFullYear(lastThrough.getFullYear() - 1);
+  return { year, lastName, thisStart: year.start, through, lastStart: new Date(year.startYear - 1, 6, 1), lastThrough, bySchoolDays: false, schoolDays: null,
+    explanation: `${year.name} from July 1 through ${short(through)}, compared with the same dates in ${lastName}. Set the First Day of School (and keep last year's with Start a New School Year) to line the years up by school days instead.` };
+}
+
+export const inThisYear = (spans, date) => !!date && startOfDay(date) >= spans.thisStart && startOfDay(date) <= spans.through;
+export const inLastYear = (spans, date) => !!date && startOfDay(date) >= spans.lastStart && startOfDay(date) <= spans.lastThrough;
+
+/// Look-fors scored in both lists, in the usual order.
+export function sharedLookFors(first, second) {
+  const scored = (list) => new Set(list.flatMap((o) => lookFors.filter((l) => o.scores[l.name] != null).map((l) => l.name)));
+  const a = scored(first), b = scored(second);
+  return lookFors.map((l) => l.name).filter((name) => a.has(name) && b.has(name));
+}
+
+/// The average of every score these look-fors received.
+export function sharedAverage(observations, names) {
+  const values = observations.flatMap((o) => names.map((n) => o.scores[n]).filter((v) => v != null));
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+/// Teachers observed in both spans: each one's average last year and this year, lowest change first.
+export function returningTeachers(spans, observations, names) {
+  const byTeacher = new Map();
+  for (const o of observations) {
+    const key = o.employeeID || o.teacher;
+    if (!byTeacher.has(key)) byTeacher.set(key, []);
+    byTeacher.get(key).push(o);
+  }
+  const found = [];
+  for (const [key, list] of byTeacher) {
+    const before = list.filter((o) => inLastYear(spans, o.date)), now = list.filter((o) => inThisYear(spans, o.date));
+    const last = sharedAverage(before, names), current = sharedAverage(now, names);
+    if (last == null || current == null) continue;
+    const latest = now.reduce((a, b) => (!a || b.date > a.date ? b : a), null);
+    found.push({ key, name: latest?.teacher ?? key, campus: latest?.school ?? "", lastYear: last, thisYear: current, change: current - last,
+      lastCount: before.length, thisCount: now.length });
+  }
+  return found.sort((a, b) => (a.change - b.change) || a.name.localeCompare(b.name));
+}

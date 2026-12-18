@@ -285,7 +285,7 @@ const ratingNames = ["", "Improvement Needed", "Developing", "Proficient", "Acco
 
 /// The app's grouped sheet: a title bar with Done, then white rounded groups on gray (a SwiftUI
 /// grouped Form). `facts` rows are a label and a value; `group` holds anything else.
-function sheet(titleText, id) {
+export function sheet(titleText, id) {
   const dialog = el("dialog", { className: "observation-sheet grouped", "aria-labelledby": id });
   const close = () => { dialog.close(); dialog.remove(); };
   const header = el("header", { className: "sheet-header" },
@@ -295,16 +295,16 @@ function sheet(titleText, id) {
   return { dialog, close, header };
 }
 
-function factRows(rows, numeric = false) {
+export function factRows(rows, numeric = false) {
   return el("dl", { className: "facts" }, rows.flatMap(([title, value]) => [el("dt", {}, title), el("dd", { className: numeric ? "number" : null }, value)]));
 }
 
 /// A section heading, with an ⓘ explanation when given (the app's section header and InfoButton).
-function sectionTitle(text, explanation = null) {
+export function sectionTitle(text, explanation = null) {
   return el("h4", {}, text, explanation ? info(explanation) : null);
 }
 
-const group = (...children) => el("div", { className: "group" }, ...children);
+export const group = (...children) => el("div", { className: "group" }, ...children);
 
 /// One T-TESS evaluation in a dialog: who, when, each dimension's rating by domain.
 function openEvaluation(t) {
@@ -452,7 +452,7 @@ export function openObservation(o) {
       const record = cycleRecord(rawCycle, data.settings);
       record.status = cycleStatus(record, holidayDays(data.settings), new Date());
       const facts = [["Assigned To", assigneeName(record, data)], ["Status", record.status],
-        ["Feedback Given", record.feedbackDate ? day(record.feedbackDate) : "Not Yet"], ["Follow-Up", record.followUpDate ? day(record.followUpDate) : "Not Yet"]];
+        ["Feedback Given", record.feedbackDate ? [day(record.feedbackDate), { in_person: "In Person", email: "By Email" }[record.feedbackMethod]].filter(Boolean).join(" · ") : "Not Yet"], ["Follow-Up", record.followUpDate ? day(record.followUpDate) : "Not Yet"]];
       cycleHost.replaceChildren(sectionTitle("Feedback Cycle", cycleHelp),
         factRows(facts),
         group(el("button", { type: "button", className: "group-button", onClick: async () => {
@@ -550,30 +550,31 @@ export async function deleteObservation(o) {
   return notes.error ?? null;
 }
 
-/// After releasing: "Have you given this feedback to the teacher?" Yes records today as the
-/// cycle's Feedback Given date (unless one is there); Not Yet leaves it for later.
+/// After releasing: "Have you given this feedback to the teacher?" In Person or By Email records
+/// today as the cycle's Feedback Given date with how (unless one is there); Not Yet leaves it.
 function askFeedbackGiven(o) {
   return new Promise((resolve) => {
     const node = el("dialog", { className: "welcome" });
-    const finish = async (given) => {
+    const finish = async (method) => {
       node.close();
       node.remove();
-      if (given && o.rowID) {
+      if (method && o.rowID) {
         const pad = (n) => String(n).padStart(2, "0");
         const today = new Date();
         await context.supabase.from("feedback_cycles")
-          .update({ feedback_on: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}` })
+          .update({ feedback_on: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`, feedback_method: method })
           .eq("observation_id", o.rowID).is("feedback_on", null);
       }
       resolve();
     };
     node.append(
       el("h3", {}, "Have you given this feedback to the teacher?"),
-      el("p", { className: "muted" }, "If you have, today is recorded as the feedback cycle's Feedback Given date. If not, record it on Feedback Cycles when you do."),
+      el("p", { className: "muted" }, "If you have, today is recorded as the feedback cycle's Feedback Given date, with how you gave it. If not, record it on Feedback Cycles when you do."),
       el("div", { className: "dialog-buttons" },
-        el("button", { type: "button", className: "secondary", onClick: () => finish(false) }, "Not Yet"),
-        el("button", { type: "button", onClick: () => finish(true) }, "Yes, Feedback Given Today")));
-    node.addEventListener("cancel", () => finish(false));
+        el("button", { type: "button", className: "secondary", onClick: () => finish(null) }, "Not Yet"),
+        el("button", { type: "button", onClick: () => finish("email") }, "Yes, By Email Today"),
+        el("button", { type: "button", onClick: () => finish("in_person") }, "Yes, In Person Today")));
+    node.addEventListener("cancel", () => finish(null));
     document.body.append(node);
     node.showModal();
   });

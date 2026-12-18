@@ -5,7 +5,8 @@
 
 import { el } from "./ui.js";
 import { displayName } from "./names.js";
-import { observationContext } from "./observe.js";
+import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
+import { firstLast } from "./names.js";
 
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 const day = (date) => date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "";
@@ -70,10 +71,17 @@ export async function openCycle(record, { data, changed }) {
     });
   }
 
-  // Feedback Given
+  // Feedback Given: the date and how (In Person or By Email).
   const feedbackOn = el("input", { type: "date", value: cycle.feedbackOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Feedback Given On" });
-  const feedbackGiven = el("input", { type: "checkbox", checked: !!cycle.feedbackOn, disabled: !canEdit });
-  const syncFeedback = () => { feedbackOn.hidden = !feedbackGiven.checked; };
+  const feedbackGiven = el("input", { type: "checkbox", checked: !!cycle.feedbackOn, disabled: !canEdit, "aria-label": "Feedback Given" });
+  let method = cycle.feedbackOn ? cycle.feedbackMethod ?? null : null;
+  const methodControl = el("div", { className: "segmented", role: "radiogroup", "aria-label": "How the feedback was given" },
+    [["in_person", "In Person"], ["email", "By Email"]].map(([value, label]) => el("label", {},
+      el("input", { type: "radio", name: `feedback-method-${cycle.id}`, value, checked: method === value, disabled: !canEdit, onChange: () => { method = value; } }),
+      el("span", {}, label))));
+  const feedbackDateRow = el("div", { className: "group-row inline" }, el("span", {}, "Given On"), feedbackOn);
+  const methodRow = el("div", { className: "group-row inline" }, el("span", {}, "How"), methodControl);
+  const syncFeedback = () => { feedbackDateRow.hidden = !feedbackGiven.checked; methodRow.hidden = !feedbackGiven.checked; };
   feedbackGiven.addEventListener("change", syncFeedback);
   syncFeedback();
 
@@ -97,27 +105,42 @@ export async function openCycle(record, { data, changed }) {
   const note = el("textarea", { rows: 4, value: mineNote, disabled: !canEdit, "aria-label": "Your Notes" });
   const others = cycle.notes.filter((n) => !sameID(n.authorID, me));
 
-  const field = (label, ...controls) => el("label", { className: "entry-field" }, el("span", {}, label), ...controls);
-  const node = el("dialog", { className: "observation-sheet" },
-    el("h3", {}, "Feedback Cycle"),
-    el("dl", { className: "facts" }, [
-      ["Teacher", record.teacher || cycle.teacherEmployeeID], ["Campus", record.campus], ["Observer", record.observer],
-      ["Observed", day(record.observationDate)], ["Action Step", record.actionStep], ["Status", record.status],
-    ].filter(([, v]) => v).flatMap(([t, v]) => [el("dt", {}, t), el("dd", {}, v)])),
-    el("div", { className: "entry-grid" },
-      field("Assigned To", assigned),
-      el("label", { className: "entry-field" }, el("span", {}, "Feedback"), el("span", { className: "check" }, feedbackGiven, "Feedback Given"), feedbackOn),
-      field("Follow-Up", followUp, followUpOn)),
-    el("p", { className: "muted" }, "Choose the observation that followed up, or just the date. A new observation of this teacher also offers to complete this cycle. The cycle is complete with feedback given and a follow-up."),
-    el("label", { className: "entry-text" }, el("span", {}, "Your Notes"), note),
-    ...others.map((n) => el("p", { className: "prewrap" }, n.body)),
-    el("p", { className: "muted" }, "🔒 Private: only the writer and the district's admins see these."),
+  // Laid out like the observation window: a title bar, a summary, then grouped sections.
+  const { dialog: node, close, header } = sheet(firstLast(record.teacher) || "Feedback Cycle", `cycle-title-${cycle.id}`);
+  // Editing has Cancel and Save at the bottom; read-only keeps the title bar's Done.
+  if (canEdit) header.querySelector("button").remove();
+  const statusClass = record.status === "Complete" ? "done" : /Delayed/.test(record.status ?? "") ? "late" : "open";
+  const summary = el("div", { className: "cycle-summary" },
+    el("div", { className: "cycle-summary-top" },
+      el("span", { className: "cycle-step" }, record.actionStep || cycle.actionStep),
+      record.status ? el("span", { className: `status-badge ${statusClass}` }, record.status) : null),
+    record.category ? el("div", { className: "muted small" }, record.category) : null);
+  const body = el("div", { className: "observation-body" },
+    summary,
+    factRows([["Teacher", record.teacher || cycle.teacherEmployeeID], ["Campus", record.campus], ["Observer", record.observer],
+      ["Observed", day(record.observationDate)]].filter(([, v]) => v)),
+    sectionTitle("Assigned To"),
+    group(el("div", { className: "group-row" }, assigned)),
+    el("p", { className: "group-footer" }, "Observers and instructional coaches in the district can be given the follow-up."),
+    sectionTitle("Feedback"),
+    group(el("label", { className: "group-row inline check" }, el("span", {}, "Feedback Given"), feedbackGiven), feedbackDateRow, methodRow),
+    el("p", { className: "group-footer" }, "In Person or By Email, so the district can see how often feedback is given face to face."),
+    sectionTitle("Follow-Up"),
+    group(el("div", { className: "group-row" }, followUp), el("div", { className: "group-row inline", hidden: true }, el("span", {}, "Followed Up On"), followUpOn)),
+    el("p", { className: "group-footer" }, "Choose the observation that followed up, or just the date. A new observation of this teacher also offers to complete this cycle. The cycle is complete with feedback given and a follow-up."),
+    sectionTitle("Notes"),
+    group(el("div", { className: "group-row" }, note), ...others.map((n) => el("div", { className: "group-row prewrap" }, n.body))),
+    el("p", { className: "group-footer" }, "🔒 Private: only the writer and the district's admins see these."),
     status,
     el("div", { className: "dialog-buttons" },
       el("button", { type: "button", className: "secondary", onClick: () => close() }, canEdit ? "Cancel" : "Done"),
       canEdit ? el("button", { type: "button", onClick: save }, "Save") : null));
-  const close = () => { node.close(); node.remove(); };
-  node.addEventListener("cancel", close);
+  // The follow-up date row shows only for Date Only.
+  const followUpDateRow = followUpOn.parentElement ?? null;
+  const syncFollowUpRow = () => { if (followUpDateRow) followUpDateRow.hidden = followUp.value !== "date"; };
+  followUp.addEventListener("change", syncFollowUpRow);
+  syncFollowUpRow();
+  node.append(header, body);
   document.body.append(node);
   node.showModal();
 
@@ -126,6 +149,7 @@ export async function openCycle(record, { data, changed }) {
     status.textContent = "Saving…";
     const changes = {
       feedback_on: feedbackGiven.checked && feedbackOn.value ? feedbackOn.value : null,
+      feedback_method: feedbackGiven.checked && feedbackOn.value ? method : null,
       ...(assigned.value && !sameID(assigned.value, cycle.assignedTo) ? { assigned_to: assigned.value } : {}),
     };
     if (followUp.value.startsWith("obs:")) {

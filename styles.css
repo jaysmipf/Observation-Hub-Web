@@ -666,3 +666,29 @@ dialog.observation-sheet.grouped .match-values .match-row { border-top: 1px soli
 :focus-visible { outline: 2px solid var(--blue-text); outline-offset: 2px; }
 /* Out of the page's grid, so it never takes a column. */
 .skip-nav { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+
+/* Feedback cycle window: a summary card (action step and status) above the grouped sections. */
+dialog.observation-sheet.grouped .cycle-summary { background: var(--card); border-radius: 12px; padding: 14px; margin: 16px 0 12px; display: flex; flex-direction: column; gap: 4px; }
+.cycle-summary-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cycle-step { font-weight: 600; font-size: 1.05rem; }
+.status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.status-badge.open { color: var(--blue-text); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.status-badge.done { color: #2e7d32; background: color-mix(in srgb, #2e7d32 14%, transparent); }
+.status-badge.late { color: #c62828; background: color-mix(in srgb, #c62828 12%, transparent); }
+@media (prefers-color-scheme: dark) {
+  .status-badge.done { color: #5cbf63; }
+  .status-badge.late { color: #ff6b6b; }
+}
+dialog.observation-sheet.grouped .group-row.inline { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+dialog.observation-sheet.grouped .group-row.inline[hidden] { display: none; }
+dialog.observation-sheet.grouped .group-row select, dialog.observation-sheet.grouped .group-row textarea { width: 100%; }
+dialog.observation-sheet.grouped .group-row .segmented { margin: 0; }
+
+/* Time of day: weekdays by hour, shaded by count (the app's TimeOfDayGrid). */
+table.time-grid { border-collapse: separate; border-spacing: 4px; width: auto; }
+table.time-grid th { font-size: 0.8rem; font-weight: 500; color: var(--muted); text-align: left; white-space: nowrap; padding: 0 6px; }
+table.time-grid thead th { text-align: center; }
+table.time-grid td { min-width: 44px; height: 32px; text-align: center; border-radius: 6px; font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+table.time-grid td.empty { background: var(--chip); }
+table.time-grid td.filled { background: color-mix(in srgb, var(--blue) var(--share), var(--card)); color: var(--text); }
+table.time-grid td.filled.strong { color: #fff; }

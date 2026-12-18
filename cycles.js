@@ -48,6 +48,8 @@ export function cycleRecord(raw, settings) {
     observationDate: toDate(raw.observationDate),
     feedbackDate: toDate(raw.feedbackDate),
     followUpDate: toDate(raw.followUpDate),
+    // How the feedback was given ("in_person", "email"), for cycles from Observation Hub.
+    feedbackMethod: raw.cycle?.feedbackMethod ?? null,
     // Cycles from Observation Hub (assignee, observer, links, notes); none for tracker records.
     cycle: raw.cycle ?? null,
   };
@@ -296,6 +298,31 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
         info("Median school days from the observation to feedback, and from feedback to the follow-up. Half of records took less time and half took more.")),
       timing("observer", "Observer")),
     el("section", { className: "card" }, el("h3", {}, "Timing by Campus"), timing("campus", "Campus"))));
+
+  // How Feedback Was Given (In Person / By Email), when any cycle recorded it.
+  if (records.some((r) => r.feedbackMethod)) {
+    const methodTable = (key, title) => {
+      const given = records.filter((r) => r.feedbackDate);
+      const groups = new Map();
+      for (const r of given) { const name = r[key] || "Not Set"; if (!groups.has(name)) groups.set(name, []); groups.get(name).push(r); }
+      const row = (name, list, total = false) => {
+        const inPerson = list.filter((r) => r.feedbackMethod === "in_person").length;
+        const email = list.filter((r) => r.feedbackMethod === "email").length;
+        const recorded = inPerson + email;
+        return { total, cells: [name, list.length.toLocaleString(), inPerson.toLocaleString(), email.toLocaleString(), (list.length - recorded).toLocaleString(),
+          recorded ? `${Math.round((inPerson / recorded) * 100)}%` : "–"], sort: [name, list.length, inPerson, email, list.length - recorded, recorded ? inPerson / recorded : -1] };
+      };
+      return table([{ title }, { title: "Feedback Given", numeric: true }, { title: "In Person", numeric: true }, { title: "By Email", numeric: true },
+        { title: "Not Recorded", numeric: true }, { title: "% In Person", numeric: true }],
+        [...[...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, list]) => row(name, list)), row("Grand Total", given, true)]);
+    };
+    page.append(el("div", { className: "card-grid two" },
+      el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "How Feedback Was Given by Observer"),
+          info("Of the feedback given, how much was In Person and how much By Email, by the observation's observer. % In Person counts only feedback where how it was given was recorded; feedback dates from an export's Document Status are Not Recorded.")),
+        methodTable("observer", "Observer")),
+      el("section", { className: "card" }, el("h3", {}, "How Feedback Was Given by Campus"), methodTable("campus", "Campus"))));
+  }
 
   // Every record
   const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "numeric", day: "numeric", year: "2-digit" }) : "–");

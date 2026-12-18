@@ -5,6 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus } from "./metrics.js";
 import { applyFilters, togglePeriodRange, compareValues } from "./filters.js";
+import { byHour, hourLabel, startHour, timeOfDayGrid } from "./timeofday.js";
 import { periodBar } from "./trends.js";
 
 const categories = [
@@ -63,6 +64,20 @@ export function lookForsPage({ data, view, setView }) {
       info(`The share of 1s, 2s, 3s, and 4s in each ${nounPlural}, for the look-for chosen or all look-fors together. N/A and blanks are left out.`)),
     ratingMixChart(periods.map((b) => ({ name: b.period.label, counts: countRatings(b.observations, chosen ? [chosen] : lookFors.map((l) => l.name)) })),
       { horizontal: false, label: "Score Mix Over Time" })));
+
+  // By time of day: observations by the hour they began, with their average and High Quality share.
+  const hours = byHour(observations);
+  if (hours.length) {
+    page.append(el("section", { className: "card" },
+      el("div", { className: "card-title" }, el("h3", {}, "By Time of Day"),
+        info("Observations by the hour they began, with their average and High Quality share. A dip after lunch, or in the last hour, may say more about when visits happen than about teaching. Observations without a begin time are left out.")),
+      table([{ title: "Hour" }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }, { title: "High Quality", numeric: true }],
+        hours.map(({ hour, observations: list }) => {
+          const m = observationMetrics(list);
+          return { cells: [hourLabel(hour), list.length.toLocaleString(), format.score(m.average), format.percent(m.highQualityRate)],
+            sort: [hour, list.length, m.average ?? -1, m.highQualityRate ?? -1], tints: m.average != null && m.average < 3 ? { 2: "below" } : {} };
+        }))));
+  }
 
   // Score Mix by Group and Teachers by Average (one grouping for both)
   const choices = mixGroupings(settings);

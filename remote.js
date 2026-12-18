@@ -8,7 +8,7 @@ import { cachedZones, writeCache } from "./data.js";
 import { guideSteps } from "./guides.js";
 
 /// A feedback cycle's columns (made by the database from observations; 0010).
-const cycleColumns = "id, deleted_at, updated_at, payload, observation_id, follow_up_observation_id, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, follow_up_on";
+const cycleColumns = "id, deleted_at, updated_at, payload, observation_id, follow_up_observation_id, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, feedback_method, follow_up_on";
 
 const pageSize = 1000;
 
@@ -178,6 +178,7 @@ export function cyclePayload(row, tables) {
       id: row.id, observationRowID: row.observation_id, observationID: observation?.id ?? null, teacherEmployeeID: row.teacher_employee_id ?? "",
       observerPersonID: row.observer_person_id, assignedTo: row.assigned_to, followUpRowID: row.follow_up_observation_id,
       followUpObservationID: followUp?.id ?? null, feedbackOn: row.feedback_on, followUpOn: row.follow_up_on, actionStep: row.action_step,
+      feedbackMethod: row.feedback_on ? row.feedback_method ?? null : null,
       notes: (tables.cycleNotes ?? []).filter((n) => n.target_id === row.id).map((n) => ({ authorID: n.author_id, body: n.body })),
     },
   };

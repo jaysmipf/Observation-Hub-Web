@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
-  tierFor, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  tierFor, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
@@ -34,7 +34,7 @@ export function trendsPage({ data, view, setView }) {
   fragment.append(tiles(latest, previous, observations, grain, dataThrough, holidays));
 
   // This School Year vs. Last (every filter but the dates)
-  const yearCard = yearOverYear(applyFilters(all, settings, null, { ignoreDates: true }));
+  const yearCard = yearOverYear(applyFilters(all, settings, null, { ignoreDates: true }), settings);
   if (yearCard) fragment.append(yearCard);
 
   // Metrics by Group By
@@ -129,20 +129,21 @@ function tiles(latest, previous, observations, grain, dataThrough, holidays) {
     el("div", { className: "tiles" }, list));
 }
 
-function yearOverYear(observations) {
+function yearOverYear(observations, settings) {
   const latest = observations.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
   if (!latest) return null;
-  const year = schoolYearContaining(latest);
-  const end = addDays(startOfDay(latest), 1);
-  const lastYearStart = new Date(year.startYear - 1, 6, 1);
-  const lastYearEnd = new Date(end);
-  lastYearEnd.setFullYear(lastYearEnd.getFullYear() - 1);
-  const now = observationMetrics(observations.filter((o) => o.date && o.date >= year.start && o.date < end));
-  const beforeList = observations.filter((o) => o.date && o.date >= lastYearStart && o.date < lastYearEnd);
+  const spans = yearSpans(latest, settings);
+  const nowList = observations.filter((o) => inThisYear(spans, o.date));
+  const beforeList = observations.filter((o) => inLastYear(spans, o.date));
   if (beforeList.length === 0) return null;
+  const now = observationMetrics(nowList);
   const before = observationMetrics(beforeList);
-  const lastName = `${year.startYear - 1}–${String(year.startYear).slice(2)}`;
-  const signed = (v, digits) => `${v >= 0 ? "+" : ""}${v.toFixed(digits)}`;
+  // The average over look-fors both years scored, so one added this year doesn't move it.
+  const shared = sharedLookFors(nowList, beforeList);
+  now.average = sharedAverage(nowList, shared);
+  before.average = sharedAverage(beforeList, shared);
+  const leftOut = lookFors.map((l) => l.name).filter((n) => !shared.includes(n));
+  const signed = (v, digits) => { const r = Number(v.toFixed(digits)); return `${r >= 0 ? "+" : ""}${r.toFixed(digits)}`; };
   const row = (name, key, text, pointsChange) => {
     const a = before[key], b = now[key];
     const change = a == null || b == null ? "–" : pointsChange ? `${signed((b - a) * 100, 1)} pts` : signed(b - a, 2);
@@ -150,9 +151,9 @@ function yearOverYear(observations) {
   };
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "This School Year vs. Last"),
-      info(`${year.name} from July 1 through ${latest.toLocaleDateString()}, compared with the same dates in ${lastName}. Every filter applies except the date range.`)),
+      info(`${spans.explanation}${leftOut.length && shared.length ? ` The average leaves out ${leftOut.join(", ")}, scored in only one of the years.` : ""} Every filter applies except the date range.`)),
     table(
-      [{ title: "Measure" }, { title: lastName, numeric: true }, { title: year.name, numeric: true }, { title: "Change", numeric: true }],
+      [{ title: "Measure" }, { title: spans.lastName, numeric: true }, { title: spans.year.name, numeric: true }, { title: "Change", numeric: true }],
       [
         { cells: ["Observations", format.count(before.count), format.count(now.count), `${now.count - before.count >= 0 ? "+" : ""}${(now.count - before.count).toLocaleString()}`] },
         row("Observation Average", "average", format.score, false),

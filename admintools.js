@@ -50,7 +50,7 @@ export function assembleBackup({ district, settings = null, adminSettings = null
     cycles: cycles.map((row) => ({
       id: row.id, deleted_at: null, updated_at: row.updated_at, teacher_employee_id: row.teacher_employee_id ?? null, observed_on: row.observed_on ?? null,
       observer_person_id: row.observer_person_id ?? null, assigned_to: row.assigned_to ?? null, action_step: row.action_step ?? null,
-      feedback_on: row.feedback_on ?? null, follow_up_on: row.follow_up_on ?? null,
+      feedback_on: row.feedback_on ?? null, feedback_method: row.feedback_method ?? null, follow_up_on: row.follow_up_on ?? null,
       observation: linked(row.observation_id), follow_up: linked(row.follow_up_observation_id),
     })),
     cycleNotes: notes.filter((n) => n.target_kind === "feedback_cycle").map((n) => ({ target_id: n.target_id, body: n.body, author_id: n.author_id ?? null })),
@@ -65,7 +65,7 @@ async function makeBackup(supabase, district, progress) {
   const steps = [
     ["observations", "observations", "id, external_id, feedback_to_teacher, updated_at, observer_person_id, payload"],
     ["ttess", "ttess_evaluations", "external_id, updated_at, observer_person_id, payload"],
-    ["cycles", "feedback_cycles", "id, updated_at, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, follow_up_on, observation_id, follow_up_observation_id"],
+    ["cycles", "feedback_cycles", "id, updated_at, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, feedback_method, follow_up_on, observation_id, follow_up_observation_id"],
     ["notes", "private_notes", "target_kind, target_id, body, author_id"],
     ["teachers", "teachers", "payload"],
     ["tiers", "teacher_tiers", "employee_id, effective_on, tier"],

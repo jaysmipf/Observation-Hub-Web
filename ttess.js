@@ -6,6 +6,7 @@ import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixCh
 import {
   format, buckets, routinePeriods, shortName, schoolDays, holidayDays, tierFor,
   newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  yearSpans, inThisYear, inLastYear,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { periodBar } from "./trends.js";
@@ -144,7 +145,7 @@ export function ttessTrendsPage({ data, view, setView }) {
     }),
     el("div", { className: "tiles" }, list)));
 
-  const yearCard = yearOverYear(filteredTTESS(data, { ignoreDates: true }));
+  const yearCard = yearOverYear(filteredTTESS(data, { ignoreDates: true }), data.settings);
   if (yearCard) page.append(yearCard);
   page.append(groupTable(evaluations, settings, view, setView));
 
@@ -194,23 +195,19 @@ function groupTrend(periods, groupOf, onSelect) {
     { kind: "rating", onSelect });
 }
 
-function yearOverYear(evaluations) {
+function yearOverYear(evaluations, settings) {
   const latest = latestDate(evaluations);
   if (!latest) return null;
-  const year = schoolYearContaining(latest);
-  const end = addDays(startOfDay(latest), 1);
-  const lastYearEnd = new Date(end);
-  lastYearEnd.setFullYear(lastYearEnd.getFullYear() - 1);
-  const beforeList = evaluations.filter((e) => e.date && e.date >= new Date(year.startYear - 1, 6, 1) && e.date < lastYearEnd);
+  const spans = yearSpans(latest, settings);
+  const beforeList = evaluations.filter((e) => inLastYear(spans, e.date));
   if (!beforeList.length) return null;
-  const now = ttessMetrics(evaluations.filter((e) => e.date && e.date >= year.start && e.date < end));
+  const now = ttessMetrics(evaluations.filter((e) => inThisYear(spans, e.date)));
   const before = ttessMetrics(beforeList);
-  const lastName = `${year.startYear - 1}–${String(year.startYear).slice(2)}`;
-  const signed = (v, d) => `${v >= 0 ? "+" : ""}${v.toFixed(d)}`;
+  const signed = (v, d) => { const r = Number(v.toFixed(d)); return `${r >= 0 ? "+" : ""}${r.toFixed(d)}`; };
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "This School Year vs. Last"),
-      info(`${year.name} from July 1 through ${latest.toLocaleDateString()}, compared with the same dates in ${lastName}. Every filter applies except the date range.`)),
-    table([{ title: "Measure" }, { title: lastName, numeric: true }, { title: year.name, numeric: true }, { title: "Change", numeric: true }], [
+      info(`${spans.explanation} Every filter applies except the date range.`)),
+    table([{ title: "Measure" }, { title: spans.lastName, numeric: true }, { title: spans.year.name, numeric: true }, { title: "Change", numeric: true }], [
       { cells: ["Evaluations", format.count(before.count), format.count(now.count), signed(now.count - before.count, 0)] },
       { cells: ["Average Rating", format.score(before.average), format.score(now.average), before.average != null && now.average != null ? signed(now.average - before.average, 2) : "–"] },
       { cells: ["% Proficient or Above", format.percent(before.proficientShare), format.percent(now.proficientShare),

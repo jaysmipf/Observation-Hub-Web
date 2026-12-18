@@ -120,6 +120,9 @@ export function seedSample(zone, lookups = null) {
       if (value % 12 !== 0 && feedback <= today) cycle.feedback_on = day(feedback.getTime() / 1000);
     }
     if (cycle.feedback_on) {
+      // A made-up mix of how it was given, different for each observer (most in person), like the app's sample.
+      const observerSeed = seed(String(r.observer_person_id ?? ""));
+      cycle.feedback_method = (value + observerSeed) % 10 < 6 + (observerSeed % 3) ? "in_person" : "email";
       const feedbackDate = new Date(`${cycle.feedback_on}T00:00:00`);
       const next = byTeacher.get(r.teacher_employee_id).find((o) => o.id !== r.id && new Date(o.payload.date * 1000) > feedbackDate);
       if (next && new Date(next.payload.date * 1000) <= addSchoolDays(feedbackDate.getTime() / 1000, 15) && new Date(next.payload.date * 1000) <= today) {
@@ -244,6 +247,8 @@ function afterObservation(row, previous) {
 
 function writeCycle(next, previous) {
   if (next.assigned_to) next.assigned_to = String(next.assigned_to).toLowerCase();
+  // Like the database (0030): no method without a Feedback Given date.
+  if (!next.feedback_on) next.feedback_method = null;
   write("feedback_cycles", next);
   // The assignee's message when someone else gives them a follow-up.
   const actor = personOf(me);
