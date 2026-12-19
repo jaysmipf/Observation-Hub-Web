@@ -601,7 +601,7 @@ const pageIcons = {
   thisWeek: "list-todo", inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
-  feedbackCycles: "repeat", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
+  feedbackCycles: "feedback-cycle", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
   ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districts: "building-2", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
 };
 
@@ -713,8 +713,10 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   // Like the app: Campus, Observer, and Teacher (and District in All Districts) always show, plus
   // any filter in use or open; the rest are under More Filters, so the page starts higher.
   const primary = ["district", "campus", "observer", "teacher"];
-  const asChips = shownDimensions.filter((d) => primary.includes(d.key) || filters.selections[d.key] || state.openFilter === d.key);
-  const more = shownDimensions.filter((d) => !asChips.includes(d));
+  let asChips = shownDimensions.filter((d) => primary.includes(d.key) || filters.selections[d.key] || state.openFilter === d.key);
+  let more = shownDimensions.filter((d) => !asChips.includes(d));
+  // A menu of one is just a chip (Feedback Cycles' shared filters are Campus and Grade).
+  if (more.length === 1) { asChips = shownDimensions; more = []; }
   for (const dimension of datesOnly ? [] : asChips) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;

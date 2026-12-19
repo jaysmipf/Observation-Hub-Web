@@ -3,7 +3,7 @@
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
 import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
-import { networkDays, holidayDays, holidaysFor, routinePeriods, compareGrades } from "./metrics.js";
+import { networkDays, holidayDays, holidaysFor, routinePeriods } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 import { actionRequiredCard, openCycle } from "./cycledetail.js";
@@ -17,6 +17,11 @@ export function assigneeName(record, data) {
   return name ? displayName(name) : "Someone Else";
 }
 
+/// This page's own filters shown as chips: Observer, Status, and PM Routine always; the others
+/// once chosen from More Filters (kept while the page redraws) or while they hold a value.
+const primaryPageFilters = ["cycleObserver", "cycleStatus", "cycleRoutine"];
+const addedPageFilters = new Set();
+
 /// The cycle list's search and Open Cycles Only, kept while the page redraws.
 let listSearch = "";
 let openOnly = false;
@@ -28,6 +33,22 @@ export const statuses = [
   { key: "Follow-Up Delayed", help: "No follow-up 2 or more school days after the feedback" },
   { key: "Complete", help: "Feedback given and followed up" },
 ];
+
+/// A status's chart color by what it means, like the app's CoachingStatus.chartColor: Complete in
+/// the district's green, the two delays in red (Follow-Up Delayed lighter), the two steps still on
+/// time in blues. Read when drawing, so dark mode and the district's colors apply.
+export function statusColor(key) {
+  const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+  const styles = getComputedStyle(document.documentElement);
+  switch (key) {
+    case "In Progress": return seriesColor(0);
+    case "Assigned": return dark ? "#5bc0e6" : "#1e9bc8";
+    case "Feedback Delayed": return dark ? "#ff6b6b" : "#c62828";
+    case "Follow-Up Delayed": return dark ? "#a33a3a" : "#e88080";
+    case "Complete": return styles.getPropertyValue("--green").trim() || "#2e7d46";
+    default: return "#8e8e93";
+  }
+}
 
 const toDate = (seconds) => (seconds != null ? new Date(seconds * 1000) : null);
 
@@ -102,7 +123,6 @@ function pageFilters(routines) {
   return [
     { key: "cycleObserver", title: "Observer", all: "All Observers", value: (r) => r.observer || notSet },
     { key: "cycleSubject", title: "Subject", all: "All Subjects", value: (r) => r.subject || notSet },
-    { key: "cycleGrade", title: "Grade", all: "All Grades", value: (r) => r.grade || notSet, sort: compareGrades },
     { key: "cycleWeekday", title: "Day of Week", all: "All Days", value: (r) => (r.observationDate ? weekdayNames[r.observationDate.getDay()] : notSet),
       sort: (a, b) => ((weekdayNames.indexOf(a) + 6) % 7) - ((weekdayNames.indexOf(b) + 6) % 7) },
     { key: "cycleCategory", title: "Action Step Category", all: "All Categories", value: (r) => r.category || notSet },
@@ -133,6 +153,7 @@ function filteredRecords(records, settings, view, choices, except = null) {
   });
 }
 
+/// Slices may carry their own `color` (statuses); others use the chart series colors.
 function donut(label, slices, onSelect) {
   const shown = slices.filter((s) => s.count > 0);
   const total = shown.reduce((a, s) => a + s.count, 0);
@@ -140,7 +161,7 @@ function donut(label, slices, onSelect) {
     label,
     chart: {
       type: "doughnut",
-      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s) => seriesColor(s.order)) }] },
+      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s) => s.color ?? seriesColor(s.order)) }] },
       options: {
         maintainAspectRatio: false,
         onClick: (_, elements) => { if (elements[0] && onSelect) onSelect(shown[elements[0].index].name); },
@@ -184,15 +205,21 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       values.sort(f.sort ?? ((a, b) => (a === notSet) - (b === notSet) || a.localeCompare(b)));
     }
     if (view[f.key] && !values.includes(view[f.key])) values.push(view[f.key]);
-    return el("label", { className: "check" }, f.title,
-      el("select", { "aria-label": f.title, onChange: (e) => setView({ [f.key]: e.target.value }) },
-        el("option", { value: "", selected: !view[f.key] }, f.all),
-        values.map((v) => el("option", { value: v, selected: view[f.key] === v }, v))));
+    // A chip like the shared filters': "All Observers" until a value is chosen.
+    return el("select", { className: `chip${view[f.key] ? " active" : ""}`, "aria-label": f.title, onChange: (e) => setView({ [f.key]: e.target.value }) },
+      el("option", { value: "", selected: !view[f.key] }, f.all),
+      values.map((v) => el("option", { value: v, selected: view[f.key] === v }, v)));
   });
   const chosen = choices.filter((f) => view[f.key]);
+  const showsPicker = (f) => primaryPageFilters.includes(f.key) || view[f.key] || addedPageFilters.has(f.key);
+  const moreChoices = choices.filter((f) => !showsPicker(f));
+  const morePicker = moreChoices.length ? el("select", {
+    className: "chip more-filters", "aria-label": "More Feedback Cycle Filters",
+    onChange: (e) => { if (e.target.value) { addedPageFilters.add(e.target.value); setView({}); } },
+  }, el("option", { value: "" }, "More Filters"), moreChoices.map((f) => el("option", { value: f.key }, f.title))) : null;
   const page = el("div", {},
-    el("div", { className: "table-toolbar" }, pickers,
-      chosen.length ? el("button", { type: "button", className: "link", onClick: () => setView(Object.fromEntries(choices.map((f) => [f.key, ""]))) }, "Clear These") : null,
+    el("div", { className: "table-toolbar cycle-filters" }, pickers.filter((_, i) => showsPicker(choices[i])), morePicker,
+      chosen.length ? el("button", { type: "button", className: "link", onClick: () => { addedPageFilters.clear(); setView(Object.fromEntries(choices.map((f) => [f.key, ""]))); } }, "Clear These") : null,
       info("The Campus and Grade filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
 
   // The person's own open cycles first (all of them, whatever this page's filters say).
@@ -245,7 +272,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
         info(statuses.map((s) => `${s.key}: ${s.help}.`).join(" "))),
-      donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order })),
+      donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("By Day of Week", barChart(shownDays.map(([d]) => d.slice(0, 3)), shownDays.map(([, c]) => c), { label: "Feedback Cycles" })),
     card("Status by Month", chartBox({
@@ -254,7 +281,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         type: "bar",
         data: {
           labels: monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" })),
-          datasets: statuses.map((s, order) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: seriesColor(order) })),
+          datasets: statuses.map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
         },
         options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
       },

@@ -30,7 +30,7 @@ const others = [
   [0x14835b, 0x127654], // aqua
   [0xdb6a9b, 0xc5688b], // magenta
   [0x46505d, 0xb8c0cd], // slate
-  [0x694320, 0xc99b72], // brown
+  [0x7b3f8c, 0x9f53a6], // plum (no brown: it read as dark and negative)
   [0x1e9bc8, 0x5bc0e6], // sky
 ];
 
