@@ -153,7 +153,7 @@ function donut(label, slices, onSelect) {
   });
 }
 
-export function cyclesPage({ data, view, setView, changed = async () => {} }) {
+export function cyclesPage({ data, view, setView, changed = async () => {}, openTeacher = null }) {
   const { settings } = data;
   const holidays = holidayDays(settings);
   const today = new Date();
@@ -338,7 +338,11 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
     listHost.replaceChildren(table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, { title: "Assigned To" }, { title: "Observed" }, { title: "Action Step" },
       { title: "Feedback" }, { title: "Follow-Up" }, { title: "Status" }],
       shown.map((r) => ({
-        cells: [r.campus, r.teacher, r.observer, assignees.get(r) || "–", shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
+        // The teacher's name opens their Teacher Profile (the row opens the cycle).
+        cells: [r.campus, openTeacher && r.cycle?.teacherEmployeeID
+          ? el("button", { type: "button", className: "link", title: "Open this teacher's Teacher Profile",
+            onClick: (e) => { e.stopPropagation(); openTeacher(r.cycle.teacherEmployeeID); } }, r.teacher)
+          : r.teacher, r.observer, assignees.get(r) || "–", shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
         sort: [r.campus, r.teacher, r.observer, assignees.get(r), r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
         tints: r.status.endsWith("Delayed") ? { 8: "late" } : {},
         onSelect: r.cycle ? () => openCycle(r, { data, changed }) : null, hint: "Opens the feedback cycle",
@@ -350,7 +354,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {} }) {
   fillList();
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Feedback Cycles"),
-      info("Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it.")),
+      info("Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it. The teacher's name opens their Teacher Profile.")),
     el("div", { className: "page-actions" }, searchBox, el("label", { className: "check" }, openBox, "Open Cycles Only"), el("span", { className: "spacer" }), count),
     listHost));
   return page;
