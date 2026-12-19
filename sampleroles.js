@@ -56,6 +56,10 @@ export function sampleRoleAccess(person) {
 export function narrowForRole(data, person) {
   if (!person || person.role === "district_admin") return data;
   data.visitSource = { observations: data.observations, ttess: data.ttess, settings: data.settings };
+  // Observer Profiles follow the role: everyone's, an observer's own (My Profile), or none.
+  const access = sampleRoleAccess(person);
+  data.myAccess = access.seesObserverProfiles ? { canSeeObserverProfiles: true }
+    : access.isObserver ? { observer: person.observer } : null;
   if (["campus_user", "instructional_coach"].includes(person.role)) {
     data.observations = data.observations.filter((o) => o.school === person.campus);
     data.ttess = data.ttess.filter((t) => t.school === person.campus);
