@@ -23,8 +23,9 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-/// A change from the period before: "▲ 0.06 since last week". Quality measures are green when
-/// up and red when down; counts stay gray (the app's TileChange).
+/// A change from the period before as a small pill, "▲ 0.24" (the app's ChangePill): green up and
+/// red down for quality measures, gray for counts. "since last week" is in its hover text and read
+/// aloud, not shown. Percentages change in percentage points ("19.2 pts"), never a relative %.
 export function changeLine(change) {
   if (!change) return null;
   const { now, before, text, colored = true, since } = change;
@@ -33,24 +34,89 @@ export function changeLine(change) {
   const flat = Math.abs(difference) < 0.0005;
   const arrow = flat ? "=" : difference > 0 ? "▲" : "▼";
   const tone = !colored || flat ? "neutral" : difference > 0 ? "up" : "down";
-  return el("div", { className: `change ${tone}` }, `${arrow} ${text(Math.abs(difference))} ${since}`);
+  const word = flat ? "no change" : difference > 0 ? "up" : "down";
+  return el("span", { className: `pill ${tone}`, title: since ? since[0].toUpperCase() + since.slice(1) : null },
+    el("span", { "aria-hidden": "true" }, `${arrow} ${flat ? "0" : text(Math.abs(difference))}`),
+    el("span", { className: "visually-hidden" }, flat ? `no change ${since ?? ""}` : `${word} ${text(Math.abs(difference))} ${since ?? ""}`));
 }
 
-export function tile(title, value, { caption, change } = {}) {
+/// A signal under a tile's value: a colored symbol and a short gray line, such as "Below the 70%
+/// goal" (the app's TileAlert). The value itself stays neutral. Kinds: "late" (red clock),
+/// "warning" (yellow triangle), "belowPeers" (violet arrow).
+function alertLine(alert) {
+  if (!alert) return null;
+  const symbol = { late: "◷", warning: "⚠︎", belowPeers: "↓" }[alert.kind] ?? "⚠︎";
+  return el("div", { className: `tile-alert ${alert.kind}` },
+    el("span", { className: "symbol", "aria-hidden": "true" }, symbol), alert.text);
+}
+
+const svgNS = "http://www.w3.org/2000/svg";
+function svg(tag, attributes) {
+  const node = document.createElementNS(svgNS, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+/// A small line of recent values with a soft fill beneath, no axes (the app's Sparkline). Nulls are
+/// skipped; fewer than two values draw nothing.
+export function sparkline(values) {
+  const points = (values ?? []).slice(-12).map((v, i) => [i, v]).filter(([, v]) => v != null && Number.isFinite(v));
+  if (points.length < 2) return null;
+  const width = 160, height = 28, last = points.at(-1)[0] || 1;
+  const numbers = points.map(([, v]) => v);
+  const low = Math.min(...numbers), high = Math.max(...numbers);
+  const pad = Math.max((high - low) * 0.15, Math.abs(high) * 0.02, 0.0001);
+  const x = (i) => (i / last) * (width - 4) + 2;
+  const y = (v) => height - 2 - ((v - (low - pad)) / (high - low + 2 * pad)) * (height - 4);
+  const line = points.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const root = svg("svg", { class: "sparkline", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false" });
+  root.append(
+    svg("polygon", { class: "area", points: `${x(points[0][0]).toFixed(1)},${height} ${line} ${x(points.at(-1)[0]).toFixed(1)},${height}` }),
+    svg("polyline", { class: "line", points: line, "vector-effect": "non-scaling-stroke" }));
+  return root;
+}
+
+/// One tile of a metric strip (the app's MetricTile): gray label, neutral value with its change
+/// pill, then an optional caption, alert, and sparkline (`spark`: recent values, oldest first).
+export function tile(title, value, { caption, change, spark, alert } = {}) {
   return el("div", { className: "tile" },
     el("div", { className: "title" }, title),
-    el("div", { className: "value" }, value),
+    el("div", { className: "value-row" }, el("div", { className: "value" }, value), changeLine(change)),
     caption ? el("div", { className: "muted small" }, caption) : null,
-    changeLine(change));
+    alertLine(alert),
+    sparkline(spark));
 }
 
-/// The page's headline number, larger and tinted like the app's HeadlineTile.
-export function headline(title, value, { caption, change } = {}) {
-  return el("div", { className: "tile headline" },
-    el("div", { className: "title" }, title),
-    el("div", { className: "value" }, value),
-    caption ? el("div", { className: "muted small" }, caption) : null,
-    changeLine(change));
+/// The page's headline: the first tile of the strip (`.headline-row` lays it out with the others).
+export function headline(title, value, options = {}) {
+  const node = tile(title, value, options);
+  node.classList.add("headline");
+  return node;
+}
+
+/// A short status in a tinted capsule ("Released", "Feedback Delayed"), like the app's StatusBadge:
+/// done in green, late in red, anything still moving along in gray.
+export function badge(text, tone = "neutral") {
+  return el("span", { className: `badge ${tone}` }, text);
+}
+
+/// A feedback cycle's status as a badge: Complete green, Feedback or Follow-Up Delayed red.
+export function cycleBadge(status) {
+  if (!status) return "–";
+  return badge(status, /Delayed$/.test(status) ? "late" : status === "Complete" ? "up" : "neutral");
+}
+
+/// "Dec 18, 2026": the one way a single date is written on screen (the app's Date.displayDate).
+export function displayDate(date) {
+  return date ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";
+}
+
+/// A cell's date when it's written like `displayDate` ("Dec 18, 2026"), for sorting by date.
+const displayDatePattern = /^[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}$/;
+function dateValue(cell) {
+  if (typeof cell !== "string" || !displayDatePattern.test(cell)) return null;
+  const time = Date.parse(cell);
+  return Number.isNaN(time) ? null : time;
 }
 
 export function card(title, ...content) {
@@ -122,6 +188,27 @@ function clickable(onSelect) {
   };
 }
 
+/// Period labels along the bottom (when every label is a period), like the app's: at most about eight, level (not slanted), and
+/// without the year when every label is in the same one ("Sep 21" for "Sep 21, 2026"). The hover
+/// tooltip keeps the full label.
+function periodAxis(labels) {
+  // Only for periods (every label ends in a year); names such as campuses keep every label.
+  if (!labels.length || !labels.every((l) => /\d{4}$/.test(String(l)))) return {};
+  const years = new Set(labels.map((l) => String(l).match(/(\d{4})$/)?.[1]).filter(Boolean));
+  const dropYear = years.size === 1;
+  return {
+    ticks: {
+      maxRotation: 0,
+      autoSkip: true,
+      maxTicksLimit: 8,
+      callback(value) {
+        const label = String(this.getLabelForValue(value));
+        return dropYear ? label.replace(/,? \d{4}$/, "") : label;
+      },
+    },
+  };
+}
+
 /// Bars in the district's accent color, like the app's count charts.
 export function barChart(labels, values, { label = "", color = palette[0], onSelect } = {}) {
   return chartBox({
@@ -133,19 +220,60 @@ export function barChart(labels, values, { label = "", color = palette[0], onSel
         maintainAspectRatio: false,
         ...clickable(onSelect),
         plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        scales: { x: periodAxis(labels), y: { beginAtZero: true, ticks: { precision: 0 } } },
       },
     },
   });
 }
 
 /// Lines, one per series. `kind` "score" (1–4) and "rating" (1–5) show 2 decimals; "percent" shows 0–100%.
+/// A dashed line across a chart at a value, labeled ("High Quality (3.00)"), like the app's
+/// ChartReference. Chart.js has no such line built in, so this draws it after the datasets.
+function referenceLine(value, text) {
+  return {
+    id: "referenceLine",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      const y = scales.y.getPixelForValue(value);
+      if (y < chartArea.top || y > chartArea.bottom) return;
+      const styles = getComputedStyle(document.documentElement);
+      const muted = styles.getPropertyValue("--muted").trim() || "#6e6e73";
+      ctx.save();
+      ctx.strokeStyle = muted;
+      ctx.globalAlpha = 0.7;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y);
+      ctx.lineTo(chartArea.right, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.font = "11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
+      ctx.textBaseline = "bottom";
+      // A card-colored backing so lines passing behind the label don't cross it.
+      const width = ctx.measureText(text).width;
+      ctx.fillStyle = styles.getPropertyValue("--card").trim() || "#ffffff";
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(chartArea.left + 1, y - 15, width + 4, 13);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = muted;
+      ctx.fillText(text, chartArea.left + 3, y - 2);
+      ctx.restore();
+    },
+  };
+}
+
 export function lineChart(labels, series, { kind = "score", label = "", onSelect } = {}) {
   const percent = kind === "percent";
+  // Every score and rating chart marks 3: High Quality for look-fors, Proficient for T-TESS.
+  const reference = kind === "score" ? referenceLine(3, "High Quality (3.00)")
+    : kind === "rating" ? referenceLine(3, "Proficient (3.00)") : null;
   return chartBox({
     label,
     chart: {
       type: "line",
+      plugins: reference ? [reference] : [],
       data: {
         labels,
         datasets: series.map((s, index) => ({
@@ -166,7 +294,7 @@ export function lineChart(labels, series, { kind = "score", label = "", onSelect
           legend: { display: series.length > 1, position: "bottom" },
           tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${item.parsed.y.toFixed(1)}%` : item.parsed.y.toFixed(2)}` } },
         },
-        scales: { y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: kind === "rating" ? 5 : 4 } },
+        scales: { x: periodAxis(labels), y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: kind === "rating" ? 5 : 4 } },
       },
     },
   });
@@ -266,7 +394,8 @@ export function table(columns, rows, { limit = 10, csv = true } = {}) {
   function fill() {
     const body = rows.filter((r) => !r.total);
     if (sortIndex != null) {
-      const key = (row) => row.sort?.[sortIndex] ?? row.cells[sortIndex];
+      // Dates written like "Dec 18, 2026" sort by date, not by their text.
+      const key = (row) => row.sort?.[sortIndex] ?? dateValue(row.cells[sortIndex]) ?? row.cells[sortIndex];
       body.sort((a, b) => {
         const x = key(a), y = key(b);
         const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });

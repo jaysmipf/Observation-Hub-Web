@@ -101,10 +101,13 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
   const points = (v) => `${(v * 100).toFixed(1)} pts`;
   const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+  // The last 12 periods of each quality measure, for the tiles' sparklines (like the app's profiles).
+  const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
+  const spark = (key) => recent.map((r) => r[key]);
   const tiles = [
     tile("Observations", metrics.count.toLocaleString(), { change: change("count", (v) => Math.round(v).toLocaleString(), false) }),
-    tile("High Quality", format.percent(metrics.highQualityRate), { caption: comparison ? `Everyone: ${format.percent(comparison.metrics.highQualityRate)}` : null, change: change("highQualityRate", points) }),
-    tile("% With Action Step", format.percent(metrics.actionStepRate), { caption: comparison ? `Everyone: ${format.percent(comparison.metrics.actionStepRate)}` : null, change: change("actionStepRate", points) }),
+    tile("High Quality", format.percent(metrics.highQualityRate), { caption: comparison ? `Everyone: ${format.percent(comparison.metrics.highQualityRate)}` : null, change: change("highQualityRate", points), spark: spark("highQualityRate") }),
+    tile("% With Action Step", format.percent(metrics.actionStepRate), { caption: comparison ? `Everyone: ${format.percent(comparison.metrics.actionStepRate)}` : null, change: change("actionStepRate", points), spark: spark("actionStepRate") }),
   ];
   if (mine.some((o) => o.documentStatus)) {
     tiles.push(tile("Not Released", mine.filter((o) => documentState(o) === "notReleased").length.toLocaleString(), { caption: "Not yet seen by teachers" }));
@@ -115,6 +118,7 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
       caption: comparison && metrics.average != null && comparison.metrics.average != null
         ? `${signed(metrics.average - comparison.metrics.average)} vs. Everyone` : "Across every look-for scored, on the 1–4 scale",
       change: change("average", (v) => v.toFixed(2)),
+      spark: spark("average"),
     }),
     el("div", { className: "tiles" }, tiles)));
 

@@ -141,7 +141,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       const statuses = records.map((r) => cycleStatus(r, holidays));
       const delayed = statuses.filter((x) => x.endsWith("Delayed")).length;
       const complete = statuses.filter((x) => x === "Complete").length / records.length;
-      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or follow up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${Math.round(complete * 100)}% complete`, warning: delayed > 0 };
+      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or follow up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${Math.round(complete * 100)}% complete`, alert: delayed > 0 ? { kind: "late", text: "Waiting longer than 2 school days" } : null };
     },
     ttessTrends: () => {
       if (!scopedTTESS.length) return { value: "–", caption: `No T-TESS evaluations ${s.name}` };
@@ -159,9 +159,10 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     ttessDocumentStatus: () => documentGlance(scopedTTESS, settings, "T-TESS evaluations viewed by teachers"),
   };
 
+  // The Leader Board card leads the Observations cards (a section of its own left one card beside
+  // a wide empty space), like the app.
   const sections = [
-    ["Leader Board", [["leaderBoard", "Leader Board"]]],
-    ["Observations", [["trends", "Trends"], ["lookFors", "Look-Fors"], ["dataTable", "Data Table"], ["documentStatus", "Document Status"], ["feedbackCycles", "Feedback Cycles"]]],
+    ["Observations", [["leaderBoard", "Leader Board"], ["trends", "Trends"], ["lookFors", "Look-Fors"], ["dataTable", "Data Table"], ["documentStatus", "Document Status"], ["feedbackCycles", "Feedback Cycles"]]],
     ["T-TESS", [["ttessTrends", "T-TESS Trends"], ["ttessDimensions", "T-TESS Dimensions"], ["ttessDataTable", "T-TESS Data Table"], ["ttessDocumentStatus", "T-TESS Document Status"]]],
   ];
   const page = el("div", {},
@@ -178,9 +179,12 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
         // The card's own text names it for screen readers (title, number, caption).
         return el("button", { type: "button", className: "glance-card", onClick: () => openPage(key) },
           el("div", { className: "glance-title" }, name, el("span", { className: "muted", "aria-hidden": "true" }, "›")),
-          el("div", { className: `glance-value${g.warning ? " warning" : ""}` }, g.value),
+          el("div", { className: "glance-value" }, g.value),
           el("div", { className: "muted" }, g.caption),
-          g.detail ? el("div", { className: "muted small" }, g.detail) : null);
+          g.detail ? el("div", { className: "muted small" }, g.detail) : null,
+          // A signal under the number (the number itself stays neutral, like the app).
+          g.alert ? el("div", { className: `tile-alert ${g.alert.kind}` },
+            el("span", { className: "symbol", "aria-hidden": "true" }, g.alert.kind === "late" ? "◷" : "⚠︎"), g.alert.text) : null);
       })));
   }
   return page;

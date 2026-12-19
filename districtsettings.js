@@ -442,7 +442,7 @@ function districtPane({ district, raw, update }) {
   const preview = el("div", { className: "color-preview" });
   const showPreview = (colors) => {
     preview.replaceChildren(
-      el("strong", { style: `color:${hex(colors.primary)}` }, raw.districtName ?? district.name ?? "District Name"),
+      el("strong", { style: `color:${readableHex(colors.primary)}` }, raw.districtName ?? district.name ?? "District Name"),
       el("span", { className: "badge-preview", style: `color:${readableHex(colors.success, [tint(colors.success, 0x1f / 255), tint(colors.success, 0x1f / 255, 0xf2f2f7), tint(colors.success, 0x1f / 255, 0x1c1c1e)])};background:${hex(colors.success)}1f` }, "Goal Met"),
       el("span", { className: "button-preview", style: `background:${hex(colors.accent)}` }, "Button"));
   };

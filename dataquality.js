@@ -7,7 +7,7 @@
 // app syncs. Feedback cycle tracker checks are left out (Observation Hub districts have no tracker
 // sheets).
 
-import { el, card, info } from "./ui.js";
+import { el, displayDate, card, info } from "./ui.js";
 import { displayName } from "./names.js";
 import { gradeBand } from "./metrics.js";
 import { guideSteps, aliases } from "./guides.js";
@@ -19,7 +19,7 @@ import { hasNoScores } from "./data.js";
 const bands = ["Elementary School", "Intermediate School", "Middle School", "Junior High School", "High School", "Other"];
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 const guideKeys = new Map(guideSteps.map(([name, category]) => [normalize(name), { name, category }]));
-const dateText = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleDateString() : "No date");
+const dateText = (seconds) => (seconds ? displayDate(new Date(seconds * 1000)) : "No date");
 
 /// 1 − edit distance ÷ the longer length (the app's TextSimilarity.ratio).
 export function similarity(a, b) {

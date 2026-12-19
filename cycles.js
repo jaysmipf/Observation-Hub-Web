@@ -2,7 +2,7 @@
 // app's statuses (school days, NETWORKDAYS rules), charts by category, status, weekday, month,
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
-import { el, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
+import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { networkDays, holidayDays, holidaysFor, routinePeriods, compareGrades } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
@@ -208,7 +208,10 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   }
 
   page.append(el("div", { className: "headline-row" },
-    headline("Delayed", delayed.toLocaleString(), { caption: "Feedback or follow-up waiting longer than 2 school days" }),
+    headline("Delayed", delayed.toLocaleString(), {
+      caption: "Feedback or follow-up waiting longer than 2 school days",
+      alert: delayed > 0 ? { kind: "late", text: "Needs attention" } : null,
+    }),
     el("div", { className: "tiles" },
       tile("Feedback Cycles", records.length.toLocaleString()),
       tile("Complete", records.length ? `${((counts.Complete / records.length) * 100).toFixed(1)}%` : "–"),
@@ -325,7 +328,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   }
 
   // Every record
-  const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "numeric", day: "numeric", year: "2-digit" }) : "–");
+  const shortDate = displayDate;
   const sorted = [...records].sort((a, b) => (b.observationDate?.getTime() ?? 0) - (a.observationDate?.getTime() ?? 0));
   const assignees = new Map(sorted.map((r) => [r, assigneeName(r, data)]));
   const listHost = el("div");

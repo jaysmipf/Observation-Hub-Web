@@ -31,7 +31,7 @@ export function trendsPage({ data, view, setView }) {
   fragment.append(periodBar(grain, latest, previous, setView, routines.length > 0));
 
   // Tiles: the latest period (or everything, when no period has observations)
-  fragment.append(tiles(latest, previous, observations, grain, dataThrough, holidays));
+  fragment.append(tiles(latest, previous, observations, grain, dataThrough, holidays, periods));
 
   // This School Year vs. Last (every filter but the dates)
   const yearCard = yearOverYear(applyFilters(all, settings, null, { ignoreDates: true }), settings);
@@ -96,37 +96,37 @@ function caption(latest, previous, grain) {
   return text;
 }
 
-function tiles(latest, previous, observations, grain, dataThrough, holidays) {
+/// The latest period's five measures as one strip, like the app's TrendsMetricStrip, with school
+/// days, observations per school day, and look-fors per observation in a line under it (they
+/// describe the period rather than measure quality). Sparklines show the last 12 periods.
+function tiles(latest, previous, observations, grain, dataThrough, holidays, periods = []) {
   const m = latest ? observationMetrics(latest.observations) : observationMetrics(observations);
   const p = previous ? observationMetrics(previous.observations) : null;
   const since = grain === "week" ? "since last week" : grain === "month" ? "since last month" : previous ? `since ${previous.period.label}` : "";
   const change = (now, before, text, colored = true) => (p ? { now, before, text, colored, since } : null);
   const points = (v) => `${(v * 100).toFixed(1)} pts`;
   const whole = (v) => Math.round(v).toLocaleString();
-  const oneDecimal = (v) => v.toFixed(1);
+  const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
+  const spark = (key) => recent.map((r) => r[key]);
 
-  const list = [tile("Observations", format.count(m.count), { change: change(m.count, p?.count, whole, false) })];
+  const strip = el("div", { className: "headline-row" },
+    headline("Observation Average", format.score(m.average), {
+      change: change(m.average, p?.average, (v) => v.toFixed(2)), spark: spark("average"),
+    }),
+    el("div", { className: "tiles" },
+      tile("Observations", format.count(m.count), { change: change(m.count, p?.count, whole, false), spark: spark("count") }),
+      tile("High Quality", format.percent(m.highQualityRate), { change: change(m.highQualityRate, p?.highQualityRate, points), spark: spark("highQualityRate") }),
+      tile("% With Action Step", format.percent(m.actionStepRate), { change: change(m.actionStepRate, p?.actionStepRate, points), spark: spark("actionStepRate") }),
+      tile("Unique Teachers", format.count(m.uniqueTeachers), { change: change(m.uniqueTeachers, p?.uniqueTeachers, whole, false), spark: spark("uniqueTeachers") })));
+
+  const parts = [];
   if (latest) {
     const days = schoolDays(latest.period, dataThrough, holidays);
-    const previousDays = previous ? schoolDays(previous.period, dataThrough, holidays) : null;
-    const perDay = (count, d) => (d > 0 ? count / d : null);
-    list.push(
-      tile("School Days", days.elapsed < days.total ? `${days.elapsed} of ${days.total}` : String(days.total),
-        { change: change(days.total, previousDays?.total, whole, false) }),
-      tile("Observations per School Day", perDay(m.count, days.elapsed)?.toFixed(1) ?? "–",
-        { change: change(perDay(m.count, days.elapsed), previous ? perDay(p.count, previousDays.elapsed) : null, oneDecimal, false) }));
+    parts.push(days.elapsed < days.total ? `${days.elapsed} of ${days.total} school days so far` : `${days.total} school ${days.total === 1 ? "day" : "days"}`);
+    if (days.elapsed > 0) parts.push(`${(m.count / days.elapsed).toFixed(1)} observations per school day`);
   }
-  list.push(
-    tile("Unique Teachers", format.count(m.uniqueTeachers), { change: change(m.uniqueTeachers, p?.uniqueTeachers, whole, false) }),
-    tile("High Quality", format.percent(m.highQualityRate), { change: change(m.highQualityRate, p?.highQualityRate, points) }),
-    tile("% With Action Step", format.percent(m.actionStepRate), { change: change(m.actionStepRate, p?.actionStepRate, points) }),
-    tile("Look-Fors per Observation", format.whole(m.lookForsPerObservation), { change: change(m.lookForsPerObservation, p?.lookForsPerObservation, oneDecimal, false) }));
-  return el("div", { className: "headline-row" },
-    headline("Observation Average", format.score(m.average), {
-      caption: "Across every look-for scored, on the 1–4 scale",
-      change: change(m.average, p?.average, (v) => v.toFixed(2)),
-    }),
-    el("div", { className: "tiles" }, list));
+  if (m.lookForsPerObservation != null) parts.push(`${format.whole(m.lookForsPerObservation)} look-fors scored per observation`);
+  return el("div", {}, strip, parts.length ? el("p", { className: "muted small strip-context" }, parts.join(" · ")) : null);
 }
 
 function yearOverYear(observations, settings) {

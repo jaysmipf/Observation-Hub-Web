@@ -4,7 +4,7 @@
 // scores, action step, feedback, and (for those the database lets read them) private notes;
 // district admins, and an observer for their own, release it to the teacher here.
 
-import { el, table, info } from "./ui.js";
+import { el, badge, cycleBadge, table, info } from "./ui.js";
 import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
@@ -185,9 +185,8 @@ export function observationsPage({ data, rerender }) {
           const average = observationMetrics([o]).average;
           return {
             cells: [day(o.date), o.teacher || "–", o.school, o.observer, format.score(average), step || "–",
-              isReleasedToTeacher(o) ? "Released" : "Not Released", cycle?.status ?? "–", assignee || "–"],
+              isReleasedToTeacher(o) ? badge("Released", "up") : badge("Not Released"), cycleBadge(cycle?.status), assignee || "–"],
             sort: [o.date?.getTime() ?? 0, o.teacher, o.school, o.observer, average ?? -1, step, isReleasedToTeacher(o) ? 1 : 0, cycle?.status ?? "", assignee],
-            tints: cycle && /Delayed$/.test(cycle.status) ? { 7: "late" } : {},
             onSelect: () => open(o), hint: "Opens the observation",
           };
         }), { limit: 50 })
@@ -259,7 +258,7 @@ export function evaluationsPage({ data, rerender }) {
           const ratedCount = Object.values(t.ratings ?? {}).filter((r) => r >= 1 && r <= 5).length;
           return {
             cells: [day(t.date), t.teacher || "–", t.school, t.observer, value == null ? "–" : value.toFixed(2), String(ratedCount),
-              isReleasedToTeacher(t) ? "Released" : "Not Released"],
+              isReleasedToTeacher(t) ? badge("Released", "up") : badge("Not Released")],
             sort: [t.date?.getTime() ?? 0, t.teacher, t.school, t.observer, value ?? -1, ratedCount, isReleasedToTeacher(t) ? 1 : 0],
             onSelect: () => openEvaluation(t), hint: "Opens the evaluation",
           };

@@ -3,7 +3,7 @@
 // weekday, month, subject, and time of day; Did the Action Step Work? (the category average from
 // the assigning observation to its follow-up, beside the typical change); and Same Step Again and Again.
 
-import { el, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
+import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { lookFors } from "./metrics.js";
 import { applyFilters, dateBounds } from "./filters.js";
 import { clockMinutes } from "./datatable.js";
@@ -162,7 +162,7 @@ export function actionStepsPage({ data, view, setView }) {
     repeated.length
       ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Action Step" }, { title: "Times", numeric: true }, { title: "First" }, { title: "Latest" }, { title: "Change", numeric: true }],
         repeated.map((r) => ({
-          cells: [r.teacher, r.campus, r.step, r.times.toLocaleString(), r.first.toLocaleDateString(), r.latest.toLocaleDateString(), signed(r.change)],
+          cells: [r.teacher, r.campus, r.step, r.times.toLocaleString(), displayDate(r.first), displayDate(r.latest), signed(r.change)],
           sort: [r.teacher, r.campus, r.step, r.times, r.first.getTime(), r.latest.getTime(), r.change ?? -99],
           tints: { 6: tint(r.change) },
         })))

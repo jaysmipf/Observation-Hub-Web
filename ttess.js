@@ -123,27 +123,27 @@ export function ttessTrendsPage({ data, view, setView }) {
   const whole = (v) => Math.round(v).toLocaleString();
   const oneDecimal = (v) => v.toFixed(1);
   const points = (v) => `${(v * 100).toFixed(1)} pts`;
-  const list = [tile("Evaluations", format.count(now.count), { change: change(now.count, before?.count, whole, false) })];
-  if (latest) {
-    const holidays = holidayDays(settings);
-    const days = schoolDays(latest.period, dataThrough, holidays);
-    const previousDays = previous ? schoolDays(previous.period, dataThrough, holidays) : null;
-    const perDay = (c, d) => (d > 0 ? c / d : null);
-    list.push(
-      tile("School Days", days.elapsed < days.total ? `${days.elapsed} of ${days.total}` : String(days.total), { change: change(days.total, previousDays?.total, whole, false) }),
-      tile("Evaluations per School Day", perDay(now.count, days.elapsed)?.toFixed(1) ?? "–",
-        { change: change(perDay(now.count, days.elapsed), before ? perDay(before.count, previousDays.elapsed) : null, oneDecimal, false) }));
-  }
-  list.push(
-    tile("Unique Teachers", format.count(now.teachers), { change: change(now.teachers, before?.teachers, whole, false) }),
-    tile("% Proficient or Above", format.percent(now.proficientShare), { change: change(now.proficientShare, before?.proficientShare, points) }),
-    tile("Dimensions per Evaluation", now.dimensionsPerEvaluation?.toFixed(1) ?? "–", { change: change(now.dimensionsPerEvaluation, before?.dimensionsPerEvaluation, oneDecimal, false) }));
+  // Like the app's T-TESS Trends: Average Rating (the headline), Evaluations, % Proficient or
+  // Above, and Unique Teachers in one strip with sparklines; school days, evaluations per school
+  // day, and dimensions per evaluation in a line under it.
+  const recent = periods.slice(-12).map((b) => ttessMetrics(b.observations));
+  const spark = (key) => recent.map((r) => r[key]);
   page.append(el("div", { className: "headline-row" },
     headline("Average Rating (1–5)", format.score(now.average), {
-      caption: "Every dimension rated, from 1 (Improvement Needed) to 5 (Distinguished)",
-      change: change(now.average, before?.average, (v) => v.toFixed(2)),
+      change: change(now.average, before?.average, (v) => v.toFixed(2)), spark: spark("average"),
     }),
-    el("div", { className: "tiles" }, list)));
+    el("div", { className: "tiles" },
+      tile("Evaluations", format.count(now.count), { change: change(now.count, before?.count, whole, false), spark: spark("count") }),
+      tile("% Proficient or Above", format.percent(now.proficientShare), { change: change(now.proficientShare, before?.proficientShare, points), spark: spark("proficientShare") }),
+      tile("Unique Teachers", format.count(now.teachers), { change: change(now.teachers, before?.teachers, whole, false), spark: spark("teachers") }))));
+  const context = [];
+  if (latest) {
+    const days = schoolDays(latest.period, dataThrough, holidayDays(settings));
+    context.push(days.elapsed < days.total ? `${days.elapsed} of ${days.total} school days so far` : `${days.total} school ${days.total === 1 ? "day" : "days"}`);
+    if (days.elapsed > 0) context.push(`${oneDecimal(now.count / days.elapsed)} evaluations per school day`);
+  }
+  if (now.dimensionsPerEvaluation != null) context.push(`${oneDecimal(now.dimensionsPerEvaluation)} dimensions rated per evaluation`);
+  if (context.length) page.append(el("p", { className: "muted small strip-context" }, context.join(" · ")));
 
   const yearCard = yearOverYear(filteredTTESS(data, { ignoreDates: true }), data.settings);
   if (yearCard) page.append(yearCard);

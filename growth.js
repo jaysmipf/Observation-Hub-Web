@@ -88,7 +88,8 @@ export function teacherGrowthPage({ data, view, setView, openTeacher, canOpenTea
 
   page.append(el("div", { className: "headline-row" },
     headline("Trending Down", falling.length.toLocaleString(),
-      { caption: `Teachers lower in each of their last two ${noun}s, of ${trends.length.toLocaleString()} compared` }),
+      { caption: `Teachers lower in each of their last two ${noun}s, of ${trends.length.toLocaleString()} compared`,
+        alert: falling.length ? { kind: "warning", text: "Worth a closer look" } : null }),
     el("div", { className: "tiles" },
       tile("Teachers Compared", trends.length.toLocaleString(), { caption: `Observed in two or more ${noun}s` }),
       tile("Most Improved", improved[0] ? signed(improved[0].change) : "–", { caption: improved[0] ? firstLast(improved[0].name) : `No teacher rose from their previous ${noun}` }))));
@@ -258,7 +259,8 @@ export function observerCalibrationPage({ data, view, setView }) {
   const scale = usesTTESS ? "average T-TESS rating" : "observation average";
   page.append(el("div", { className: "headline-row" },
     best ? headline("Most Different Observer", signed(best.difference),
-      { caption: `${firstLast(best.observer)}'s ${scale} is ${best.difference >= 0 ? "above" : "below"} everyone's` })
+      { caption: `${firstLast(best.observer)}'s ${scale} is ${best.difference >= 0 ? "above" : "below"} everyone's`,
+        alert: best.difference < 0 ? { kind: "belowPeers", text: "Lower than everyone" } : null })
       : headline("Most Different Observer", "–", { caption: `No observer has ${minimum} or more ${noun} in these filters` }),
     el("div", { className: "tiles" },
       tile("Observers Shown", rows.length.toLocaleString()),

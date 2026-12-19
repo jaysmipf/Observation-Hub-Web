@@ -5,7 +5,7 @@
 // the other way around. Columns are remembered by their headings, so a later file with its columns
 // in another order still matches.
 
-import { el } from "./ui.js";
+import { el, displayDate } from "./ui.js";
 import { lookFors } from "./metrics.js";
 import { normalize } from "./actionsteps.js";
 import { parseDate } from "./teacherfiles.js";
@@ -486,7 +486,7 @@ export function matchColumnsSheet({ rows, fileName, mapping = null, districtName
           const observer = o.evaluatorLastName ? `Observed by ${firstLast(displayName(`${o.evaluatorLastName}, ${o.evaluatorFirstName}`))}` : "No observer";
           return el("div", { className: "group-row match-preview" },
             el("strong", {}, `${teacher} · ${o.school || "No campus"}`),
-            el("span", { className: "muted small" }, [o.date ? new Date(o.date * 1000).toLocaleDateString() : "Date not read", observer, o.gradeLevel, o.subject].filter(Boolean).join(" · ")),
+            el("span", { className: "muted small" }, [o.date ? displayDate(new Date(o.date * 1000)) : "Date not read", observer, o.gradeLevel, o.subject].filter(Boolean).join(" · ")),
             el("span", { className: "muted small" }, `${scored.length} scored look-fors · average ${average}${o.actionSteps.length ? ` · ${o.actionSteps.map((s) => s.name).join("; ")}` : ""}`));
         });
         const notes = reportNotes(report).map((n) => el("p", { className: "group-row warning-text" }, n));

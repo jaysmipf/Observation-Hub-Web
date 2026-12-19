@@ -3,7 +3,7 @@
 // its observation or feedback cycle (where a follow-up is reassigned); each can be marked unread
 // or removed. Read and unread are kept in Observation Hub (in the browser for the sample).
 
-import { el } from "./ui.js";
+import { el, displayDate } from "./ui.js";
 import { firstLast } from "./names.js";
 import { observationContext, openObservation } from "./observe.js";
 import { openCycle } from "./cycledetail.js";
@@ -45,7 +45,7 @@ function when(date) {
   const now = new Date();
   if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   if (now - date < 6 * 86400000) return date.toLocaleDateString(undefined, { weekday: "long" });
-  return date.toLocaleDateString();
+  return displayDate(date);
 }
 
 const sender = (m) => (m.sender_name ? firstLast(m.sender_name) : "Observation Hub");

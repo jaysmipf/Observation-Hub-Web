@@ -111,7 +111,10 @@ export function coveragePage({ data, view, setView }) {
       el("span", { className: "caption" }, `Teachers not ${verb} ${span.start.getTime() > 0 ? `${shortDate(span.start)} – ${shortDate(lastDay)}` : `through ${shortDate(lastDay)}`}`)));
 
   page.append(el("div", { className: "headline-row" },
-    headline("Coverage", coverage == null ? "–" : `${(coverage * 100).toFixed(1)}%`, { caption: `Share of teachers ${verb} in this window` }),
+    headline("Coverage", coverage == null ? "–" : `${(coverage * 100).toFixed(1)}%`, {
+      caption: `Share of teachers ${verb} in this window`,
+      alert: coverage != null && coverage < 0.7 ? { kind: "warning", text: "Below the 70% goal" } : null,
+    }),
     el("div", { className: "tiles" },
       tile("Teachers", teachers.length.toLocaleString(), { caption: settings.roster.length ? "On the Teacher Roster" : `Everyone ${verb}` }),
       tile(`Teachers ${verb[0].toUpperCase() + verb.slice(1)}`, observed.toLocaleString(), { caption: "In this window" }),

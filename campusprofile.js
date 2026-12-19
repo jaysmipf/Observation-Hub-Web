@@ -4,7 +4,7 @@
 // observers. Only the date filter applies (plus Hide Unscored), like the app's profiles.
 // The T-TESS section comes with the T-TESS pages.
 
-import { el, tile, headline, info, table, lineChart, ratingMixChart, ratingColors } from "./ui.js";
+import { el, displayDate, tile, headline, info, table, lineChart, ratingMixChart, ratingColors } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName, grainNames } from "./metrics.js";
 import { applyFilters, compareValues } from "./filters.js";
 import { displayName } from "./names.js";
@@ -222,16 +222,19 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
   const points = (v) => `${(v * 100).toFixed(1)} pts`;
   const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+  // The last 12 periods of each quality measure, for the tiles' sparklines (like the app's profiles).
+  const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
+  const spark = (key) => recent.map((r) => r[key]);
   const teachersObserved = new Set(observations.map((o) => o.employeeID || o.teacher)).size;
   const rosterHere = settings.roster.filter((r) => r.campus === campus);
   const list = [
     tile("Observations", format.count(metrics.count), { change: change("count", (v) => Math.round(v).toLocaleString(), false) }),
     tile("High Quality", format.percent(metrics.highQualityRate), {
       caption: comparison ? `${comparison.shortLabel}: ${format.percent(comparison.metrics.highQualityRate)}` : null,
-      change: change("highQualityRate", points) }),
+      change: change("highQualityRate", points), spark: spark("highQualityRate") }),
     tile("% With Action Step", format.percent(metrics.actionStepRate), {
       caption: comparison ? `${comparison.shortLabel}: ${format.percent(comparison.metrics.actionStepRate)}` : null,
-      change: change("actionStepRate", points) }),
+      change: change("actionStepRate", points), spark: spark("actionStepRate") }),
   ];
   if (observations.some((o) => o.documentStatus)) {
     list.push(tile("Not Released", observations.filter((o) => o.documentStatus.trim().toLowerCase().startsWith("not viewable")).length.toLocaleString(),
@@ -250,6 +253,7 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
         ? `${signed(metrics.average - comparison.metrics.average)} vs. ${comparison.shortLabel}`
         : "The campus's average across every look-for scored, on the 1–4 scale",
       change: change("average", (v) => v.toFixed(2)),
+      spark: spark("average"),
     }),
     el("div", { className: "tiles" }, list));
 }
@@ -334,7 +338,7 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
     table([{ title: "Date" }, { title: "Teacher" }, { title: "Observer" }, { title: "Average Rating", numeric: true }, { title: "Dimensions Rated", numeric: true }],
       sorted.map((e) => {
         const m = ttessMetrics([e]);
-        return { cells: [e.date ? e.date.toLocaleDateString() : "–", e.teacher, e.observer, format.score(m.average), String(Math.round(m.dimensionsPerEvaluation ?? 0))],
+        return { cells: [displayDate(e.date), e.teacher, e.observer, format.score(m.average), String(Math.round(m.dimensionsPerEvaluation ?? 0))],
           sort: [e.date?.getTime() ?? 0, e.teacher, e.observer, m.average ?? -1, m.dimensionsPerEvaluation ?? 0] };
       }))));
   // Below the evaluations, so the list comes first.

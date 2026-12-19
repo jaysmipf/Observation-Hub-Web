@@ -1,7 +1,9 @@
 // District colors and the chart palette, matching the app (ThemeColors, ChartPalette). The
-// first chart series follows the district's accent color; the rest are a fixed order checked
-// for color-vision deficiency, with separate light and dark steps. Like the app, the district's
-// district's colors (set by its admins) apply everywhere; without them, each browser chooses.
+// first chart series follows the district's accent color (or the standard blue when the accent is
+// red, orange, or gold, the colors that mean down, late, or below 3); the rest are a fixed order
+// kept clear of the status colors and checked for color-vision deficiency, with separate light
+// and dark steps. Like the app, the district's colors (set by its admins) apply everywhere;
+// without them, each browser chooses.
 
 import { storage } from "./storage.js";
 
@@ -21,16 +23,30 @@ export const presets = [
   { name: "Black and Red", primary: 0x1f1f1f, accent: 0xc0262d, success: 0x2e7d46 },
 ];
 
-/// The palette after the district's accent: [light, dark] for each.
+/// The palette after the district's accent: [light, dark] for each. Every pair stays at least 15
+/// apart (CIE ΔE) with protanopia, deuteranopia, and tritanopia simulated, and each has 3:1
+/// contrast with its card (the app's ChartPalette.others).
 const others = [
-  [0xeb6834, 0xd95926], // orange
-  [0x1baf7a, 0x199e70], // aqua
-  [0xeda100, 0xc98500], // yellow
-  [0xe87ba4, 0xd55181], // magenta
-  [0x008300, 0x008300], // green
-  [0x6250d6, 0x9085e9], // violet
-  [0xe34948, 0xe66767], // red
+  [0x14835b, 0x127654], // aqua
+  [0xdb6a9b, 0xc5688b], // magenta
+  [0x46505d, 0xb8c0cd], // slate
+  [0x694320, 0xc99b72], // brown
+  [0x1e9bc8, 0x5bc0e6], // sky
 ];
+
+/// True when the accent's hue is red, orange, or gold (not a gray or tan): its charts use the
+/// standard blue instead (the app's ThemeColors.accentLooksLikeStatus).
+export function accentLooksLikeStatus(rgb) {
+  const r = ((rgb >> 16) & 0xff) / 255, g = ((rgb >> 8) & 0xff) / 255, b = (rgb & 0xff) / 255;
+  const high = Math.max(r, g, b), low = Math.min(r, g, b);
+  if (high === 0 || (high - low) / high <= 0.3) return false;
+  let hue;
+  if (high === r) hue = 60 * ((g - b) / (high - low));
+  else if (high === g) hue = 60 * ((b - r) / (high - low) + 2);
+  else hue = 60 * ((r - g) / (high - low) + 4);
+  if (hue < 0) hue += 360;
+  return hue < 60 || hue >= 330;
+}
 
 const storageKey = "observationHubDistrictColors";
 
@@ -125,11 +141,11 @@ export const palette = [];
 
 /// Rating colors for score and rating mixes and bars, 1 to 5 (red, orange, light blue, blue,
 /// navy), with the app's dark-mode steps; the same for every district.
-const ratingSteps = [[0xe34948, 0xe66767], [0xeda100, 0xc98500], [0x7fb3e0, 0x5e9bd0], [0x1071b6, 0x4a9ad8], [0x163e73, 0x8cb8e8]];
+const ratingSteps = [[0xe34948, 0xe66767], [0xeda100, 0xc98500], [0x5a9bd8, 0x6aa6dc], [0x1071b6, 0x4a9ad8], [0x163e73, 0x8cb8e8]];
 export const ratingColors = [];
 
 /// The district's accent and primary (navy) colors for the current mode.
-export const themeColors = { accent: "#2a6fcb", primary: "#243b5a", success: "#2e7d46" };
+export const themeColors = { accent: "#2a6fcb", primary: "#243b5a", success: "#2e7d46", chart: "#2a6fcb" };
 
 export function applyTheme() {
   const preset = currentPreset();
@@ -137,7 +153,9 @@ export function applyTheme() {
   themeColors.accent = hex(dark ? lighten(preset.accent, 0.25) : preset.accent);
   themeColors.primary = hex(dark ? lighten(preset.primary, 0.55) : preset.primary);
   themeColors.success = hex(dark ? lighten(preset.success, 0.4) : preset.success);
-  palette.splice(0, palette.length, themeColors.accent, ...others.map(([light, darkColor]) => hex(dark ? darkColor : light)));
+  const chartAccent = accentLooksLikeStatus(preset.accent) ? presets[0].accent : preset.accent;
+  themeColors.chart = hex(dark ? lighten(chartAccent, 0.25) : chartAccent);
+  palette.splice(0, palette.length, themeColors.chart, ...others.map(([light, darkColor]) => hex(dark ? darkColor : light)));
   ratingColors.splice(0, ratingColors.length, ...ratingSteps.map(([light, darkColor]) => hex(dark ? darkColor : light)));
   if (typeof document !== "undefined" && document.documentElement?.style) {
     document.documentElement.style.setProperty("--blue", themeColors.accent);
@@ -145,10 +163,16 @@ export function applyTheme() {
     document.documentElement.style.setProperty("--blue-text", hex(readableText(parseInt(themeColors.accent.slice(1), 16), dark)));
     document.documentElement.style.setProperty("--navy", themeColors.primary);
     document.documentElement.style.setProperty("--green", themeColors.success);
+    document.documentElement.style.setProperty("--chart", themeColors.chart);
+    // Filled buttons carry white text, so they use the district's own accent in both modes,
+    // darkened if needed to 4.5:1 (the lighter dark-mode accent read at only about 3:1).
+    let fill = preset.accent;
+    for (let step = 0; step < 40 && contrast(fill, 0xffffff) < 4.5; step += 1) fill = darken(fill, 0.06);
+    document.documentElement.style.setProperty("--button", hex(fill));
   }
 }
 
-/// The color for the series at a position; past the eighth, gray (ChartPalette.color(at:)).
+/// The color for the series at a position; past the sixth, gray (ChartPalette.color(at:)).
 export function seriesColor(index) {
   return index < palette.length ? palette[index] : "#8e8e93";
 }

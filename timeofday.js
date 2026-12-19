@@ -57,8 +57,10 @@ export function timeOfDayGrid(observations, noun = "observations") {
         const count = grid.counts[d][i];
         const share = count / most;
         return el("td", {
-          className: count ? (share > 0.55 ? "filled strong" : "filled") : "empty",
-          style: count ? `--share:${(15 + 85 * share).toFixed(0)}%` : null,
+          className: count ? "filled" : "empty",
+          // Up to 60% of the accent, so the normal text color reads at 4.5:1 on every cell, in
+          // light and dark mode (white text on mid-blue cells didn't).
+          style: count ? `--share:${(10 + 50 * share).toFixed(0)}%` : null,
           title: `${day} at ${hourLabel(h)}: ${count} ${noun}`,
         }, count ? count.toLocaleString() : "");
       }),

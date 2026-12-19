@@ -710,7 +710,12 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   // Profiles use only the dates (and Hide Unscored), so their bar has no other filters.
   const shownDimensions = (page?.filterDimensions ? dimensions.filter((d) => page.filterDimensions.includes(d.key)) : dimensions)
     .filter((d) => !d.shown || d.shown(state.data));
-  for (const dimension of datesOnly ? [] : shownDimensions) {
+  // Like the app: Campus, Observer, and Teacher (and District in All Districts) always show, plus
+  // any filter in use or open; the rest are under More Filters, so the page starts higher.
+  const primary = ["district", "campus", "observer", "teacher"];
+  const asChips = shownDimensions.filter((d) => primary.includes(d.key) || filters.selections[d.key] || state.openFilter === d.key);
+  const more = shownDimensions.filter((d) => !asChips.includes(d));
+  for (const dimension of datesOnly ? [] : asChips) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;
     const wrap = el("div", { className: "chip-wrap" },
@@ -725,6 +730,17 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
       }, `${label} ▾`));
     if (state.openFilter === dimension.key) wrap.append(filterPopover(dimension, options(dimension, observations, settings, extra)));
     bar.append(wrap);
+  }
+  if (!datesOnly && more.length) {
+    // Choosing one opens its checklist as a chip; once set, it stays a chip until cleared.
+    bar.append(el("select", {
+      className: "chip more-filters", "aria-label": "More Filters",
+      onChange: (event) => {
+        if (!event.target.value) return;
+        state.openFilter = event.target.value;
+        renderFilterBar();
+      },
+    }, el("option", { value: "" }, "More Filters"), more.map((d) => el("option", { value: d.key }, d.title))));
   }
   bar.append(dateFilter(settings, observations));
   // Like the app's Some Data Hidden chip: what the Display settings leave out, with a way there.

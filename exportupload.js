@@ -6,7 +6,7 @@
 // needs confirming, whether a T-TESS export looks filtered), then saved in batches of 500 and
 // finished (migration 0024). Rows carry the app's row IDs and shape (RemoteRows).
 
-import { el, info, table } from "./ui.js";
+import { el, displayDate, info, table } from "./ui.js";
 import { fileRows } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
@@ -267,7 +267,7 @@ export function removedCard({ supabase, district, changed }) {
     const o = ttess ? row.payload?.details ?? {} : row.payload ?? {};
     // Names as the rest of the site shows them (capitalization fixed, Name Corrections applied).
     const name = displayName([o.staffLastName, o.staffFirstName].filter(Boolean).join(", ")) || "–";
-    const date = o.date ? new Date(o.date * 1000).toLocaleDateString() : "–";
+    const date = o.date ? displayDate(new Date(o.date * 1000)) : "–";
     return { name, date, observer: displayName([o.evaluatorLastName, o.evaluatorFirstName].filter(Boolean).join(", ")) || "–", form: ttess ? "T-TESS" : o.form ?? "", removed: new Date(row.removed_on).toLocaleDateString() };
   };
   const restore = async (table, row, ttess) => {

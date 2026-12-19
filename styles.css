@@ -9,6 +9,15 @@
   --line: #e5e5ea;
   --chip: #e8e8ed;
   --selected: #dbe8f6;
+  /* What each status color means (the app's SignalColor): up green, down/late/error red,
+     below-3 orange (only that), below everyone violet, warning yellow. Text versions read at 4.5:1. */
+  --signal-up: #276b2b;
+  --signal-down: #b42121;
+  --signal-below-bar: #b26a00;
+  --signal-below-peers: #5a48c8;
+  --signal-warning: #a87d00;
+  /* Gray text on the light gray of badges and pills, still 4.5:1. */
+  --muted-strong: #58585d;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: var(--text);
   background: var(--page);
@@ -24,6 +33,12 @@
     --chip: #2c2c2e;
     --selected: #1d3550;
     --navy: #8cb8e8;
+    --signal-up: #5cbf63;
+    --signal-down: #ff6b6b;
+    --signal-below-bar: #f0a030;
+    --signal-below-peers: #a197f0;
+    --signal-warning: #ffd60a;
+    --muted-strong: #b0b0b5;
   }
 }
 
@@ -35,7 +50,14 @@ h2 { font-size: 1.6rem; margin: 0; }
 h3 { font-size: 1.1rem; margin: 0 0 8px; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
-.error { color: #c62828; }
+.error { color: var(--signal-down); }
+/* Errors and warnings carry a triangle (the app's StatusMessage): red for an error, yellow for a
+   warning. A warning's text stays the normal color, readable on any background. */
+.error::before { content: "⚠︎ "; }
+.badge { display: inline-block; font-size: 0.78rem; font-weight: 500; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.badge.up { color: var(--signal-up); background: color-mix(in srgb, var(--signal-up) 13%, transparent); }
+.badge.late { color: var(--signal-down); background: color-mix(in srgb, var(--signal-down) 12%, transparent); }
+.badge.neutral { color: var(--muted-strong); background: color-mix(in srgb, var(--muted) 14%, transparent); }
 
 /* Sign in */
 .sign-in-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
@@ -47,7 +69,7 @@ h3 { font-size: 1.1rem; margin: 0 0 8px; }
 .role-list { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; }
 .role-list li { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; }
 .role-list li:nth-child(even) { background: var(--selected); }
-.button-link { display: inline-block; background: var(--blue); color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+.button-link { display: inline-block; background: var(--button, var(--blue)); color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
@@ -81,9 +103,23 @@ main { padding: 24px 32px; min-width: 0; }
 /* Cards */
 .card { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tile { background: var(--card); border-radius: 12px; padding: 16px; }
-.tile .value { font-size: 2rem; font-weight: 700; margin: 4px 0; font-variant-numeric: tabular-nums; }
-.tile .title { color: var(--navy); font-weight: 600; }
+.tile { background: var(--card); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.tile .value { font-size: 1.9rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tile .title { color: var(--muted); font-size: 0.9rem; }
+.tile .value-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+/* The change pill (the app's ChangePill): the difference in a tinted capsule. */
+.pill { font-size: 0.75rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill.up { color: var(--signal-up); background: color-mix(in srgb, var(--signal-up) 13%, transparent); }
+.pill.down { color: var(--signal-down); background: color-mix(in srgb, var(--signal-down) 12%, transparent); }
+.pill.neutral { color: var(--muted-strong); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.sparkline { width: 100%; height: 28px; display: block; margin-top: 2px; }
+.sparkline .line { fill: none; stroke: var(--chart, var(--blue)); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.sparkline .area { fill: color-mix(in srgb, var(--chart, var(--blue)) 14%, transparent); stroke: none; }
+/* A signal under a value (the app's TileAlert): colored symbol, gray text; the value stays neutral. */
+.tile-alert { font-size: 0.8rem; font-weight: 500; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.tile-alert.late .symbol { color: var(--signal-down); }
+.tile-alert.warning .symbol { color: var(--signal-warning); }
+.tile-alert.belowPeers .symbol { color: var(--signal-below-peers); }
 
 /* Filters */
 .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
@@ -93,6 +129,8 @@ main { padding: 24px 32px; min-width: 0; }
 }
 .chip.active { background: var(--selected); border-color: var(--blue-text); color: var(--navy); font-weight: 600; }
 .chip-wrap { position: relative; }
+/* More Filters is a menu (a select) styled like the chips beside it. */
+select.chip.more-filters { font: inherit; padding-right: 28px; }
 .popover {
   position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; width: 280px;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
@@ -112,7 +150,7 @@ textarea { width: 100%; box-sizing: border-box; padding: 10px; }
 
 button {
   font: inherit; padding: 8px 16px; border-radius: 8px; border: none;
-  background: var(--blue); color: white; cursor: pointer;
+  background: var(--button, var(--blue)); color: white; cursor: pointer;
 }
 button.secondary { background: transparent; color: var(--blue-text); border: 1px solid var(--line); }
 button.link { background: none; color: var(--blue-text); padding: 4px 0; }
@@ -135,16 +173,14 @@ th { font-weight: 600; color: var(--muted); font-size: 0.9rem; }
 .segmented button { background: none; color: var(--text); padding: 5px 14px; border-radius: 7px; font-size: 0.9rem; }
 .segmented button.selected { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); font-weight: 600; }
 
-.headline-row { display: grid; grid-template-columns: minmax(min(260px, 100%), 360px) 1fr; gap: 12px; margin-bottom: 16px; align-items: stretch; }
-.headline-row .tiles { margin-bottom: 0; }
-@media (max-width: 900px) { .headline-row { grid-template-columns: 1fr; } }
-.tile.headline { background: var(--selected); display: flex; flex-direction: column; justify-content: center; }
-.tile.headline .value { font-size: 3rem; }
-.change { font-size: 0.85rem; margin-top: 4px; }
-.change.up { color: #276b2b; }
-.change.down { color: #b42121; }
-@media (prefers-color-scheme: dark) { .change.up { color: #5cbf63; } .change.down { color: #ff6b6b; } }
-.change.neutral { color: var(--muted); }
+/* The metric strip (the app's MetricStrip): the headline and the other tiles as equal tiles in one
+   card, with thin lines between them. Tiles wrap to more rows on narrow windows; each row fills the
+   width, and the lines come from each tile's left and top edge (the card clips the outer ones). */
+.headline-row { display: flex; flex-wrap: wrap; background: var(--card); border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+.headline-row .tiles { display: contents; }
+.headline-row .tile { flex: 1 1 170px; min-width: 0; background: transparent; border-radius: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+.tile.headline { background: transparent; }
+.strip-context { margin: -8px 4px 16px; }
 
 .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
 .card-grid .card { margin-bottom: 0; }
@@ -222,8 +258,8 @@ td.below, th.below { color: #b8481c; font-weight: 600; }
 .bar-marker { position: absolute; top: -13px; transform: translateX(-50%); color: var(--navy); font-size: 10px; }
 .bar-value { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
 .diff { color: var(--muted); font-size: 0.85em; }
-.diff.up { color: #2e7d32; }
-.diff.below { color: #7b4fc9; }
+.diff.up { color: var(--signal-up); }
+.diff.below { color: var(--signal-below-peers); }
 .bar-legend { margin-top: 6px; }
 .strong { font-weight: 600; }
 
@@ -247,7 +283,7 @@ td.below, th.below { color: #b8481c; font-weight: 600; }
 .ring span { width: 36px; height: 36px; border-radius: 50%; background: var(--page); display: grid; place-items: center; font-size: 0.75rem; font-weight: 600; }
 .data-grid td.heat-5 { background-color: rgba(22, 62, 115, 0.35) !important; }
 .swatch.heat-5 { background: rgba(22, 62, 115, 0.35); }
-td.late { color: #c62828; font-weight: 600; }
+td.late { color: var(--signal-down); font-weight: 600; }
 
 /* At a Glance */
 .glance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 8px; }
@@ -258,17 +294,16 @@ td.late { color: #c62828; font-weight: 600; }
 .glance-card:hover { border-color: var(--blue-text); }
 .glance-title { display: flex; justify-content: space-between; color: var(--navy); font-weight: 600; }
 .glance-value { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.glance-value.warning { color: #d95926; }
 
 .badge { border: 1px solid var(--blue); color: var(--blue-text); border-radius: 12px; padding: 3px 10px; font-size: 0.8rem; font-weight: 600; }
 .alignment { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .alignment:last-child { border-bottom: none; }
-.agree { color: #2e7d32; font-weight: 600; font-size: 0.85rem; }
+.agree { color: var(--signal-up); font-weight: 600; font-size: 0.85rem; }
 .disagree, .close-call { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
 .alignment.detail strong { font-weight: 500; }
 .alignment .count { color: var(--muted); font-size: 0.8rem; }
-td.good { color: #2e7d32; font-weight: 600; }
-.headline-row.single { grid-template-columns: minmax(min(260px, 100%), 520px); }
+td.good { color: var(--signal-up); font-weight: 600; }
+.headline-row.single { max-width: 420px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--selected); }
 
@@ -297,7 +332,7 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 /* The public sample's banner and its Sign In link. */
 .sample-banner { background: var(--selected); color: var(--navy); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-weight: 600; }
 .sample-banner a { color: var(--blue-text); }
-a.button-link { display: inline-block; background: var(--blue); color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+a.button-link { display: inline-block; background: var(--button, var(--blue)); color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Last, so the phone rules win over the regular ones above. */
 /* Phones: the sidebar becomes a drawer opened with the Menu button. */
@@ -324,6 +359,7 @@ a.button-link { display: inline-block; background: var(--blue); color: #fff; pad
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .tile { padding: 12px; }
   .tile .value { font-size: 1.5rem; }
+  .headline-row .tile { flex-basis: 140px; }
   .chart-box { height: 240px; }
   .bar-row { grid-template-columns: minmax(90px, 120px) 1fr auto; gap: 6px; font-size: 0.85rem; }
   .glance-grid { grid-template-columns: 1fr; }
@@ -352,7 +388,7 @@ dialog.observation-sheet h4 { margin: 20px 0 6px; }
 .facts dd { margin: 0; }
 .facts dd.number { font-variant-numeric: tabular-nums; }
 .prewrap { white-space: pre-wrap; }
-button.destructive { color: #d70015; }
+button.destructive { color: var(--signal-down); }
 @media (prefers-color-scheme: dark) { button.destructive { color: #ff6961; } }
 .dialog-buttons .destructive { margin-right: auto; }
 
@@ -375,7 +411,7 @@ button.destructive { color: #d70015; }
 .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .segmented span { display: block; padding: 6px 14px; min-width: 2.2em; text-align: center; border-left: 1px solid var(--line); }
 .segmented label:first-child span { border-left: none; }
-.segmented input:checked + span { background: var(--blue); color: #fff; }
+.segmented input:checked + span { background: var(--button, var(--blue)); color: #fff; }
 .segmented input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: -2px; }
 .guide-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; font-size: 0.85rem; }
 @media (max-width: 760px) { .guide-levels { grid-template-columns: 1fr; } }
@@ -410,7 +446,7 @@ dialog.observation-sheet summary { cursor: pointer; font-weight: 600; }
 .action-required li { padding: 0; }
 .row-button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: none; color: var(--text); padding: 8px 4px; border-radius: 8px; }
 .row-button:hover { background: color-mix(in srgb, var(--line) 50%, transparent); }
-.row-button .delayed { color: #d70015; font-weight: 600; }
+.row-button .delayed { color: var(--signal-down); font-weight: 600; }
 @media (prefers-color-scheme: dark) { .row-button .delayed { color: #ff6961; } }
 
 /* Scores as the companion guide's boxes (entryform.js) */
@@ -440,7 +476,7 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 .inbox-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-actions { display: flex; gap: 16px; padding-left: 25px; font-size: 0.85rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-#page-list .badge { margin-left: auto; background: var(--blue); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.8rem; }
+#page-list .badge { margin-left: auto; background: var(--button, var(--blue)); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.8rem; }
 
 /* The sample's "You are" bar (app.js sampleBar) */
 .sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
@@ -510,7 +546,7 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 
 /* Observer Calibration: higher or lower than everyone (accent, violet), and the diverging bars. */
 td.higher { color: var(--blue-text); font-weight: 600; }
-td.lower { color: #7b4fc9; font-weight: 600; }
+td.lower { color: var(--signal-below-peers); font-weight: 600; }
 .farthest { display: grid; gap: 4px; }
 .farthest-row { display: grid; grid-template-columns: minmax(90px, 170px) 1fr 1fr; align-items: center; gap: 0; min-height: 20px; }
 .farthest-name { text-align: right; padding-right: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; }
@@ -521,7 +557,7 @@ td.lower { color: #7b4fc9; font-weight: 600; }
 .farthest-row .gap { grid-column: 2 / 4; text-align: center; }
 .farthest-bar { display: block; height: 12px; min-width: 2px; max-width: calc(100% - 48px); border-radius: 3px; }
 .farthest-bar.above { background: var(--blue); }
-.farthest-bar.below { background: #7b4fc9; }
+.farthest-bar.below { background: var(--signal-below-peers); }
 .farthest-value { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 520px) { .farthest-row { grid-template-columns: 90px 1fr 1fr; } }
 
@@ -597,7 +633,7 @@ dialog.observation-sheet.grouped [role="status"]:empty { display: none; }
 .settings-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .settings-list li:first-child { border-top: none; }
 .district-settings table td { vertical-align: middle; }
-button.link.destructive { color: #c62828; }
+button.link.destructive { color: var(--signal-down); }
 .settings-inline { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .settings-inline input[type="text"] { min-width: 240px; }
 .color-preview { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-top: 8px; border-radius: 8px; background: var(--page); }
@@ -646,17 +682,14 @@ dialog.observation-sheet.grouped .match-row select, dialog.observation-sheet.gro
 dialog.observation-sheet.grouped .match-checklist { gap: 4px; max-height: 260px; overflow: auto; }
 dialog.observation-sheet.grouped .match-values summary { font-weight: 500; color: var(--blue-text); }
 dialog.observation-sheet.grouped .match-values .match-row { border-top: 1px solid var(--line); }
-.warning-text { color: #b45309; }
-@media (prefers-color-scheme: dark) { .warning-text { color: #f59e0b; } }
+.warning-text { color: var(--text); }
+.warning-text::before { content: "⚠︎ "; color: var(--signal-warning); }
 
 /* Data Imports › Delete Data. */
 .delete-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-add input[type="search"] { min-width: 240px; flex: 1; }
 .framed-note { padding: 24px; font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 
-/* Accessibility: secondary text on the light-blue headline tiles needs a darker gray to read at 4.5:1. */
-.tile.headline .muted { color: #58585d; }
-@media (prefers-color-scheme: dark) { .tile.headline .muted { color: #b0b0b5; } }
 
 /* Keyboard users can jump past the sidebar to the page; the link shows only when focused. */
 .skip-link { position: absolute; left: 12px; top: -100px; z-index: 100; white-space: nowrap; background: var(--card); color: var(--blue-text); padding: 8px 14px; border-radius: 8px; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
@@ -673,8 +706,8 @@ dialog.observation-sheet.grouped .cycle-summary { background: var(--card); borde
 .cycle-step { font-weight: 600; font-size: 1.05rem; }
 .status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .status-badge.open { color: var(--blue-text); background: color-mix(in srgb, var(--blue) 14%, transparent); }
-.status-badge.done { color: #2e7d32; background: color-mix(in srgb, #2e7d32 14%, transparent); }
-.status-badge.late { color: #c62828; background: color-mix(in srgb, #c62828 12%, transparent); }
+.status-badge.done { color: var(--signal-up); background: color-mix(in srgb, var(--signal-up) 14%, transparent); }
+.status-badge.late { color: var(--signal-down); background: color-mix(in srgb, var(--signal-down) 12%, transparent); }
 @media (prefers-color-scheme: dark) {
   .status-badge.done { color: #5cbf63; }
   .status-badge.late { color: #ff6b6b; }
@@ -691,7 +724,6 @@ table.time-grid thead th { text-align: center; }
 table.time-grid td { min-width: 44px; height: 32px; text-align: center; border-radius: 6px; font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 table.time-grid td.empty { background: var(--chip); }
 table.time-grid td.filled { background: color-mix(in srgb, var(--blue) var(--share), var(--card)); color: var(--text); }
-table.time-grid td.filled.strong { color: #fff; }
 table.time-grid td.total { color: var(--text); font-weight: 700; }
 
 /* Viewing the sample as a role: the banner, and People's list. */

@@ -4,7 +4,7 @@
 // Previous Period, and CSV export. Mirrors the app's DataTableView and TTESSDataTableView; each
 // table keeps its own settings.
 
-import { el, info, csvField, keyboardRow } from "./ui.js";
+import { el, displayDate, info, csvField, keyboardRow } from "./ui.js";
 import { openObservation } from "./observe.js";
 import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
@@ -120,13 +120,13 @@ function availableColumns(grouping, grainTitle, settings) {
   } else {
     columns.push({ id: "period", title: table.mode === "allDates" ? "Dates" : grainTitle, kind: "text", section: "Basics", value: (r) => r.period, sortValue: (r) => r.start });
     columns.push({ id: "count", title: kind === kinds.ttess ? "Evaluations" : "Count", kind: "count", section: "Basics", value: (r) => r.metrics.count });
-    if (kind === kinds.observations) columns.push({ id: "minutes", title: "Avg Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
+    if (kind === kinds.observations) columns.push({ id: "minutes", title: "Average Minutes", kind: "count", section: "Basics", value: (r) => r.minutes });
   }
   if (kind === kinds.ttess) {
     columns.push({ id: "average", title: "Average Rating", kind: "score", section: "Basics", value: (r) => r.metrics.average });
     columns.push({ id: "proficient", title: "% Proficient or Above", kind: "percent", section: "Basics", value: (r) => r.metrics.proficientShare });
     for (const d of domains) {
-      columns.push({ id: `domain:${d.key}`, title: `${d.key} Avg`, kind: "score", section: "Domain Averages", value: (r) => r.metrics.domainAverages[d.key] ?? null });
+      columns.push({ id: `domain:${d.key}`, title: `${d.key} Average`, kind: "score", section: "Domain Averages", value: (r) => r.metrics.domainAverages[d.key] ?? null });
     }
     for (const d of dimensionList) {
       columns.push({ id: `dimension:${d.code}`, title: d.title, kind: "score", section: "Dimensions", value: (r) => r.metrics.dimensionAverages[d.code] ?? null });
@@ -135,7 +135,7 @@ function availableColumns(grouping, grainTitle, settings) {
   }
   columns.push({ id: "average", title: "Observation Average", kind: "score", section: "Basics", value: (r) => r.metrics.average });
   for (const c of categories) {
-    columns.push({ id: `category:${c.name}`, title: `${c.short} Avg`, kind: "score", section: "Category Averages", value: (r) => r.metrics.categoryAverages[c.name] ?? null });
+    columns.push({ id: `category:${c.name}`, title: `${c.short} Average`, kind: "score", section: "Category Averages", value: (r) => r.metrics.categoryAverages[c.name] ?? null });
   }
   for (const l of lookFors) {
     columns.push({ id: `lookFor:${l.name}`, title: l.name, kind: "score", section: "Look-Fors", value: (r) => r.metrics.lookForAverages[l.name] ?? null });
@@ -167,7 +167,7 @@ function makeRows(observations, grouping, grain, settings) {
       name: name(o),
       tier: grouping.key === "teacher" ? tierFor(o, settings) : "",
       employeeID: o.employeeID,
-      period: o.date ? o.date.toLocaleDateString() : "–",
+      period: displayDate(o.date),
       start: o.date?.getTime() ?? 0,
       teacher: o.teacher,
       observer: o.observer,
@@ -437,9 +437,11 @@ const comparisons = [
   { key: "between", title: "Between", symbol: "between", test: (n, v, u) => n >= Math.min(v, u) && n <= Math.max(v, u) },
 ];
 
+// Red, Orange, and Blue are the score band colors (red below 2, amber 2s, blue 3 and up), so the
+// score scale matches the profile bars and the Score heatmap, like the app's FormatColor.
 const ruleColors = {
-  Red: "rgba(255, 59, 48, 0.28)", Orange: "rgba(255, 149, 0, 0.28)", Yellow: "rgba(255, 204, 0, 0.32)",
-  Green: "rgba(52, 199, 89, 0.28)", Blue: "rgba(0, 122, 255, 0.24)", Purple: "rgba(175, 82, 222, 0.24)",
+  Red: "rgba(227, 73, 72, 0.3)", Orange: "rgba(237, 161, 0, 0.32)", Yellow: "rgba(255, 204, 0, 0.32)",
+  Green: "rgba(46, 125, 70, 0.26)", Blue: "rgba(16, 113, 182, 0.26)", Purple: "rgba(175, 82, 222, 0.24)",
 };
 
 /// The first rule that applies to the column and matches the number; rules are checked top to bottom.
@@ -462,11 +464,12 @@ function ruleSummary(rule, columns) {
   return `${target} ${condition}`;
 }
 
-/// Green at 3 and above, yellow from 2.5, red below 2.5 (ConditionalFormatRule.scoreScale).
+/// The app's score colors: blue at 3 and above, orange in the 2s, red below 2
+/// (ConditionalFormatRule.scoreScale).
 const scoreScale = () => [
-  { scope: "allScores", comparison: "atLeast", value: 3, upper: 3, color: "Green" },
-  { scope: "allScores", comparison: "atLeast", value: 2.5, upper: 3, color: "Yellow" },
-  { scope: "allScores", comparison: "lessThan", value: 2.5, upper: 3, color: "Red" },
+  { scope: "allScores", comparison: "atLeast", value: 3, upper: 3, color: "Blue" },
+  { scope: "allScores", comparison: "atLeast", value: 2, upper: 3, color: "Orange" },
+  { scope: "allScores", comparison: "lessThan", value: 2, upper: 3, color: "Red" },
 ];
 
 function formattingPanel(columns, update) {
@@ -506,7 +509,7 @@ function formattingPanel(columns, update) {
       } }, "Add Rule"),
       el("button", { type: "button", className: "secondary", onClick: () => { table.rules.push(...scoreScale()); update(); } }, "Add Score Color Scale"),
       table.rules.length ? el("button", { type: "button", className: "link", onClick: () => { table.rules = []; update(); } }, "Remove All Rules") : null),
-    el("p", { className: "muted small" }, "Rules are checked from top to bottom, and the first one that matches colors the cell. The color scale shades scores of 3 and up green, 2.5 to 3 yellow, and below 2.5 red. A heatmap, when on, colors score cells instead."));
+    el("p", { className: "muted small" }, "Rules are checked from top to bottom, and the first one that matches colors the cell. The color scale shades scores of 3 and up blue, the 2s orange, and below 2 red, like the profile bars. A heatmap, when on, colors score cells instead."));
 }
 
 // MARK: Compare with Previous Period (CompareTable in the app)
