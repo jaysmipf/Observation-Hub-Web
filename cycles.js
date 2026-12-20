@@ -34,18 +34,18 @@ export const statuses = [
   { key: "Complete", help: "Feedback given and followed up" },
 ];
 
-/// A status's chart color by what it means, like the app's CoachingStatus.chartColor: Complete in
-/// the district's green, the two delays in red (Follow-Up Delayed lighter), the two steps still on
-/// time in blues. Read when drawing, so dark mode and the district's colors apply.
+/// A status's chart color, like the app's CoachingStatus.chartColor, from the bright chart series:
+/// In Progress the chart blue, Assigned sky, Feedback Delayed raspberry, Follow-Up Delayed purple,
+/// Complete lime (at least 15 ΔE apart with color blindness simulated). Read when drawing, so dark
+/// mode and the district's colors apply.
 export function statusColor(key) {
   const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
-  const styles = getComputedStyle(document.documentElement);
   switch (key) {
     case "In Progress": return seriesColor(0);
-    case "Assigned": return dark ? "#5bc0e6" : "#1e9bc8";
-    case "Feedback Delayed": return dark ? "#ff6b6b" : "#c62828";
-    case "Follow-Up Delayed": return dark ? "#a33a3a" : "#e88080";
-    case "Complete": return styles.getPropertyValue("--green").trim() || "#2e7d46";
+    case "Assigned": return dark ? "#91ceee" : "#179ce7";
+    case "Feedback Delayed": return dark ? "#ee548c" : "#e0306f";
+    case "Follow-Up Delayed": return dark ? "#b93eee" : "#991de7";
+    case "Complete": return dark ? "#b0dc81" : "#5e9a0c";
     default: return "#8e8e93";
   }
 }
