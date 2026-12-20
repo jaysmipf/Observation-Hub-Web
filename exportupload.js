@@ -478,6 +478,40 @@ export function activityCard({ supabase, district, changed, sample = false }) {
     alert("Put back.");
     await changed?.();
   };
+  // Every change in a group back as it was before it (database 0041–0042), a page of 1,000 at a time.
+  const groupParams = (group, extra) => ({
+    p_district: district.id, p_from: group.started_at, p_to: group.ended_at, p_actor: group.actor, p_reason: group.reason,
+    p_table: group.table_name, p_action: group.action, p_limit: 1000, ...extra,
+  });
+  const putBackGroup = async (group, button, status) => {
+    const { data: preview, error: previewError } = await supabase.rpc("put_back_group", groupParams(group, { p_dry_run: true, p_anyway: false }));
+    if (previewError) { status.textContent = ` Couldn't check this group: ${previewError.message}`; return; }
+    if (!preview.putBack && !preview.skipped) { status.textContent = " Nothing in this group is left to put back."; return; }
+    const changes = (n) => `${n.toLocaleString()} ${n === 1 ? "change" : "changes"}`;
+    let anyway = false;
+    if (!confirm(`Put back ${changes(preview.putBack)} as they were before this group, for everyone in the district?${preview.skipped ? ` ${changes(preview.skipped)} changed again afterward and will be left as they are.` : ""}${preview.notPossible ? ` ${changes(preview.notPossible)} can't be put back (private notes).` : ""}`)) {
+      if (!preview.skipped || !confirm(`Put back all ${changes(preview.putBack + preview.skipped)} instead, replacing the ${changes(preview.skipped)} made afterward too?`)) return;
+      anyway = true;
+    }
+    button.disabled = true;
+    let total = 0;
+    let skipped = 0;
+    try {
+      for (;;) {
+        const { data: page, error } = await supabase.rpc("put_back_group", groupParams(group, { p_dry_run: false, p_anyway: anyway }));
+        if (error) throw error;
+        total += page.putBack;
+        skipped = page.skipped;
+        if (!page.remaining || !page.putBack) break;
+        status.textContent = ` Putting back… ${total.toLocaleString()} so far, ${page.remaining.toLocaleString()} to go`;
+      }
+      alert(`Put back ${changes(total)}.${skipped ? ` ${changes(skipped)} changed again afterward ${skipped === 1 ? "was" : "were"} left as they were.` : ""}`);
+      await changed?.();
+    } catch (error) {
+      status.textContent = ` Putting this group back stopped after ${changes(total)}: ${error.message ?? error}. Choose Put Back All again to finish.`;
+      button.disabled = false;
+    }
+  };
   const entriesFor = async (group, slot, button) => {
     if (slot.childElementCount) { slot.replaceChildren(); button.textContent = "Show Changes"; button.setAttribute("aria-expanded", "false"); return; }
     slot.replaceChildren(el("p", { className: "muted small" }, "Loading…"));
@@ -507,12 +541,14 @@ export function activityCard({ supabase, district, changed, sample = false }) {
       host.replaceChildren(el("ul", { className: "activity-list" }, data.map((group) => {
         const slot = el("div");
         const button = el("button", { type: "button", className: "link", "aria-expanded": "false", onClick: () => entriesFor(group, slot, button) }, "Show Changes");
+        const all = el("button", { type: "button", className: "link", onClick: () => putBackGroup(group, all, groupStatus) }, "Put Back All…");
+        const groupStatus = el("span", { className: "muted small", role: "status" });
         const settings = group.table_name === "district_settings" || group.table_name === "district_admin_settings";
         return el("li", {},
           el("div", {}, el("strong", {}, activitySentence(group)), el("span", { className: "muted small" }, ` · ${when(group.ended_at)}`)),
           group.fields?.length ? el("div", { className: "muted small" }, [...group.fields].sort().join(", ")) : null,
           !settings && group.examples?.length ? el("div", { className: "muted small" }, group.examples.join("; ") + (group.entries > group.examples.length ? "; …" : "")) : null,
-          button, slot);
+          el("span", { className: "row-actions" }, button, all, groupStatus), slot);
       })));
     }).catch((error) => host.replaceChildren(el("p", { className: "error" }, `Couldn't load the activity: ${error.message ?? error}`)));
   };
@@ -520,7 +556,7 @@ export function activityCard({ supabase, district, changed, sample = false }) {
   load();
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Activity"),
-      info("Every change to observations, T-TESS evaluations, feedback cycles, the roster, tiers, teacher lists, and settings, from the app, the website, and uploads. Changes one person made to one kind of record within a few minutes are one group. \"Observation Hub\" means a change the system made itself. Private notes show only that one changed, never what it says. Put Back… returns one change to how it was before it. Kept for 400 days.")),
+      info("Every change to observations, T-TESS evaluations, feedback cycles, the roster, tiers, teacher lists, and settings, from the app, the website, and uploads. Changes one person made to one kind of record within a few minutes are one group. \"Observation Hub\" means a change the system made itself. Private notes show only that one changed, never what it says. Put Back… returns one change to how it was before it; Put Back All… does it for a whole group. Kept for 400 days.")),
     sample ? null : el("label", { className: "check" }, "Show", days),
     host);
 }
