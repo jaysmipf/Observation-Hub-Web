@@ -754,3 +754,10 @@ table.time-grid td.total { color: var(--text); font-weight: 700; }
 /* Viewing the sample as a role: the banner, and People's list. */
 .preview-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--blue); }
 .sample-people li { grid-template-columns: 1fr auto; }
+
+/* Activity (Data Imports): one group per line, its changes listed under it when opened. */
+.activity-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.activity-list > li { padding: 10px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.activity-list > li:first-child { border-top: none; }
+.activity-list button.link { justify-self: start; }
+.activity-entries { margin: 4px 0 0; padding-left: 20px; font-size: 0.9rem; }

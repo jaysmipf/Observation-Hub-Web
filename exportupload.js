@@ -432,3 +432,74 @@ export function recentlyDeletedCard({ supabase, district, changed, sample = fals
       info("Observations and T-TESS evaluations deleted in the last 30 days, grouped by who deleted them and when: everything one person deleted within a few minutes, such as Delete Data, is one group. Restore brings a group back for everyone, with its feedback cycles and private notes. Observations an upload left out are under Removed Observations instead.")),
     host, status);
 }
+
+// MARK: Activity
+
+const activityNouns = {
+  observations: ["observation", "observations"], ttess_evaluations: ["T-TESS evaluation", "T-TESS evaluations"],
+  feedback_cycles: ["feedback cycle", "feedback cycles"], private_notes: ["private note", "private notes"],
+  teachers: ["roster teacher", "roster teachers"], teacher_tiers: ["teacher tier", "teacher tiers"],
+  teacher_lists: ["teacher list entry", "teacher list entries"],
+};
+const activityVerbs = { insert: "added", update: "changed", soft_delete: "deleted", restore: "restored", delete: "removed for good" };
+
+/// "Ada Admin changed 3 teacher tiers in an upload" (the app's ActivityGroup.sentence)
+export function activitySentence(group) {
+  const who = group.actor_name ? firstLast(group.actor_name) : group.actor ? "Someone no longer listed" : "Observation Hub";
+  const settings = group.table_name === "district_settings" || group.table_name === "district_admin_settings";
+  const [one, many] = activityNouns[group.table_name] ?? [group.table_name, group.table_name];
+  const what = settings ? (group.table_name === "district_admin_settings" ? "admin settings" : "settings")
+    : `${group.entries.toLocaleString()} ${group.entries === 1 ? one : many}`;
+  const reason = String(group.reason ?? "");
+  const why = reason.startsWith("upload:") ? "in an upload" : reason.startsWith("undo:") ? "undoing an upload"
+    : reason === "restore_deleted" ? "from Recently Deleted" : null;
+  return [who, activityVerbs[group.action] ?? group.action, what, why].filter(Boolean).join(" ");
+}
+
+/// Who changed what, grouped (the app's Data Imports › History › Activity; 0035). A group opens to
+/// its changes. Private notes show only that one changed.
+export function activityCard({ supabase, district, sample = false }) {
+  const host = el("div", {}, el("p", { className: "muted" }, sample ? "Activity isn't in the sample." : "Loading…"));
+  const days = el("select", { "aria-label": "Show" },
+    [[7, "Last 7 Days"], [30, "Last 30 Days"], [90, "Last 90 Days"], [400, "Last 400 Days"]].map(([n, title]) => el("option", { value: n, selected: n === 30 }, title)));
+  const entriesFor = async (group, slot, button) => {
+    if (slot.childElementCount) { slot.replaceChildren(); button.textContent = "Show Changes"; button.setAttribute("aria-expanded", "false"); return; }
+    slot.replaceChildren(el("p", { className: "muted small" }, "Loading…"));
+    const { data, error } = await supabase.rpc("activity_entries", {
+      p_district: district.id, p_from: group.started_at, p_to: group.ended_at, p_actor: group.actor, p_reason: group.reason,
+      p_table: group.table_name, p_action: group.action,
+    });
+    if (error) { slot.replaceChildren(el("p", { className: "error" }, `Couldn't load the changes: ${error.message}`)); return; }
+    button.textContent = "Hide Changes";
+    button.setAttribute("aria-expanded", "true");
+    slot.replaceChildren(el("ul", { className: "activity-entries" }, (data ?? []).map((entry) =>
+      el("li", {}, entry.description || "–",
+        entry.fields?.length ? el("span", { className: "muted small" }, ` · ${[...entry.fields].sort().join(", ")}`) : null))),
+      group.entries > 500 ? el("p", { className: "muted small" }, `The first 500 of ${group.entries.toLocaleString()} changes.`) : null);
+  };
+  const load = () => {
+    if (sample) return;
+    host.replaceChildren(el("p", { className: "muted" }, "Loading…"));
+    supabase.rpc("activity", { p_district: district.id, p_days: Number(days.value) }).then(({ data, error }) => {
+      if (error) throw error;
+      if (!data?.length) { host.replaceChildren(el("p", { className: "muted" }, "No changes in these days.")); return; }
+      host.replaceChildren(el("ul", { className: "activity-list" }, data.map((group) => {
+        const slot = el("div");
+        const button = el("button", { type: "button", className: "link", "aria-expanded": "false", onClick: () => entriesFor(group, slot, button) }, "Show Changes");
+        const settings = group.table_name === "district_settings" || group.table_name === "district_admin_settings";
+        return el("li", {},
+          el("div", {}, el("strong", {}, activitySentence(group)), el("span", { className: "muted small" }, ` · ${when(group.ended_at)}`)),
+          group.fields?.length ? el("div", { className: "muted small" }, [...group.fields].sort().join(", ")) : null,
+          !settings && group.examples?.length ? el("div", { className: "muted small" }, group.examples.join("; ") + (group.entries > group.examples.length ? "; …" : "")) : null,
+          button, slot);
+      })));
+    }).catch((error) => host.replaceChildren(el("p", { className: "error" }, `Couldn't load the activity: ${error.message ?? error}`)));
+  };
+  days.addEventListener("change", load);
+  load();
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Activity"),
+      info("Every change to observations, T-TESS evaluations, feedback cycles, the roster, tiers, teacher lists, and settings, from the app, the website, and uploads. Changes one person made to one kind of record within a few minutes are one group. \"Observation Hub\" means a change the system made itself. Private notes show only that one changed, never what it says. Kept for 400 days.")),
+    sample ? null : el("label", { className: "check" }, "Show", days),
+    host);
+}
