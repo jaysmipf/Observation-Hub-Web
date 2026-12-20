@@ -280,7 +280,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   page.append(tiersTable(data, { supabase, district, changed }));
   page.append(removedCard({ supabase, district, changed }));
   page.append(recentlyDeletedCard({ supabase, district, changed, sample }));
-  page.append(activityCard({ supabase, district, sample }));
+  page.append(activityCard({ supabase, district, changed, sample }));
   page.append(backupCard({ supabase, district, sample }));
   page.append(deleteDataCard({ supabase, district, data, changed, sample }));
   return page;

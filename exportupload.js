@@ -458,10 +458,26 @@ export function activitySentence(group) {
 
 /// Who changed what, grouped (the app's Data Imports › History › Activity; 0035). A group opens to
 /// its changes. Private notes show only that one changed.
-export function activityCard({ supabase, district, sample = false }) {
+export function activityCard({ supabase, district, changed, sample = false }) {
   const host = el("div", {}, el("p", { className: "muted" }, sample ? "Activity isn't in the sample." : "Loading…"));
   const days = el("select", { "aria-label": "Show" },
     [[7, "Last 7 Days"], [30, "Last 30 Days"], [90, "Last 90 Days"], [400, "Last 400 Days"]].map(([n, title]) => el("option", { value: n, selected: n === 30 }, title)));
+  // One change back as it was before it (database 0036); asks again when it changed since.
+  const putBack = async (entry, button) => {
+    const what = entry.description ? `${entry.description}: ` : "";
+    let anyway = !!entry.changed_since;
+    const question = (later) => `${what}put this back as it was before this change, for everyone in the district?${later ? " It was changed again afterward, so that later change is replaced too." : ""}`;
+    if (!confirm(question(anyway))) return;
+    button.disabled = true;
+    let { data, error } = await supabase.rpc("put_back", { p_entry: entry.id, p_dry_run: false, p_anyway: anyway });
+    if (!error && data && !data.done && data.changedSince) {
+      if (!confirm(question(true))) { button.disabled = false; return; }
+      ({ data, error } = await supabase.rpc("put_back", { p_entry: entry.id, p_dry_run: false, p_anyway: true }));
+    }
+    if (error) { alert(`It couldn't be put back: ${error.message}`); button.disabled = false; return; }
+    alert("Put back.");
+    await changed?.();
+  };
   const entriesFor = async (group, slot, button) => {
     if (slot.childElementCount) { slot.replaceChildren(); button.textContent = "Show Changes"; button.setAttribute("aria-expanded", "false"); return; }
     slot.replaceChildren(el("p", { className: "muted small" }, "Loading…"));
@@ -474,7 +490,12 @@ export function activityCard({ supabase, district, sample = false }) {
     button.setAttribute("aria-expanded", "true");
     slot.replaceChildren(el("ul", { className: "activity-entries" }, (data ?? []).map((entry) =>
       el("li", {}, entry.description || "–",
-        entry.fields?.length ? el("span", { className: "muted small" }, ` · ${[...entry.fields].sort().join(", ")}`) : null))),
+        entry.fields?.length ? el("span", { className: "muted small" }, ` · ${[...entry.fields].sort().join(", ")}`) : null,
+        entry.changed_since ? el("span", { className: "muted small" }, " · Changed again afterward") : null,
+        entry.can_put_back ? (() => {
+          const put = el("button", { type: "button", className: "link", onClick: () => putBack(entry, put) }, "Put Back…");
+          return el("span", {}, " ", put);
+        })() : null))),
       group.entries > 500 ? el("p", { className: "muted small" }, `The first 500 of ${group.entries.toLocaleString()} changes.`) : null);
   };
   const load = () => {
@@ -499,7 +520,7 @@ export function activityCard({ supabase, district, sample = false }) {
   load();
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Activity"),
-      info("Every change to observations, T-TESS evaluations, feedback cycles, the roster, tiers, teacher lists, and settings, from the app, the website, and uploads. Changes one person made to one kind of record within a few minutes are one group. \"Observation Hub\" means a change the system made itself. Private notes show only that one changed, never what it says. Kept for 400 days.")),
+      info("Every change to observations, T-TESS evaluations, feedback cycles, the roster, tiers, teacher lists, and settings, from the app, the website, and uploads. Changes one person made to one kind of record within a few minutes are one group. \"Observation Hub\" means a change the system made itself. Private notes show only that one changed, never what it says. Put Back… returns one change to how it was before it. Kept for 400 days.")),
     sample ? null : el("label", { className: "check" }, "Show", days),
     host);
 }
