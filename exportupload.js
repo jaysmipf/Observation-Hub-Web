@@ -385,3 +385,50 @@ export function uploadHistoryCard({ supabase, district, changed, sample = false 
       info("Every upload of observation and T-TESS exports, newest first, from the app and the website. Undo Upload puts things back as they were before it: observations and evaluations it added are deleted, ones it changed go back to how they were, and ones it removed come back. Anything changed since by someone else is left as it is. Uploads are kept for 400 days.")),
     host, status);
 }
+
+// MARK: Recently Deleted
+
+/// Observations and T-TESS evaluations deleted in the last 30 days, grouped by who deleted them and
+/// when, with Restore (the app's Data Imports › Recently Deleted; 0034).
+export function recentlyDeletedCard({ supabase, district, changed, sample = false }) {
+  const host = el("div", {}, el("p", { className: "muted" }, sample ? "Recently Deleted isn't in the sample." : "Loading…"));
+  const status = el("p", { className: "muted", role: "status" });
+  const countText = (g) => new Intl.ListFormat("en", { type: "conjunction" }).format([
+    g.observations ? plural(g.observations, "observation") : null,
+    g.evaluations ? `${g.evaluations.toLocaleString()} T-TESS ${g.evaluations === 1 ? "evaluation" : "evaluations"}` : null,
+  ].filter(Boolean));
+  const restore = async (group, button) => {
+    const total = group.observations + group.evaluations;
+    if (!confirm(`Restore ${countText(group)}? ${total === 1 ? "It comes" : "They come"} back for everyone in the district, with feedback cycles and private notes.`)) return;
+    button.disabled = true;
+    status.textContent = "Restoring…";
+    // The timestamps go back exactly as they came, so the same rows match.
+    const { data, error } = await supabase.rpc("restore_deleted", {
+      p_district: district.id, p_from: group.deleted_from, p_to: group.deleted_to, p_actor: group.actor, p_reason: group.reason,
+    });
+    if (error) { status.textContent = `They couldn't be restored: ${error.message}`; button.disabled = false; return; }
+    alert(`Restored ${countText(data ?? {}) || "nothing (it may have come back already)"}.`);
+    await changed();
+  };
+  if (!sample) {
+    supabase.rpc("recently_deleted", { p_district: district.id }).then(({ data, error }) => {
+      if (error) throw error;
+      if (!data?.length) { host.replaceChildren(el("p", { className: "muted" }, "Nothing deleted in the last 30 days.")); return; }
+      host.replaceChildren(table(
+        [{ title: "Deleted" }, { title: "By" }, { title: "What" }, { title: "Including" }, { title: "" }],
+        data.map((group) => {
+          const who = group.actor_name ? firstLast(group.actor_name) : group.actor ? "Someone no longer listed" : "Not recorded";
+          const names = (group.examples ?? []).map((e) => e.teacher).filter(Boolean).map(displayName);
+          const more = group.observations + group.evaluations - names.length;
+          const button = el("button", { type: "button", className: "link", onClick: () => restore(group, button) }, "Restore…");
+          return { cells: [when(group.deleted_to), String(group.reason ?? "").startsWith("undo:") ? `${who} · Undo Upload` : who, countText(group),
+            names.length ? names.join("; ") + (more > 0 ? `; and ${more.toLocaleString()} more` : "") : "–", button],
+            sort: [group.deleted_to, who, group.observations + group.evaluations, names[0] ?? "", ""] };
+        }), { csv: false }));
+    }).catch((error) => host.replaceChildren(el("p", { className: "error" }, `Couldn't load Recently Deleted: ${error.message ?? error}`)));
+  }
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Recently Deleted"),
+      info("Observations and T-TESS evaluations deleted in the last 30 days, grouped by who deleted them and when: everything one person deleted within a few minutes, such as Delete Data, is one group. Restore brings a group back for everyone, with its feedback cycles and private notes. Observations an upload left out are under Removed Observations instead.")),
+    host, status);
+}

@@ -10,7 +10,7 @@ import { el, card, info, table } from "./ui.js";
 import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
-import { observationExportsCard, removedCard, uploadHistoryCard } from "./exportupload.js";
+import { observationExportsCard, removedCard, uploadHistoryCard, recentlyDeletedCard } from "./exportupload.js";
 import { backupCard, deleteDataCard } from "./admintools.js";
 import { weekLabel } from "./thisweek.js";
 
@@ -279,6 +279,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   page.append(visitTargetsCard(data, { supabase, district, changed }));
   page.append(tiersTable(data, { supabase, district, changed }));
   page.append(removedCard({ supabase, district, changed }));
+  page.append(recentlyDeletedCard({ supabase, district, changed, sample }));
   page.append(backupCard({ supabase, district, sample }));
   page.append(deleteDataCard({ supabase, district, data, changed, sample }));
   return page;
