@@ -4,12 +4,14 @@
 // read in the browser (exportreader.js, checked against the app's importers), corrected like the
 // app (action-step names, campus names), checked first (what the upload would remove, whether that
 // needs confirming, whether a T-TESS export looks filtered), then saved in batches of 500 and
-// finished (migration 0024). Rows carry the app's row IDs and shape (RemoteRows).
+// finished (migration 0024). Rows carry the app's row IDs and shape (RemoteRows). Each upload is
+// recorded and its changes tagged (0032: start_upload, upload_merge, upload_finish, end_upload), so
+// the Upload History card lists it and can undo it, as the app's Data Imports › Upload History does.
 
-import { el, displayDate, info, table } from "./ui.js";
+import { el, displayDate, info, table, badge } from "./ui.js";
 import { fileRows } from "./userlist.js";
 import { rowID } from "./entryform.js";
-import { displayName } from "./names.js";
+import { displayName, firstLast } from "./names.js";
 import {
   isStandardExport, readStandardExport, isWalkthroughForm, readWalkthroughForm, isTTESSExport, readTTESSExport, isRetiredTTESSForm,
   correctObservation, campusMatcher,
@@ -157,10 +159,12 @@ export function observationExportsCard({ supabase, district, data, changed }) {
     }
     const status = el("p", { className: "muted", role: "status" });
     const progress = el("progress", { max: observationRows.length + ttessRows.length, value: 0, hidden: true });
-    const send = async (fn, rows, totals, label) => {
+    // This upload's record: every change it makes is tagged with it, so it can be undone.
+    const uploadID = crypto.randomUUID();
+    const send = async (kind, rows, totals, label) => {
       for (let start = 0; start < rows.length; start += batchSize) {
         status.textContent = `Saving ${label} ${Math.min(start + batchSize, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`;
-        const { data: result, error } = await supabase.rpc(fn, { p_district: district.id, p_rows: rows.slice(start, start + batchSize) });
+        const { data: result, error } = await supabase.rpc("upload_merge", { p_upload: uploadID, p_district: district.id, p_kind: kind, p_rows: rows.slice(start, start + batchSize) });
         if (error) throw error;
         for (const key of ["added", "updated", "restored"]) totals[key] += result?.[key] ?? 0;
         progress.value += Math.min(batchSize, rows.length - start);
@@ -171,21 +175,25 @@ export function observationExportsCard({ supabase, district, data, changed }) {
       progress.hidden = false;
       const done = [];
       try {
+        const started = await supabase.rpc("start_upload", { p_district: district.id, p_upload: uploadID, p_files: Object.fromEntries(counts.map((c) => [c.file, c.count])) });
+        if (started.error) throw started.error;
         if (observationRows.length) {
           const totals = { added: 0, updated: 0, restored: 0 };
-          await send("merge_observation_upload", observationRows, totals, "observations");
-          const { data: finished, error } = await supabase.rpc("finish_observation_upload", { ...observationScope, p_dry_run: false, p_confirm: confirm.checked });
+          await send("observations", observationRows, totals, "observations");
+          const { p_district, p_ids, p_whole_files, p_forms } = observationScope;
+          const { data: finished, error } = await supabase.rpc("upload_finish", { p_upload: uploadID, p_district, p_kind: "observations", p_ids, p_whole_files, p_forms, p_confirm: confirm.checked });
           if (error) throw error;
           const kept = finished?.needsReview && !confirm.checked ? ` (${finished.missing} missing ones kept, not confirmed)` : "";
           done.push(`Observations: ${totals.added} added, ${totals.updated} updated, ${totals.restored} restored, ${finished?.removed ?? 0} removed${kept}.`);
         }
         if (ttessRows.length) {
           const totals = { added: 0, updated: 0, restored: 0 };
-          await send("merge_ttess_upload", ttessRows, totals, "T-TESS evaluations");
-          const { data: finished, error } = await supabase.rpc("finish_ttess_upload", { p_district: district.id, p_ids: ttessRows.map((r) => r.external_id), p_dry_run: false });
+          await send("ttess", ttessRows, totals, "T-TESS evaluations");
+          const { data: finished, error } = await supabase.rpc("upload_finish", { p_upload: uploadID, p_district: district.id, p_kind: "ttess", p_ids: ttessRows.map((r) => r.external_id) });
           if (error) throw error;
           done.push(`T-TESS: ${totals.added} added, ${totals.updated} updated, ${totals.restored} restored, ${finished?.removed ?? 0} removed.`);
         }
+        await supabase.rpc("end_upload", { p_upload: uploadID });
         status.textContent = `Done. ${done.join(" ")}`;
         alert(status.textContent);
         await changed();
@@ -301,4 +309,79 @@ export function removedCard({ supabase, district, changed }) {
     el("div", { className: "card-title" }, el("h3", {}, "Removed Observations"),
       info("Observations and T-TESS evaluations that a later upload no longer included (deleted in the observation system). They're left out everywhere. Restore one to count it again, or delete it permanently.")),
     host);
+}
+
+// MARK: Upload History
+
+/// "1,200 it added are deleted, 35 it changed go back to how they were, and 4 it removed come back."
+/// (the app's UndoResult.description)
+export function undoDescription(result) {
+  const { deleted = 0, reverted = 0, restored = 0, skipped = 0 } = result ?? {};
+  const parts = [];
+  if (deleted) parts.push(`${deleted.toLocaleString()} it added ${deleted === 1 ? "is" : "are"} deleted`);
+  if (reverted) parts.push(`${reverted.toLocaleString()} it changed ${reverted === 1 ? "goes" : "go"} back to how ${reverted === 1 ? "it was" : "they were"}`);
+  if (restored) parts.push(`${restored.toLocaleString()} it removed ${restored === 1 ? "comes" : "come"} back`);
+  let text = parts.length ? `${new Intl.ListFormat("en", { type: "conjunction" }).format(parts)}.` : "Nothing it did is left to undo.";
+  if (skipped) text += ` ${skipped.toLocaleString()} changed since by someone else ${skipped === 1 ? "is" : "are"} left as ${skipped === 1 ? "it is" : "they are"}.`;
+  return text;
+}
+
+/// "1,200 new, 35 updated, and 4 removed" (the app's UploadRecord.countsText)
+export function uploadCounts(upload) {
+  const parts = [`${upload.added.toLocaleString()} new`, `${upload.updated.toLocaleString()} updated`];
+  if (upload.removed) parts.push(`${upload.removed.toLocaleString()} removed`);
+  if (upload.restored) parts.push(`${upload.restored.toLocaleString()} restored`);
+  return new Intl.ListFormat("en", { type: "conjunction" }).format(parts);
+}
+
+const when = (stamp) => new Date(stamp).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+/// The district's observation and T-TESS export uploads (from the app and the website), newest
+/// first, with Undo Upload (the app's Data Imports › Upload History; 0032).
+export function uploadHistoryCard({ supabase, district, changed, sample = false }) {
+  const host = el("div", {}, el("p", { className: "muted" }, "Loading…"));
+  const status = el("p", { className: "muted", role: "status" });
+  const undo = async (upload, button) => {
+    button.disabled = true;
+    status.textContent = "Checking what undoing it would do…";
+    const preview = await supabase.rpc("undo_upload", { p_upload: upload.id, p_dry_run: true });
+    if (preview.error) { status.textContent = `Couldn't check that upload: ${preview.error.message}`; button.disabled = false; return; }
+    const { deleted = 0, reverted = 0, restored = 0 } = preview.data ?? {};
+    if (!deleted && !reverted && !restored) { status.textContent = `Nothing from that upload is left to undo. ${undoDescription(preview.data)}`; button.disabled = false; return; }
+    if (!confirm(`Undo the upload of ${when(upload.started_at)}? ${undoDescription(preview.data)} Everyone in the district sees the change.`)) {
+      status.textContent = "";
+      button.disabled = false;
+      return;
+    }
+    status.textContent = "Undoing…";
+    const { data, error } = await supabase.rpc("undo_upload", { p_upload: upload.id, p_dry_run: false });
+    if (error) { status.textContent = `The upload couldn't be undone: ${error.message}`; button.disabled = false; return; }
+    alert(`Undone. ${undoDescription(data)}`);
+    await changed();
+  };
+  supabase.rpc("upload_history", { p_district: district.id }).then(({ data, error }) => {
+    if (error) throw error;
+    if (!data?.length) {
+      host.replaceChildren(el("p", { className: "muted" }, "No uploads yet. Uploads of observation and T-TESS exports appear here, from the app and the website."));
+      return;
+    }
+    host.replaceChildren(table(
+      [{ title: "Uploaded" }, { title: "By" }, { title: "Files" }, { title: "What It Did" }, { title: "" }],
+      data.map((upload) => {
+        const files = Object.entries(upload.files ?? {}).map(([name, rows]) => `${name} (${Number(rows).toLocaleString()} rows)`).join(", ");
+        const state = upload.undone_at
+          ? el("span", {}, badge("Undone"), el("span", { className: "muted small" }, ` ${when(upload.undone_at)}${upload.undone_by_name ? ` by ${firstLast(upload.undone_by_name)}` : ""}. ${undoDescription(upload.undo_result)}`))
+          : el("span", {}, upload.finished_at ? null : badge("Didn't Finish"), " ", (() => {
+            const button = el("button", { type: "button", className: "link destructive", onClick: () => undo(upload, button) }, "Undo…");
+            return sample ? el("span", { className: "muted small" }, "Undo isn't in the sample") : button;
+          })());
+        return { cells: [when(upload.started_at), upload.person_name ? firstLast(upload.person_name) : "Someone no longer listed", files || "–", `${uploadCounts(upload)}.`, state],
+          sort: [upload.started_at, upload.person_name ?? "", files, upload.added, ""] };
+      }), { csv: false }));
+  }).catch((error) => host.replaceChildren(el("p", { className: "error" }, `Couldn't load the upload history: ${error.message ?? error}`)));
+
+  return el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Upload History"),
+      info("Every upload of observation and T-TESS exports, newest first, from the app and the website. Undo Upload puts things back as they were before it: observations and evaluations it added are deleted, ones it changed go back to how they were, and ones it removed come back. Anything changed since by someone else is left as it is. Uploads are kept for 400 days.")),
+    host, status);
 }

@@ -10,7 +10,7 @@ import { el, card, info, table } from "./ui.js";
 import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
-import { observationExportsCard, removedCard } from "./exportupload.js";
+import { observationExportsCard, removedCard, uploadHistoryCard } from "./exportupload.js";
 import { backupCard, deleteDataCard } from "./admintools.js";
 import { weekLabel } from "./thisweek.js";
 
@@ -273,6 +273,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   };
   // Observation exports first (the app's Data Imports order).
   page.append(observationExportsCard({ supabase, district, data, changed }));
+  page.append(uploadHistoryCard({ supabase, district, changed, sample }));
   const saved = savedColumns(supabase, district).catch(() => ({}));
   for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));
   page.append(visitTargetsCard(data, { supabase, district, changed }));

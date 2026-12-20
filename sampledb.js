@@ -337,6 +337,13 @@ export const sampleClient = {
     if (name === "finish_observation_upload") return finishObservations(params);
     if (name === "merge_ttess_upload") return mergeTTESS(params);
     if (name === "finish_ttess_upload") return finishTTESS(params);
+    if (name === "start_upload") return startUpload(params);
+    if (name === "upload_merge") return countUpload(params.p_upload, params.p_kind === "ttess" ? mergeTTESS(params) : mergeObservations(params));
+    if (name === "upload_finish") {
+      return countUpload(params.p_upload, params.p_kind === "ttess" ? finishTTESS({ ...params, p_dry_run: false }) : finishObservations({ ...params, p_dry_run: false }));
+    }
+    if (name === "end_upload") return endUpload(params);
+    if (name === "upload_history") return { data: [...(changes.uploads ?? [])], error: null };
     return { data: null, error: { message: `${name} isn't in the sample` } };
   },
 };
@@ -492,6 +499,34 @@ function finishTTESS({ p_ids = [], p_dry_run = true }) {
     saveChanges();
   }
   return { data: { active: active.length, missing: missing.length, refused, removed }, error: null };
+}
+
+// MARK: Upload history in the sample (0032)
+
+/// start_upload: the visitor's uploads are kept in this browser, newest first, like the database's
+/// upload history (Undo Upload isn't in the sample).
+function startUpload({ p_upload, p_files = {} }) {
+  const uploads = (changes.uploads ??= []);
+  if (!uploads.some((u) => u.id === p_upload)) {
+    uploads.unshift({ id: p_upload, started_at: new Date().toISOString(), finished_at: null, person_name: me || null, files: p_files,
+      added: 0, updated: 0, restored: 0, removed: 0, undone_at: null, undone_by_name: null, undo_result: null });
+  }
+  saveChanges();
+  return { data: null, error: null };
+}
+
+function countUpload(id, result) {
+  const upload = (changes.uploads ?? []).find((u) => u.id === id);
+  if (upload && result.data) for (const key of ["added", "updated", "restored", "removed"]) upload[key] += result.data[key] ?? 0;
+  saveChanges();
+  return result;
+}
+
+function endUpload({ p_upload }) {
+  const upload = (changes.uploads ?? []).find((u) => u.id === p_upload);
+  if (upload) upload.finished_at = new Date().toISOString();
+  saveChanges();
+  return { data: null, error: null };
 }
 
 /// save_district_settings (0021): only the keys named change.
