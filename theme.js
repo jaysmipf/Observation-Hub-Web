@@ -23,15 +23,16 @@ export const presets = [
   { name: "Black and Red", primary: 0x1f1f1f, accent: 0xc0262d, success: 0x2e7d46 },
 ];
 
-/// The palette after the district's accent: [light, dark] for each. Every pair stays at least 15
-/// apart (CIE ΔE) with protanopia, deuteranopia, and tritanopia simulated, and each has 3:1
+/// The palette after the district's accent: [light, dark] for each. Bright like the score mix
+/// charts. Every pair stays at least 15 apart (CIE ΔE) with protanopia, deuteranopia, and
+/// tritanopia simulated, purple stays clear of the below-everyone violet, and each has 3:1
 /// contrast with its card (the app's ChartPalette.others).
 const others = [
-  [0x14835b, 0x127654], // aqua
-  [0xdb6a9b, 0xc5688b], // magenta
-  [0x46505d, 0xb8c0cd], // slate
-  [0x7b3f8c, 0x9f53a6], // plum (no brown: it read as dark and negative)
-  [0x1e9bc8, 0x5bc0e6], // sky
+  [0x0b8e76, 0x68eeda], // teal
+  [0xe0306f, 0xee548c], // raspberry
+  [0x991de7, 0xb93eee], // purple
+  [0x179ce7, 0x91ceee], // sky
+  [0x5e9a0c, 0xb0dc81], // lime (no brown: it read as dark and negative)
 ];
 
 /// True when the accent's hue is red, orange, or gold (not a gray or tan): its charts use the
