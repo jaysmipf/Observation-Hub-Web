@@ -1,8 +1,9 @@
 // Manage › Districts (super admins): the app's Add District… and Delete District…, on the website.
 // A Texas district is set up from TEA's list with its campuses (texasdistricts.json, written by
 // the app's WebsiteDirectoryExportTests so the names and which campuses start on match the app);
-// one not on the list is added by name. Deleting runs `delete_district` (0008), which removes the
-// district and everything in it for everyone.
+// one not on the list is added by name. Deleting runs `delete_district`, which (0043) schedules it:
+// everyone but super admins loses it at once, and in 30 days everything in it is erased. Scheduled
+// Deletions lists what's waiting, with Cancel Deletion (`cancel_district_deletion`).
 
 import { el, info, table } from "./ui.js";
 
@@ -29,7 +30,8 @@ export function districtsPage({ supabase, changed }) {
   const status = el("p", { className: "muted small", role: "status" });
 
   async function load() {
-    const { data, error } = await supabase.from("districts").select("id, name, tea_number, esc_region, campuses(count)").order("name");
+    const { data, error } = await supabase.from("districts").select("id, name, tea_number, esc_region, campuses(count)")
+      .is("deletion_requested_at", null).order("name");
     if (error) { listCard.replaceChildren(el("p", { className: "error" }, `Couldn't load districts: ${error.message}`)); return []; }
     listCard.replaceChildren(
       el("div", { className: "card-title" }, el("h3", {}, "Districts in Observation Hub"),
@@ -104,19 +106,19 @@ export function districtsPage({ supabase, changed }) {
     const close = () => { dialog.close(); dialog.remove(); };
     const remove = el("button", { type: "button", className: "secondary destructive", disabled: true, onClick: async () => {
       remove.disabled = true;
-      note.textContent = "Deleting…";
+      note.textContent = "Scheduling…";
       const { error } = await supabase.rpc("delete_district", { p_district: d.id });
       if (error) { note.textContent = `Couldn't delete it: ${error.message}`; remove.disabled = false; return; }
       close();
-      status.textContent = `${d.name} is deleted.`;
+      status.textContent = `${d.name} is scheduled for deletion. Everyone but super admins has lost it; it's erased in 30 days unless you cancel under Scheduled Deletions.`;
       await refresh();
       await changed();
-    } }, "Delete District");
+    } }, "Delete in 30 Days");
     typed.addEventListener("input", () => { remove.disabled = typed.value.trim() !== d.name; });
     dialog.append(
       el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, `Delete ${d.name}?`), remove),
       el("div", { className: "observation-body" },
-        el("p", {}, `Removes ${d.name} and everything in it from Observation Hub for everyone: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. People keep their roles in other districts. This can't be undone.`),
+        el("p", {}, `Everyone but super admins loses ${d.name} now. In 30 days everything in it is erased from Observation Hub for good: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. Until then, a super admin can cancel under Scheduled Deletions, which puts everything and everyone's roles back. People keep their roles in other districts.`),
         el("h4", {}, "Type the District's Name to Confirm"),
         el("div", { className: "group" }, el("div", { className: "group-row" }, typed)),
         note));
@@ -125,7 +127,33 @@ export function districtsPage({ supabase, changed }) {
     dialog.showModal();
   }
 
+  // Districts waiting to be erased, with Cancel Deletion.
+  const scheduledCard = el("section", { className: "card", hidden: true });
+  async function loadScheduled() {
+    const { data, error } = await supabase.rpc("scheduled_district_deletions");
+    if (error) { scheduledCard.hidden = false; scheduledCard.replaceChildren(el("p", { className: "error" }, `Couldn't load scheduled deletions: ${error.message}`)); return; }
+    scheduledCard.hidden = !data?.length;
+    if (!data?.length) return;
+    scheduledCard.replaceChildren(
+      el("div", { className: "card-title" }, el("h3", {}, "Scheduled Deletions"),
+        info("Districts waiting to be erased. No one but super admins can open them meanwhile. Cancel Deletion puts the district back for everyone, with everyone's roles.")),
+      table([{ title: "District" }, { title: "Erased On" }, { title: "Asked By" }, { title: "" }], data.map((d) => {
+        const erase = new Date(`${d.erase_on}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+        const cancel = el("button", { type: "button", className: "link", onClick: async () => {
+          if (!confirm(`Cancel deleting ${d.name}? It comes back for everyone, with ${d.roles.toLocaleString()} ${d.roles === 1 ? "role" : "roles"} as they were.`)) return;
+          cancel.disabled = true;
+          const { error: cancelError } = await supabase.rpc("cancel_district_deletion", { p_district: d.id });
+          if (cancelError) { status.textContent = `Couldn't cancel: ${cancelError.message}`; cancel.disabled = false; return; }
+          status.textContent = `${d.name} is back for everyone.`;
+          await refresh();
+          await changed();
+        } }, "Cancel Deletion…");
+        return { cells: [d.name, erase, d.requested_by_name ?? "–", cancel], sort: [d.name, d.erase_on, d.requested_by_name ?? "", ""] };
+      }), { csv: false }));
+  }
+
   async function refresh() {
+    loadScheduled();
     const data = await load();
     existing = new Set(data.map((d) => d.tea_number).filter(Boolean));
     await showResults();
@@ -133,6 +161,7 @@ export function districtsPage({ supabase, changed }) {
 
   page.append(
     listCard,
+    scheduledCard,
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Add District"),
         info("Find the district by name, county, or district number. It's set up in Observation Hub with its TEA campuses (regular, open campuses on); then give people roles on People.")),

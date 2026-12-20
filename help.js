@@ -151,6 +151,7 @@ const articles = [
     title: "Districts (Super Admins)",
     body: [
       "Super admins set up districts on **Districts** in the Manage section. Find a Texas district by name, county, or district number and choose **Set Up**: it's added with its TEA campuses (regular, open campuses on, as in the app). A district that isn't on TEA's list, such as one outside Texas, is added by name and starts with no campuses.",
+      "**Delete District…** (beside a district on **Districts**, after typing its name) takes it away from everyone but super admins at once, and **30 days later** erases everything in it from Observation Hub. Until then it's listed under **Scheduled Deletions** with **Cancel Deletion…**, which puts the district and everyone's roles back.",
       "Then choose the district in the district menu and give people roles on **People**.",
       "**Delete…** removes a district and everything in it for everyone: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. Type the district's name to confirm; it can't be undone.",
     ],

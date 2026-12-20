@@ -62,7 +62,9 @@ export function districtKey(district) {
 /// `isAdmin(district)`: also download who's waiting for an email or activation (`pending_roles`).
 export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false) {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
-  const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region").order("name");
+  // Districts waiting to be erased (0043) are left out; super admins see them on Districts.
+  const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region")
+    .is("deletion_requested_at", null).order("name");
   if (error) throw error;
   const districts = {};
   for (const [index, district] of list.entries()) {
