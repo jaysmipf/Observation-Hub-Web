@@ -40,7 +40,7 @@ import { districtSettingsPage } from "./districtsettings.js";
 import { dataImportsPage } from "./teacherfiles.js";
 import { dataQualityPage } from "./dataquality.js";
 import { districtsPage } from "./districts.js";
-import { inboxPage, loadInbox, unreadCount } from "./inbox.js";
+import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGoal } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
 import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
@@ -399,6 +399,7 @@ async function refreshSupabase() {
     rebuild(cache);
     if (await loadLeaderCounts()) rebuild(cache);
     loadInbox(() => renderSidebar());
+    adoptGoal(() => render());
     $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
     $("sync-status").textContent = "";
@@ -474,7 +475,7 @@ const pages = [
   { key: "thisWeek", title: "This Week", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => thisWeekPage({ data: state.data, rerender: render, openPage, sample: isSample, header: sampleBar() }) },
   { key: "inbox", title: "Inbox", section: "Observe", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
-    render: () => inboxPage({ data: state.data, rerender: render, header: sampleBar() }) },
+    render: () => inboxPage({ data: state.data, rerender: render, header: sampleBar(), openPage }) },
   { key: "myObservations", title: "Observations", section: "Observe", usesFilters: true, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => { const page = observationsPage({ data: state.data, rerender: render }); const bar = sampleBar(); if (bar) page.prepend(bar); return page; } },
   { key: "evaluations", title: "Evaluations", section: "Observe", usesFilters: true, ttess: true, hasData: () => true,
@@ -533,7 +534,7 @@ const pages = [
     render: () => districtSettingsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
-  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport) }) },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(), saveGoal }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
 

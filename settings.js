@@ -1,6 +1,7 @@
 // Settings (the app's Display and You panes, for viewers): Hide Unscored, Hide Unreleased,
 // Shown Campuses, District Colors; Your Name and the weekly observation goal. Everything here
-// is kept in this browser only. Also the weekly goal card for At a Glance (WeeklyGoalCard).
+// is kept in this browser only, except the goal of someone signed in (also saved in Observation
+// Hub, inbox.js saveGoal/adoptGoal). Also the weekly goal card for At a Glance (WeeklyGoalCard).
 
 import { el, chartBox } from "./ui.js";
 import { filters, save as saveFilters, documentStatusName, compareValues } from "./filters.js";
@@ -23,7 +24,7 @@ export function you() {
   }
 }
 
-function saveYou(changes) {
+export function saveYou(changes) {
   storage.setItem(youKey, JSON.stringify({ ...you(), ...changes }));
 }
 
@@ -61,7 +62,7 @@ export function effectiveGoal(data) {
 
 // MARK: Settings page
 
-export function settingsPage({ data, rerender, roles = null, profileReports = null }) {
+export function settingsPage({ data, rerender, roles = null, profileReports = null, inbox = null, saveGoal = null }) {
   const { settings } = data;
   const me = you();
   const update = () => { saveFilters(); rerender(); };
@@ -120,7 +121,8 @@ export function settingsPage({ data, rerender, roles = null, profileReports = nu
         ? el("p", {}, `Goal: ${goal.goal} observations per week, the Leader Board's goal for your role.`)
         : el("label", { className: "check" }, "Observations per Week",
           el("input", { type: "number", min: 1, max: 50, value: me.goal, style: "width:5em",
-            onChange: (e) => { const v = parseInt(e.target.value, 10); if (v > 0) { saveYou({ goal: v }); rerender(); } } }))) : null);
+            onChange: (e) => { const v = parseInt(e.target.value, 10); if (v > 0) { saveYou({ goal: v }); saveGoal?.(v); rerender(); } } }))) : null,
+    who.byPerson ? el("p", { className: "muted small" }, "Your goal is saved in Observation Hub, so it's the same in the app, and the Weekly Goal reminder in your Inbox uses it.") : null);
   // Signed in to Observation Hub: the roles on the user list.
   const rolesCard = roles ? el("section", { className: "card" },
     el("h3", {}, "Your Roles"),
@@ -131,7 +133,7 @@ export function settingsPage({ data, rerender, roles = null, profileReports = nu
   // Sign-in methods: email codes always; Google (and Apple, once set up) can be added.
   const methodsCard = roles ? el("section", { className: "card" }, el("h3", {}, "Sign-In Methods"), el("p", { className: "muted" }, "Loading…")) : null;
   if (methodsCard) fillSignInMethods(methodsCard, rerender);
-  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, profileReports);
+  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, inbox, profileReports);
 }
 
 async function fillSignInMethods(card, rerender) {
