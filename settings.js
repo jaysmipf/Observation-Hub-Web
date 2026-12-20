@@ -61,7 +61,7 @@ export function effectiveGoal(data) {
 
 // MARK: Settings page
 
-export function settingsPage({ data, rerender, roles = null }) {
+export function settingsPage({ data, rerender, roles = null, profileReports = null }) {
   const { settings } = data;
   const me = you();
   const update = () => { saveFilters(); rerender(); };
@@ -131,7 +131,7 @@ export function settingsPage({ data, rerender, roles = null }) {
   // Sign-in methods: email codes always; Google (and Apple, once set up) can be added.
   const methodsCard = roles ? el("section", { className: "card" }, el("h3", {}, "Sign-In Methods"), el("p", { className: "muted" }, "Loading…")) : null;
   if (methodsCard) fillSignInMethods(methodsCard, rerender);
-  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard);
+  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, profileReports);
 }
 
 async function fillSignInMethods(card, rerender) {

@@ -31,7 +31,8 @@ import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles 
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
-import { displayName } from "./names.js";
+import { displayName, firstLast } from "./names.js";
+import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
 import { supabase } from "./account.js";
 import { observationsPage, evaluationsPage, configureObservations } from "./observe.js";
 import { peoplePage } from "./people.js";
@@ -532,7 +533,7 @@ const pages = [
     render: () => districtSettingsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
-  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null }) },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport) }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
 
@@ -562,6 +563,9 @@ function render() {
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
+  // Profiles print with "Confidential" in each page's footer, like the app's profile PDFs.
+  document.body.classList.toggle("confidential", profileKinds.some((k) => k.key === page.key));
+  document.body.classList.toggle("page-margin-footer", printsMarginFooter);
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   const content = hasData || !page.usesFilters ? page.render() : emptyState();
   $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : []), content);
@@ -586,6 +590,78 @@ window.addEventListener("afterprint", () => {
   expandedForPrint = [];
   resizeCharts();
 });
+
+// MARK: Profile Reports (Settings)
+
+/// Chromium browsers (131 and later) print text in the page's bottom margin (an @page margin
+/// box), so Confidential sits under the content; other browsers get a line fixed at the foot of
+/// each page instead.
+const printsMarginFooter = (navigator.userAgentData?.brands ?? []).some((b) => /Chromium|Google Chrome|Microsoft Edge/.test(b.brand) && Number(b.version) >= 131);
+
+/// The profile kinds this person can open here (none in All Districts).
+function profileReportKinds() {
+  const shown = new Set(visiblePages().map((p) => p.key));
+  return profileKinds.filter((k) => shown.has(k.key));
+}
+
+function chooseProfileReport(kind) {
+  openProfileReportsDialog({ kind, data: state.data, view: state.view, onMake: (choice) => printProfiles(kind, choice) });
+}
+
+/// Lays out every chosen profile, one per printed page, then opens the print window (Save as
+/// PDF makes one combined PDF). Each profile is its page drawn with the export's dates and
+/// period; the person's own dates and view are put back as soon as they're drawn. Done (or
+/// opening any page) returns to Settings.
+async function printProfiles(kind, { range, grain, campus }) {
+  const page = pages.find((p) => p.key === kind.key);
+  const savedRange = filters.range;
+  const savedView = { ...state.view };
+  // The next frame (charts draw then), or a moment when frames are paused (a background tab).
+  const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()); setTimeout(resolve, 200); });
+  clearCharts();
+  const status = el("p", { className: "muted", role: "status" });
+  const printButton = el("button", { type: "button", hidden: true, onClick: () => window.print() }, "Export PDF…");
+  const done = el("button", { type: "button", className: "secondary", onClick: () => render() }, "Done");
+  const list = el("div", { className: "print-batch" });
+  $("page-title").textContent = kind.title;
+  $("print-button").hidden = true;
+  $("filter-bar").hidden = true;
+  $("page").replaceChildren(el("div", { className: "batch-toolbar" }, status, printButton, done), list);
+  document.body.classList.add("confidential");
+  let subjects = [];
+  try {
+    filters.range = range;
+    state.view.grain = grain;
+    subjects = profileSubjects(kind.key, state.data, campus);
+    const shownName = kind.key === "campusProfile" ? (name) => name : firstLast;
+    for (const [index, subject] of subjects.entries()) {
+      // Opening another page (or a sync redrawing this one) stops the export.
+      if (!list.isConnected) return;
+      status.textContent = `Preparing ${(index + 1).toLocaleString()} of ${subjects.length.toLocaleString()}…`;
+      filters.range = range;
+      state.view.grain = grain;
+      state.view[kind.viewKey] = subject.id;
+      list.append(printableProfile(kind, subject, page.render(), shownName));
+      // Restored between profiles so a redraw meanwhile shows the person's own page.
+      filters.range = savedRange;
+      Object.assign(state.view, savedView);
+      // Charts draw on the next frame, once their box is on the page.
+      await nextFrame();
+    }
+  } finally {
+    filters.range = savedRange;
+    for (const key of Object.keys(state.view)) if (!(key in savedView)) delete state.view[key];
+    Object.assign(state.view, savedView);
+  }
+  if (!list.isConnected) return;
+  const rangeName = dateChoices(state.data.settings, [...state.data.observations, ...state.data.ttess]).find((c) => c.key === range.kind)?.title
+    ?? (range.start && range.end ? `${range.start} to ${range.end}` : "All Dates");
+  $("filter-summary").textContent = [campus, rangeName, `Period: ${grain === "pmRoutine" ? "PM Routine" : grain[0].toUpperCase() + grain.slice(1)}`].filter(Boolean).join(" · ");
+  status.textContent = `${countText(kind, subjects.length)}, one per page. Choose Save as PDF in the print window.`;
+  printButton.hidden = false;
+  await nextFrame();
+  window.print();
+}
 
 /// Opens a teacher's profile (from a profile's Teachers table).
 function openTeacher(employeeID) {
