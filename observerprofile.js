@@ -13,7 +13,7 @@ import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { followThroughRows, cycleRecord } from "./cycles.js";
 import { hasEnough, scoreCounts, lookForBars, ttessSection, lowerFirst } from "./campusprofile.js";
-import { timeOfDayGrid, startHour } from "./timeofday.js";
+import { timeOfDayGrid, dayTimeExplanation } from "./timeofday.js";
 
 const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
@@ -24,7 +24,6 @@ export function observerAccess(data) {
   return { locked: access.canSeeObserverProfiles ? null : displayName(access.observer ?? ""), title: access.canSeeObserverProfiles ? "Observer Profile" : "My Profile" };
 }
 
-const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
 /// Items per Monday–Sunday week, for "Observations per Week".
 function perWeek(items) {
@@ -39,12 +38,6 @@ function perWeek(items) {
   const weeks = [];
   for (let week = keys[0]; keys.length && week <= keys.at(-1); week = addDays(new Date(week), 7).getTime()) weeks.push(week);
   return { labels: weeks.map((w) => new Date(w).toLocaleDateString(undefined, { month: "short", day: "numeric" })), values: weeks.map((w) => counts.get(w) ?? 0) };
-}
-
-function byWeekday(items) {
-  const counts = weekdays.map(() => 0);
-  for (const item of items) if (item.date && item.date.getDay() >= 1 && item.date.getDay() <= 5) counts[item.date.getDay() - 1] += 1;
-  return counts;
 }
 
 export function observerProfilePage({ data, view, setView, openTeacher }) {
@@ -137,10 +130,9 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
     page.append(el("div", { className: "card-grid two" },
       el("section", { className: "card" }, el("h3", {}, "Observations per Week"), barChart(weekly.labels, weekly.values, { label: "Observations" })),
       el("section", { className: "card" },
-        el("div", { className: "card-title" }, el("h3", {}, "When They Observe"),
-          info("How many of these observations began in each hour of each school day, darker for more, with each day's total. An observer who only visits at the same times sees only part of each teacher's day. Without begin times, it shows each day's count.")),
-        // Days and hours when the files have begin times; days alone otherwise.
-        mine.some((o) => startHour(o) != null) ? timeOfDayGrid(mine) : barChart(weekdays.map((d) => d.slice(0, 3)), byWeekday(mine), { label: "Observations" }))));
+        el("div", { className: "card-title" }, el("h3", {}, "Observations by Day and Time"),
+          info(`${dayTimeExplanation("observations")} An observer who only visits at the same times sees only part of each teacher's day.`)),
+        timeOfDayGrid(mine))));
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix"), info(`The share of 1s, 2s, 3s, and 4s this observer gave${comparison ? `, next to ${lowerFirst(comparison.label)}` : ""}.`)),
       ratingMixChart([{ name: "This Observer", counts: scoreCounts(mine) }, ...(comparison ? [{ name: comparison.label, counts: comparison.counts }] : [])], { label: "Score Mix" })));
@@ -171,7 +163,9 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
     const weekly = perWeek(evaluations);
     page.append(el("div", { className: "card-grid two" },
       el("section", { className: "card" }, el("h3", {}, "Evaluations per Week"), barChart(weekly.labels, weekly.values, { label: "Evaluations" })),
-      el("section", { className: "card" }, el("h3", {}, "When They Evaluate"), barChart(weekdays.map((d) => d.slice(0, 3)), byWeekday(evaluations), { label: "Evaluations" }))));
+      el("section", { className: "card" },
+        el("div", { className: "card-title" }, el("h3", {}, "Evaluations by Day and Time"), info(dayTimeExplanation("evaluations"))),
+        timeOfDayGrid(evaluations, "evaluations"))));
   }
 
   // Teachers they observed or evaluated

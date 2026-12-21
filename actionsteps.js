@@ -5,7 +5,8 @@
 
 import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { lookFors } from "./metrics.js";
-import { applyFilters, dateBounds } from "./filters.js";
+import { applyFilters, dateBounds, toggleValue } from "./filters.js";
+import { dayTimeGrid, dayTimeExplanation } from "./timeofday.js";
 import { clockMinutes } from "./datatable.js";
 import { guideSteps, aliases, environmentKeys, monitoringKeys } from "./guides.js";
 
@@ -39,11 +40,6 @@ export function categoryFor(stepName, overrides) {
 function categoryAverage(observation, category) {
   const values = lookFors.filter((l) => l.category === category).map((l) => observation.scores[l.name]).filter((v) => v != null);
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-}
-
-function hourLabel(hour) {
-  const h = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h} ${hour < 12 ? "AM" : "PM"}`;
 }
 
 export function actionStepsPage({ data, view, setView }) {
@@ -89,9 +85,6 @@ export function actionStepsPage({ data, view, setView }) {
       : el("p", { className: "muted" }, "No action steps in these filters.")));
 
   // Charts
-  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-  const byWeekday = weekdays.map(() => 0);
-  for (const a of assignments) if (a.date && a.date.getDay() >= 1 && a.date.getDay() <= 5) byWeekday[a.date.getDay() - 1] += 1;
   const monthKey = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   const months = [...new Set(assignments.filter((a) => a.date).map((a) => monthKey(a.date)))].sort((a, b) => a - b);
   const monthLabels = months.map((m) => new Date(m).toLocaleDateString(undefined, { month: "short", year: "numeric" }));
@@ -109,16 +102,15 @@ export function actionStepsPage({ data, view, setView }) {
   });
   const subjects = [...assignments.reduce((m, a) => m.set(a.subject, (m.get(a.subject) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const grid = el("div", { className: "card-grid" },
-    card("By Day of Week", barChart(weekdays, byWeekday, { label: "Action Steps" })),
     card("By Month and Phase", stacked("By Month and Phase", phases, (a) => a.phase)),
     card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category)),
     card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps" })));
-  const hours = assignments.map((a) => a.hour).filter((h) => h != null);
-  if (hours.length) {
-    const keys = [...new Set(hours)].sort((a, b) => a - b);
-    grid.append(card("By Time of Day", barChart(keys.map(hourLabel), keys.map((h) => hours.filter((x) => x === h).length), { label: "Action Steps" })));
-  }
   page.append(grid);
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "By Day and Time"),
+      info(`${dayTimeExplanation("action steps", "were assigned")} Click a day to filter to it.`)),
+    dayTimeGrid(assignments.filter((a) => a.date).map((a) => ({ date: a.date, hour: a.hour })), "action steps",
+      (day) => { toggleValue("weekday", day); setView({}); })));
 
   // Did the action step work? Follow-ups and typical changes come from every date.
   const bounds = dateBounds(settings);

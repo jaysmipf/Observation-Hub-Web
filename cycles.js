@@ -6,6 +6,7 @@ import { el, displayDate, tile, headline, card, info, table, barChart, chartBox,
 import { networkDays, holidayDays, holidaysFor, routinePeriods } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
+import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
 import { actionRequiredCard, openCycle } from "./cycledetail.js";
 
 /// Who a cycle is assigned to, by name: "Not Assigned", or "Someone Else" when this browser
@@ -251,10 +252,8 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     for (const r of records) map.set(r[key] || notSet, (map.get(r[key] || notSet) ?? 0) + 1);
     return map;
   };
-  const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const weekdayCounts = weekdays.map(() => 0);
-  for (const r of records) if (r.observationDate) weekdayCounts[(r.observationDate.getDay() + 6) % 7] += 1;
-  const shownDays = weekdays.map((d, i) => [d, weekdayCounts[i]]).filter(([, c], i) => c > 0 || i < 5);
+  // Each cycle's hour from its observation (Observation Hub cycles), looked up once.
+  const hourByObservation = new Map(data.observations.map((o) => [o.id, startHour(o)]));
   const subjects = [...byKey("subject")].sort((a, b) => b[1] - a[1]);
   const grades = [...byKey("grade")];
   const months = new Map();
@@ -274,7 +273,6 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         info(statuses.map((s) => `${s.key}: ${s.help}.`).join(" "))),
       donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
-    card("By Day of Week", barChart(shownDays.map(([d]) => d.slice(0, 3)), shownDays.map(([, c]) => c), { label: "Feedback Cycles" })),
     card("Status by Month", chartBox({
       label: "Status by Month",
       chart: {
@@ -288,6 +286,12 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     })),
     card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Feedback Cycles" })),
     grades.some(([g]) => g !== notSet) ? card("By Grade Level", barChart(grades.map(([g]) => g), grades.map(([, c]) => c), { label: "Feedback Cycles" })) : null));
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "By Day and Time"),
+      info(`${dayTimeExplanation("feedback cycles", "began (by their observation)")} Click a day to filter to it.`)),
+    dayTimeGrid(records.filter((r) => r.observationDate)
+      .map((r) => ({ date: r.observationDate, hour: hourByObservation.get(r.cycle?.observationID) ?? null })), "feedback cycles",
+    (day) => setView({ cycleWeekday: view.cycleWeekday === day ? "" : day }))));
 
   // Waiting on feedback or follow-up
   const days = (start, end) => (start && end ? Math.max(networkDays(start, end, holidays) - 1, 0) : null);
