@@ -3,7 +3,7 @@
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
 import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
-import { networkDays, holidayDays, holidaysFor, routinePeriods } from "./metrics.js";
+import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
@@ -27,13 +27,21 @@ const addedPageFilters = new Set();
 let listSearch = "";
 let openOnly = false;
 
-export const statuses = [
-  { key: "In Progress", help: "Waiting for feedback, within 2 school days of the observation" },
-  { key: "Feedback Delayed", help: "No feedback 2 or more school days after the observation" },
-  { key: "Assigned", help: "Feedback given; follow-up within 2 school days" },
-  { key: "Follow-Up Delayed", help: "No follow-up 2 or more school days after the feedback" },
-  { key: "Complete", help: "Feedback given and followed up" },
-];
+export const statuses = ["In Progress", "Feedback Delayed", "Assigned", "Follow-Up Delayed", "Complete"].map((key) => ({ key }));
+
+/// What a status means, with the district's timing (the app's CoachingStatus.explanation). In All
+/// Districts whose districts differ, "the school days the district allows" stands in for the number.
+export function statusHelp(key, timing = sharedCycleTiming()) {
+  const feedback = timing ? `within ${schoolDaysLabel(timing.feedbackDays)} of the observation` : "within the school days the district allows after the observation";
+  const followUp = timing ? `within ${schoolDaysLabel(timing.followUpDays)} of the feedback` : "within the school days the district allows after the feedback";
+  switch (key) {
+    case "In Progress": return `Waiting for feedback, which is due ${feedback}`;
+    case "Feedback Delayed": return `No feedback ${feedback}`;
+    case "Assigned": return `Feedback given; the follow-up is due ${followUp}`;
+    case "Follow-Up Delayed": return `No follow-up ${followUp}`;
+    default: return "Feedback given and followed up";
+  }
+}
 
 /// A status's chart color, like the app's CoachingStatus.chartColor, from the bright chart series:
 /// In Progress the chart blue, Assigned sky, Feedback Delayed raspberry, Follow-Up Delayed purple,
@@ -78,15 +86,16 @@ export function cycleRecord(raw, settings) {
 }
 
 /// The sheet's formula: Complete with a follow-up date; Feedback Delayed when feedback hasn't
-/// happened 2+ school days after the observation; Follow-Up Delayed 2+ school days after
-/// feedback; otherwise Assigned (feedback given) or In Progress.
+/// happened the district's school days (2 unless changed) after the observation; Follow-Up Delayed
+/// the same after the feedback; otherwise Assigned (feedback given) or In Progress.
 export function cycleStatus(record, allHolidays, today = new Date()) {
   const holidays = holidaysFor(record.campus, allHolidays);
   if (record.followUpDate) return "Complete";
   // Cycles are made from observations, so a date is always there; without one, no delay is counted.
   if (!record.observationDate) return record.feedbackDate ? "Assigned" : "In Progress";
-  if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= 2) return "Feedback Delayed";
-  if (record.feedbackDate && networkDays(record.feedbackDate, today, holidays) - 1 >= 2) return "Follow-Up Delayed";
+  const timing = cycleTimingFor(record.campus);
+  if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= timing.feedbackDays) return "Feedback Delayed";
+  if (record.feedbackDate && networkDays(record.feedbackDate, today, holidays) - 1 >= timing.followUpDays) return "Follow-Up Delayed";
   return record.feedbackDate ? "Assigned" : "In Progress";
 }
 
@@ -237,7 +246,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
 
   page.append(el("div", { className: "headline-row" },
     headline("Delayed", delayed.toLocaleString(), {
-      caption: "Feedback or follow-up waiting longer than 2 school days",
+      caption: delayedAlert(),
       alert: delayed > 0 ? { kind: "late", text: "Needs attention" } : null,
     }),
     el("div", { className: "tiles" },
@@ -270,7 +279,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
-        info(statuses.map((s) => `${s.key}: ${s.help}.`).join(" "))),
+        info(statuses.map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" "))),
       donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("Status by Month", chartBox({

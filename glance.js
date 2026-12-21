@@ -3,7 +3,7 @@
 // chosen). Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert } from "./metrics.js";
 import { applyFilters, filters, rangeTitle } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
@@ -141,7 +141,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       const statuses = records.map((r) => cycleStatus(r, holidays));
       const delayed = statuses.filter((x) => x.endsWith("Delayed")).length;
       const complete = statuses.filter((x) => x === "Complete").length / records.length;
-      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or follow up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${Math.round(complete * 100)}% complete`, alert: delayed > 0 ? { kind: "late", text: "Waiting longer than 2 school days" } : null };
+      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${Math.round(complete * 100)}% complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
     },
     ttessTrends: () => {
       if (!scopedTTESS.length) return { value: "–", caption: `No T-TESS evaluations ${s.name}` };

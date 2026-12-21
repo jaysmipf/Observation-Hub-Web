@@ -6,7 +6,7 @@
 // out when empty.
 
 import { el, card, info } from "./ui.js";
-import { routinePeriods, observationMetrics, startOfDay, addDays } from "./metrics.js";
+import { routinePeriods, observationMetrics, startOfDay, addDays, readCycleTiming, schoolDaysLabel } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
 import { presets, readableHex, tint } from "./theme.js";
@@ -19,6 +19,7 @@ const panes = [
   { key: "campuses", title: "Campuses" },
   { key: "leaders", title: "Campus Leaders" },
   { key: "calendar", title: "School Calendar" },
+  { key: "feedbackCycles", title: "Feedback Cycles" },
   { key: "dataRules", title: "Data Rules" },
   { key: "actionSteps", title: "Action Step Mapping" },
 ];
@@ -94,6 +95,7 @@ export function districtSettingsPage({ supabase, district, data, changed, sample
     else if (pane === "actionSteps") host.replaceChildren(actionStepsPane({ data, raw, update }));
     else if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
     else if (pane === "calendar") host.replaceChildren(calendarPane({ data, raw, update }));
+    else if (pane === "feedbackCycles") host.replaceChildren(feedbackCyclesPane({ raw, update }));
     else host.replaceChildren(dataRulesPane({ data, raw, update }));
   }
 
@@ -302,7 +304,7 @@ function calendarPane({ data, raw, update }) {
       holidayRows.length ? el("ul", { className: "settings-list" }, holidayRows) : el("p", { className: "muted" }, "No holidays yet."),
       el("div", { className: "settings-add" }, holidayName, el("span", { className: "muted small" }, "First day off"), holidayStart,
         el("span", { className: "muted small" }, "Last day off (a break)"), holidayEnd, addHoliday),
-      footer("Days off aren't counted as school days in the feedback cycle statuses (Feedback Delayed, Follow-Up Delayed), feedback cycle timing, and Document Status timing. Leave the last day blank for a single day.")),
+      footer("Days off aren't counted as school days in feedback cycle statuses (Feedback Delayed, Follow-Up Delayed), feedback cycle timing, and Document Status timing. Leave the last day blank for a single day.")),
     el("section", { className: "card" }, el("h3", {}, "Performance Management Routines"),
       routineRows.length ? el("ul", { className: "settings-list" }, routineRows) : el("p", { className: "muted" }, "No Performance Management Routines yet."),
       el("div", { className: "settings-add" }, routineName, el("span", { className: "muted small" }, "Ends on"), routineEnd, addRoutine),
@@ -418,6 +420,27 @@ function dataRulesPane({ data, raw, update }) {
       el("div", { className: "settings-add" }, original, shownAs, add),
       footer("All-caps and lowercase names are capitalized automatically. Add a correction for a misspelling or preferred name; only how it's shown changes. Keep the \"Last, First\" order; cards that show \"First Last\" flip it.")));
   return wrap;
+}
+
+// MARK: Feedback Cycles
+
+/// The app's Settings › Feedback Cycles: school days feedback and the follow-up each get before a
+/// cycle is Feedback Delayed / Follow-Up Delayed. Saved as `cycleTiming` (both keys always written,
+/// like the app), and removed while both are the standard 2.
+function feedbackCyclesPane({ raw, update }) {
+  const timing = readCycleTiming(raw.cycleTiming);
+  const save = (key, days) => update("cycleTiming", (current) => {
+    const next = { ...readCycleTiming(current), [key]: days };
+    return next.feedbackDays === 2 && next.followUpDays === 2 ? undefined : next;
+  });
+  const picker = (label, key) => el("select", { "aria-label": label, onChange: (e) => save(key, Number(e.target.value)) },
+    Array.from({ length: 10 }, (_, i) => i + 1).map((n) => el("option", { value: String(n), selected: timing[key] === n }, schoolDaysLabel(n))));
+  const standard = timing.feedbackDays === 2 && timing.followUpDays === 2;
+  return el("section", { className: "card" }, el("h3", {}, "School Days Allowed"),
+    row("Feedback", picker("Feedback: school days allowed", "feedbackDays")),
+    row("Follow-Up", picker("Follow-up: school days allowed", "followUpDays")),
+    standard ? null : row("", el("button", { type: "button", className: "link", onClick: () => update("cycleTiming", () => undefined) }, "Use the Standard 2 School Days")),
+    footer("Feedback is due this many school days after the observation, and the follow-up this many after the feedback. After that, the cycle shows as Feedback Delayed or Follow-Up Delayed, and its observer and assignee get an Inbox message the next school day. Weekends and the holidays and breaks in the School Calendar don't count. A change applies to every cycle right away, including earlier ones; messages already sent stay in the Inbox."));
 }
 
 // MARK: District

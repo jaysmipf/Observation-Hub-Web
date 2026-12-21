@@ -202,6 +202,35 @@ export function holidaysFor(campus, fallback) {
   return campusHolidays.get(campus) ?? fallback;
 }
 
+// MARK: Feedback cycle timing
+
+/// School days feedback and the follow-up each get before a cycle is delayed (the app's
+/// CycleTiming, setting `cycleTiming`): 1–10 each, 2 when missing or unreadable.
+export function readCycleTiming(value) {
+  const days = (v) => (Number.isInteger(v) && v >= 1 && v <= 10 ? v : 2);
+  const object = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return { feedbackDays: days(object.feedbackDays), followUpDays: days(object.followUpDays) };
+}
+
+/// The open district's timing (in All Districts, the one every district shares, or null when they
+/// differ) and, in All Districts, each campus's own district's (set by buildData), like the app's SchoolCalendar.
+let sharedTiming = readCycleTiming(null);
+let campusTiming = new Map();
+export function setCycleTiming(shared, byCampus = new Map()) { sharedTiming = shared; campusTiming = byCampus; }
+export function cycleTimingFor(campus) { return campusTiming.get(campus) ?? sharedTiming ?? readCycleTiming(null); }
+export function sharedCycleTiming() { return sharedTiming; }
+
+/// "1 school day", "3 school days".
+export const schoolDaysLabel = (days) => (days === 1 ? "1 school day" : `${days} school days`);
+
+/// "Waiting longer than 2 school days", for the Delayed alerts (CoachingStatus.delayedAlert).
+export function delayedAlert() {
+  const timing = sharedTiming;
+  if (!timing) return "Waiting longer than the district allows";
+  if (timing.feedbackDays === timing.followUpDays) return `Waiting longer than ${schoolDaysLabel(timing.feedbackDays)}`;
+  return `Waiting longer than ${timing.feedbackDays} school days for feedback or ${timing.followUpDays} for a follow-up`;
+}
+
 /// Each day off from Holidays & Breaks, as start-of-day times. In All Districts, the days every
 /// district is off (for counts that span districts, like a week's school days).
 export function holidayDays(settings) {

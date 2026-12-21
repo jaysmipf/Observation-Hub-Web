@@ -3,7 +3,7 @@
 // pages read.
 
 import { rawName, displayName, setNameCorrections } from "./names.js";
-import { holidayDays, setCampusHolidays } from "./metrics.js";
+import { holidayDays, setCampusHolidays, readCycleTiming, setCycleTiming } from "./metrics.js";
 
 // MARK: Browser cache
 
@@ -124,6 +124,7 @@ export function buildData(cache, districtChoice = "all") {
   const settings = isAllDistricts ? combinedSettings(copiesByDistrict, named) : mergeSettings([...copiesByDistrict.values()].flat());
   setNameCorrections(settings.nameCorrections);
   const campusHolidays = new Map();
+  const campusTiming = new Map();
   const districtByCampus = {};
   const ownDistricts = new Set();
 
@@ -138,6 +139,7 @@ export function buildData(cache, districtChoice = "all") {
       const shown = named(campus, id);
       districtByCampus[shown] = districtName(id);
       if (settings.holidaysByDistrict?.has(id)) campusHolidays.set(shown, settings.holidaysByDistrict.get(id));
+      if (settings.timingByDistrict?.has(id)) campusTiming.set(shown, settings.timingByDistrict.get(id));
       return shown;
     };
     for (const [name, record] of Object.entries(zone.records)) {
@@ -176,6 +178,7 @@ export function buildData(cache, districtChoice = "all") {
     if (zone.own && keep) ownDistricts.add(id);
   }
   setCampusHolidays(campusHolidays);
+  setCycleTiming(settings.cycleTiming, campusTiming);
   if (isAllDistricts) settings.districtByCampus = districtByCampus;
   // The admin viewing their own district sees every observer's profile.
   const ownsDistrict = !isAllDistricts && ownDistricts.size > 0;
@@ -242,12 +245,17 @@ function combinedSettings(copiesByDistrict, named) {
   all.gradeBands = {};
   all.teacherAliases = {};
   all.holidaysByDistrict = new Map();
+  // Each district's feedback cycle timing; text names a number only when they all agree.
+  all.timingByDistrict = new Map();
+  const timings = new Set();
   let everyoneOff = null;
   let starts = [];
   for (const [id, copies] of copiesByDistrict) {
     const own = mergeSettings(copies);
     const days = holidayDays(own);
     all.holidaysByDistrict.set(id, days);
+    all.timingByDistrict.set(id, own.cycleTiming);
+    timings.add(`${own.cycleTiming.feedbackDays}/${own.cycleTiming.followUpDays}`);
     everyoneOff = everyoneOff == null ? new Set(days) : new Set([...everyoneOff].filter((day) => days.has(day)));
     for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id) });
     for (const [campus, band] of Object.entries(own.gradeBands)) all.gradeBands[named(campus, id).toLowerCase()] = band;
@@ -259,6 +267,7 @@ function combinedSettings(copiesByDistrict, named) {
     if (own.schoolYearStart) starts.push(own.schoolYearStart);
   }
   all.holidaySet = everyoneOff ?? new Set();
+  all.cycleTiming = timings.size <= 1 ? (all.timingByDistrict.values().next().value ?? readCycleTiming(null)) : null;
   all.schoolYearStart = starts.length ? new Date(Math.min(...starts)) : null;
   return all;
 }
@@ -370,6 +379,8 @@ function mergeSettings(copies) {
     if (merged.routines.length === 0 && copy.routines?.length) merged.routines = copy.routines;
     if (merged.pastSchoolYears.length === 0 && copy.pastSchoolYears?.length) merged.pastSchoolYears = copy.pastSchoolYears;
   }
+  // School days before a feedback cycle is delayed (Settings › Feedback Cycles in the app).
+  merged.cycleTiming = readCycleTiming(copies.find((c) => c?.cycleTiming != null)?.cycleTiming);
   return merged;
 }
 

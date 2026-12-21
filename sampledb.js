@@ -187,9 +187,12 @@ function seedMessages() {
 
   // Nudges, like the database's daily ones: your cycles delayed more than a school day (five newest).
   const today = new Date();
+  // The sample's feedback cycle timing (District Settings › Feedback Cycles), 2 each unless changed.
+  const timing = find("district_settings", "sample")?.settings?.cycleTiming ?? {};
+  const allowed = (v) => (Number.isInteger(v) && v >= 1 && v <= 10 ? v : 2);
   Object.values(base.feedback_cycles)
     .filter((c) => !c.follow_up_on && (c.assigned_to === mine || c.observer_person_id === mine))
-    .filter((c) => weekdaysAfter(c.feedback_on ?? c.observed_on, today) >= 3)
+    .filter((c) => weekdaysAfter(c.feedback_on ?? c.observed_on, today) > allowed(c.feedback_on ? timing.followUpDays : timing.feedbackDays))
     .sort((a, b) => (b.observed_on ?? "").localeCompare(a.observed_on ?? "")).slice(0, 5)
     .forEach((cycle, index) => {
       const observation = base.observations[cycle.observation_id];
