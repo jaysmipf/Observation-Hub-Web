@@ -137,7 +137,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
       const records = data.cycles.map((raw) => cycleRecord(raw, settings))
         .filter((r) => (!campuses || campuses.has(r.campus)) && s.contains(r.observationDate));
-      if (!records.length) return { value: "–", caption: "No feedback cycle records for these filters" };
+      if (!records.length) return { value: "–", caption: "No feedback cycles for these filters" };
       const statuses = records.map((r) => cycleStatus(r, holidays));
       const delayed = statuses.filter((x) => x.endsWith("Delayed")).length;
       const complete = statuses.filter((x) => x === "Complete").length / records.length;

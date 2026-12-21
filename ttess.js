@@ -264,7 +264,7 @@ export function ttessDimensionsPage({ data, view, setView }) {
   const all = ttessMetrics(evaluations);
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const page = el("div", {}, periodBar(grain, null, null, setView, routines.length > 0,
-    `Charts show one point per ${noun(grain)}. Biggest Change compares the latest ${noun(grain)} with the one before. Everything else, including Rating Distribution and By Teacher Group, covers every date in the filters.`));
+    `Charts show one point per ${noun(grain)}. Biggest Change compares the latest ${noun(grain)} with the one before. Everything else, including Rating Distribution and Dimensions by Teacher Group, covers every date in the filters.`));
 
   // Tiles
   const averages = dimensionList.filter((d) => all.dimensionAverages[d.code] != null)
@@ -296,7 +296,7 @@ export function ttessDimensionsPage({ data, view, setView }) {
 
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rating Distribution"),
-      info("The share of each rating, Improvement Needed to Distinguished, in each dimension. Hover for each rating's percentage and count.")),
+      info("The share of each rating, Improvement Needed to Distinguished, in each dimension. Hover for each rating's share and count.")),
     dateSpan(evaluations),
     ratingMixChart(dimensionList.map((d) => ({ name: d.title, counts: all.distribution[d.code] })), { label: "Rating Distribution", ratingNames })));
 

@@ -304,7 +304,7 @@ function calendarPane({ data, raw, update }) {
       holidayRows.length ? el("ul", { className: "settings-list" }, holidayRows) : el("p", { className: "muted" }, "No holidays yet."),
       el("div", { className: "settings-add" }, holidayName, el("span", { className: "muted small" }, "First day off"), holidayStart,
         el("span", { className: "muted small" }, "Last day off (a break)"), holidayEnd, addHoliday),
-      footer("Days off aren't counted as school days in feedback cycle statuses (Feedback Delayed, Follow-Up Delayed), feedback cycle timing, and Document Status timing. Leave the last day blank for a single day.")),
+      footer("Days off don't count as school days in feedback cycle statuses (Feedback Delayed, Follow-Up Delayed) and timing, This Week's visits due, and Document Status timing. Leave the last day blank for a single day.")),
     el("section", { className: "card" }, el("h3", {}, "Performance Management Routines"),
       routineRows.length ? el("ul", { className: "settings-list" }, routineRows) : el("p", { className: "muted" }, "No Performance Management Routines yet."),
       el("div", { className: "settings-add" }, routineName, el("span", { className: "muted small" }, "Ends on"), routineEnd, addRoutine),

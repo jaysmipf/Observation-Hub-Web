@@ -84,7 +84,7 @@ export function teacherGrowthPage({ data, view, setView, openTeacher, canOpenTea
         }, title))),
       menu(`Observations per ${grainInfo.title}`, minimum, [1, 2, 3].map((n) => [n, `${n}+ per ${noun}`]),
         (value) => { storage.setItem(minimumKey, String(value)); rerender(); }),
-      info(`Each teacher's average in each ${noun} they were observed, comparing their latest ${noun} with the one before.`)));
+      info(`Each teacher's average in each ${noun} in which they were observed, comparing their latest ${noun} with the one before.`)));
 
   page.append(el("div", { className: "headline-row" },
     headline("Trending Down", falling.length.toLocaleString(),
@@ -270,7 +270,7 @@ export function observerCalibrationPage({ data, view, setView }) {
     el("div", { className: "card-title" }, el("h3", {}, "Farthest from Everyone"),
       info(usesTTESS
         ? "The 10 observers whose average T-TESS rating is highest above everyone's, and the 10 lowest below it."
-        : "The 10 observers whose averages are highest above everyone's average, and the 10 lowest below it. Bars to the right score higher than everyone; bars to the left score lower.")),
+        : "The 10 observers whose averages are highest above everyone's average, and the 10 lowest below it. Bars to the right are observers who score higher than everyone's average; bars to the left, lower.")),
     farthestChart(rows, noun)));
 
   if (usesTTESS && rows.length) {

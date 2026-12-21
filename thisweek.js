@@ -184,7 +184,7 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   const overdue = shown.filter((v) => v.status === "Overdue").length;
   page.append(el("div", { className: "tiles" },
     tile("Visits Due", due ? needed.length.toLocaleString() : "–", { caption: overdue ? `${overdue.toLocaleString()} overdue` : "Through Sunday" }),
-    tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from yours" }),
+    tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
     tile("Not Released", waiting.length.toLocaleString(), { caption: "Your submitted observations" }),
     tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" })));
 

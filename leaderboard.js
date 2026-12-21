@@ -51,7 +51,7 @@ export function leaderBoardPage({ data, view, setView }) {
   page.append(el("p", { className: "caption-line" }, `${board.label}${hidesSome ? " · Other campuses show only their rank." : ""}`));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rankings"), picker,
-      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${hidesSome ? "Other campuses show only their rank (their numbers are for people with Leader Board Numbers on); your campuses show their leaders and counts." : "Campuses whose observations you see show their leaders."} The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
+      info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${hidesSome ? "Other campuses show only their rank (their numbers are shown only to people with Leader Board Numbers turned on); your campuses show their leaders and counts." : "Campuses whose observations you see show their leaders."} The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
     el("div", { className: "board" }, board.campuses.map((entry) => {
       const mine = own.has(entry.campus);
       const shown = numbersFor(entry.campus);

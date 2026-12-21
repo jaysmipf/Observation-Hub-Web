@@ -241,7 +241,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   if (stuck.length) {
     const people = new Set(stuck.map((r) => String(r.cycle.assignedTo).toLowerCase())).size;
     page.append(el("section", { className: "card notice" },
-      el("p", {}, `${stuck.length.toLocaleString()} open ${stuck.length === 1 ? "cycle is" : "cycles are"} assigned to ${people === 1 ? "someone who" : `${people.toLocaleString()} people who`} can't sign in yet. Add their emails on People, or reassign them.`)));
+      el("p", {}, `${stuck.length.toLocaleString()} open ${stuck.length === 1 ? "cycle is" : "cycles are"} assigned to ${people === 1 ? "someone who" : `${people.toLocaleString()} people who`} can't sign in yet. Give them access on People, or reassign the cycles.`)));
   }
 
   page.append(el("div", { className: "headline-row" },
@@ -297,7 +297,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     grades.some(([g]) => g !== notSet) ? card("By Grade Level", barChart(grades.map(([g]) => g), grades.map(([, c]) => c), { label: "Feedback Cycles" })) : null));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "By Day and Time"),
-      info(`${dayTimeExplanation("feedback cycles", "began (by their observation)")} Click a day to filter to it.`)),
+      info(`${dayTimeExplanation("feedback cycles' observations", "began")} Click a day to filter to it.`)),
     dayTimeGrid(records.filter((r) => r.observationDate)
       .map((r) => ({ date: r.observationDate, hour: hourByObservation.get(r.cycle?.observationID) ?? null })), "feedback cycles",
     (day) => setView({ cycleWeekday: view.cycleWeekday === day ? "" : day }))));
@@ -309,7 +309,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Waiting on Feedback or Follow-Up"),
-      info("Feedback Delayed and Follow-Up Delayed records, longest wait first. School days don't count weekends or holidays.")),
+      info("Feedback Delayed and Follow-Up Delayed cycles, longest wait first. School days don't count weekends or holidays.")),
     waiting.length
       ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Waiting On" }, { title: "School Days", numeric: true }],
         waiting.map(({ r, waited }) => ({
@@ -338,7 +338,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   page.append(el("div", { className: "card-grid two" },
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Timing by Observer"),
-        info("Median school days from the observation to feedback, and from feedback to the follow-up. Half of records took less time and half took more.")),
+        info("Median school days from the observation to feedback, and from feedback to the follow-up. Half of cycles took less time and half took more.")),
       timing("observer", "Observer")),
     el("section", { className: "card" }, el("h3", {}, "Timing by Campus"), timing("campus", "Campus"))));
 

@@ -28,7 +28,7 @@ export function lookForsPage({ data, view, setView }) {
 
   const page = el("div", {},
     periodBar(grain, null, null, setView, routines.length > 0,
-      `Charts show one point per ${nounPlural}. Biggest Change compares the latest ${nounPlural} with the one before. Everything else, including the distributions and By Teacher Group, covers every date in the filters.`),
+      `Charts show one point per ${nounPlural}. Biggest Change compares the latest ${nounPlural} with the one before. Everything else, including the distributions and Look-Fors by Teacher Group, covers every date in the filters.`),
     tiles(observations, periods, grain));
 
   // Count and category averages side by side

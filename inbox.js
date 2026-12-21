@@ -75,7 +75,7 @@ export function inboxPage({ data, rerender, header = null, openPage = null }) {
     } }, "Mark All as Read")));
   if (!messages.length) {
     page.append(el("section", { className: "card" }, el("h3", {}, "No Messages"),
-      el("p", { className: "muted" }, "Messages arrive here when an observation of you is released, or someone assigns you a follow-up.")));
+      el("p", { className: "muted" }, "New messages arrive here, such as when an observation of you is released, someone assigns you a follow-up, or a reminder is due.")));
     return page;
   }
   page.append(el("section", { className: "card inbox" }, el("ul", { className: "inbox-list" }, messages.map((m) => {
@@ -226,7 +226,7 @@ export function inboxSettingsCard() {
               status.textContent = `Couldn't save your choice. ${error.message ?? ""}`;
             }
           } })))),
-      el("p", { className: "muted small" }, note ?? "Reminders arrive in your Inbox here and in the app. They follow your weekly goal in Your Name and Goal."),
+      el("p", { className: "muted small" }, note ?? "Reminders arrive in your Inbox here and in the app. The Weekly Goal reminder uses your weekly goal in Your Name and Goal."),
       status);
     card.replaceChildren(el("h3", {}, "Inbox"), reminders, always,
       el("p", { className: "muted small" }, "Nothing is emailed or sent as a notification: messages wait in your Inbox."));

@@ -150,7 +150,7 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
           top.map(([name, count]) => ({ cells: [name, count.toLocaleString(), format.percent(count / mine.length)], sort: [name, count, count] })))
           : el("p", { className: "muted" }, "No action steps assigned in these dates.")),
       el("section", { className: "card" },
-        el("div", { className: "card-title" }, el("h3", {}, "Feedback Follow-Through"), info("Whether this observer's observations reached teachers, and the status of their feedback cycle records.")),
+        el("div", { className: "card-title" }, el("h3", {}, "Feedback Follow-Through"), info("Whether this observer's observations reached teachers, and where their feedback cycles stand.")),
         followThrough.length ? table([{ title: "Status" }, { title: "Count", numeric: true }, { title: "Share", numeric: true }], followThrough)
           : el("p", { className: "muted" }, "Nothing to show yet."))));
   }

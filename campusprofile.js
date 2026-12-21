@@ -108,7 +108,7 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
     if (followThrough.length) {
       page.append(el("section", { className: "card" },
         el("div", { className: "card-title" }, el("h3", {}, "Feedback Follow-Through"),
-          info("Whether this campus's observations reached teachers (Document Status), and the status of its feedback cycle records.")),
+          info("Whether this campus's observations reached teachers (Document Status), and where its feedback cycles stand.")),
         table([{ title: "Status" }, { title: "Count", numeric: true }, { title: "Share", numeric: true }], followThrough)));
     }
 

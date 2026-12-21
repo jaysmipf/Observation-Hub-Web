@@ -56,7 +56,7 @@ const observationScopes = {
   mine: ["Mine", "Observations you did, with your drafts."],
   followUps: ["My Follow-Ups", "Observations whose feedback cycle is assigned to you and isn't complete."],
   notReleased: ["Not Released", "Observations the teacher can't see yet."],
-  delayed: ["Delayed", "Feedback or follow-up running late."],
+  delayed: ["Delayed", "Observations whose feedback or follow-up is late."],
   classroom: ["Your Classroom", "Observations of your classroom, once released."],
 };
 const evaluationScopes = {
