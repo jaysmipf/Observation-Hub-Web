@@ -187,11 +187,13 @@ function metricsTable(observations, settings, view, setView) {
     { title: "% With Action Step", numeric: true }, { title: "Look-Fors per Observation", numeric: true });
   // Clicking a group filters to it (a filter exists for every Group By but Grade Band).
   const canFilter = dimensions.some((d) => d.key === grouping.key);
-  const rows = [...(view.tableExpanded ? names.map((name) => ({
+  // Every group is in the table; while it's collapsed they show only on paper (and in Export CSV).
+  const rows = [...names.map((name) => ({
+    printOnly: !view.tableExpanded,
     ...row(name, groups.get(name)),
     onSelect: canFilter ? () => { toggleValue(grouping.key, name); setView({}); } : null,
     hint: `Filter to ${name}`,
-  })) : []), row("Grand Total", observations, true)];
+  })), row("Grand Total", observations, true)];
 
   const picker = el("select", { "aria-label": "Group By", onChange: (event) => setView({ grouping: event.target.value }) },
     availableGroupings(settings).map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
@@ -201,7 +203,7 @@ function metricsTable(observations, settings, view, setView) {
       el("label", { className: "check" }, "Group By", picker),
       info(`${highQualityHelp} ${actionStepHelp}`)),
     table(columns, rows, { limit: null }),
-    el("button", { type: "button", className: "link", onClick: () => setView({ tableExpanded: !view.tableExpanded }) },
+    el("button", { type: "button", className: "link print-hidden", onClick: () => setView({ tableExpanded: !view.tableExpanded }) },
       view.tableExpanded ? "Show Grand Total Only" : `Show All ${names.length.toLocaleString()} ${names.length === 1 ? grouping.title : grouping.plural}`));
 }
 

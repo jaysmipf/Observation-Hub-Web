@@ -5,7 +5,8 @@
 import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
-import { el, clearCharts, resizeCharts } from "./ui.js";
+import { el, clearCharts, prepareForPrint, restoreAfterPrint } from "./ui.js";
+import { addCardActions } from "./exports.js";
 import { setDistrictColors } from "./theme.js";
 import { trendsPage } from "./trends.js";
 import { lookForsPage } from "./lookfors.js";
@@ -600,13 +601,16 @@ function allowedByShares(key) {
   return pageAllowed(key, currentAccess());
 }
 
+/// Dashboards with something to export; not Settings, Help, People, or lists.
+const isExportable = (page) => (page.usesFilters || page.key === "leaderBoard") && !["myObservations", "evaluations"].includes(page.key);
+
 function render() {
   if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   $("page-title").textContent = page.title;
   // Every dashboard prints (or saves as a PDF), like the app's Export PDF; not Settings, Help, People, or lists.
-  $("print-button").hidden = !(page.usesFilters || page.key === "leaderBoard") || ["myObservations", "evaluations"].includes(page.key);
+  $("print-button").hidden = !isExportable(page);
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
@@ -616,26 +620,29 @@ function render() {
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   const content = hasData || !page.usesFilters ? page.render() : emptyState();
   $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : []), content);
+  // Export CSV and Copy as Image on each dashboard card.
+  if (isExportable(page)) addCardActions($("page"), page.title);
 }
 
 // MARK: Printing (Export PDF)
 
 /// Before printing: a header with the district and date, every collapsed table opened (exports
 /// include every row, like the app), and charts redrawn at the printed width. Put back afterward.
-let expandedForPrint = [];
+$("print-button").append(icon("file-down", 18));
 $("print-button").addEventListener("click", () => window.print());
 window.addEventListener("beforeprint", () => {
   const district = $("district-select").hidden ? $("district-name").textContent : $("district-select").selectedOptions[0]?.textContent;
   const printed = new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
   $("print-header").textContent = [district, `Printed ${printed}`].filter(Boolean).join(" · ");
-  expandedForPrint = [...$("page").querySelectorAll("button.show-all[aria-expanded='false']")];
-  for (const button of expandedForPrint) button.click();
-  resizeCharts({ printing: true });
+  // The Data Tables are wide: landscape pages (browsers that let a page choose).
+  const landscape = ["dataTable", "ttessDataTable"].includes(state.page) && !document.querySelector(".print-batch");
+  document.getElementById("print-orientation")?.remove();
+  if (landscape) document.head.append(el("style", { id: "print-orientation" }, "@page { size: landscape; }"));
+  prepareForPrint($("page"), { landscape });
 });
 window.addEventListener("afterprint", () => {
-  for (const button of expandedForPrint) if (button.isConnected) button.click();
-  expandedForPrint = [];
-  resizeCharts();
+  document.getElementById("print-orientation")?.remove();
+  restoreAfterPrint();
 });
 
 // MARK: Profile Reports (Settings)

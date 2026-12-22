@@ -579,11 +579,30 @@ td.lower { color: var(--signal-below-peers); font-weight: 600; }
 
 /* Below a table: Show All on the left, Export CSV on the right. */
 .table-footer { display: flex; align-items: center; gap: 12px; }
+.page-header #sync-status { margin-left: auto; }
+/* Small icon buttons: Export PDF beside the page title; Export CSV and Copy as Image on cards. */
+button.icon-button {
+  display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 8px;
+  background: none; color: var(--blue); border: none; line-height: 0;
+}
+button.icon-button[hidden] { display: none; }
+button.icon-button:hover { background: var(--chip); }
+button.icon-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+button.icon-button.done { color: var(--signal-up); }
+button.header-button { padding: 7px; align-self: center; }
+.card-title .card-actions { display: inline-flex; gap: 2px; margin-left: auto; }
+.card-title .spacer { flex: 1; }
+section.card[data-actions] .table-csv { display: none; }
 .table-footer .table-csv { margin-left: auto; margin-top: 6px; font-size: 0.85rem; }
 @media print { .table-footer { display: none; } }
 
 /* Export PDF: the page alone, as the browser prints it (choose Save as PDF). */
 .print-header { display: none; }
+/* Table rows behind a page's own "Show All": printed (and in Export CSV) even while collapsed. */
+tr.print-only, canvas.print-copy { display: none; }
+/* Tighter while printing, so a wide Data Table shrinks less. */
+.printing .data-grid th, .printing .data-grid td { padding: 5px 4px; }
+.printing .data-grid thead th { min-width: 0; }
 @media print {
   @page { margin: 12mm; }
   /* Light colors even when the screen is in dark mode. */
@@ -591,17 +610,40 @@ td.lower { color: var(--signal-below-peers); font-weight: 600; }
   body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .layout, .layout.sidebar-collapsed { display: block; }
   .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, .filter-bar, .sample-banner, #error,
-  details.info, button.show-all, .table-footer { display: none !important; }
+  details.info, button.show-all, .table-footer, .card-actions { display: none !important; }
   main { padding: 0; }
   .print-header { display: block; margin: 0 0 4px; color: var(--muted); font-size: 0.85rem; }
   .page-header { margin-bottom: 4px; }
   #filter-summary { margin-top: 0; }
   .card, .tile { box-shadow: none; border: 1px solid var(--line); }
   .tile, .chart-box, tr { break-inside: avoid; }
-  /* One card per row on paper, and charts sized to their card (Chart.js's advice for printing). */
-  .card-grid, .card-grid.three { grid-template-columns: 1fr; }
-  .chart-box canvas { max-width: 100% !important; width: 100% !important; }
+  /* Tiles share one strip, all the same width (a leftover tile never stretches across the page). */
+  .headline-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); border: 1px solid var(--line); }
+  .headline-row .tile { border: none; }
+  .headline-row .tile .value { font-size: 1.6rem; }
+  /* One card per row on paper. Charts are drawn at the page's width (prepareForPrint) and only
+     ever scaled evenly, so their text and bars keep their shape. */
+  .card-grid, .card-grid.two, .card-grid.three { grid-template-columns: 1fr; }
+  .chart-box { height: auto !important; }
+  .chart-box canvas { width: 100% !important; height: auto !important; }
+  .chart-box canvas.print-copy { display: block; }
+  .chart-box canvas:has(+ .print-copy) { display: none !important; }
+  /* A card without a long table, a glance card, or a campus stays whole; a title stays with what it names. */
+  .card:not(:has(table)), .card:has(table.time-grid), .glance-grid > *, details.board-row { break-inside: avoid; }
+  .card-title { break-after: avoid; }
+  .glance-grid { grid-template-columns: 1fr 1fr; }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  #page button.secondary { display: none; }
+  thead th[data-title] > button.sort { display: none; }
+  thead th[data-title]::before { content: attr(data-title); }
+  /* The Grand Total prints once, at the end, not at the foot of every page. */
+  tfoot { display: table-row-group; }
+  tr.print-only { display: table-row; }
+  .print-hidden { display: none !important; }
   .table-wrap { overflow: visible; }
+  /* The Data Tables scroll on screen; on paper every row and column shows. */
+  .data-grid { overflow: visible; max-height: none; min-height: 0; }
+  .data-grid thead th, .data-grid tfoot th, .data-grid tfoot td, .data-grid tr > :first-child { position: static; }
   h3 { break-after: avoid; }
 }
 

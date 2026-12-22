@@ -235,11 +235,13 @@ function groupTable(evaluations, settings, view, setView) {
     };
   };
   const canFilter = dimensions.some((d) => d.key === grouping.key);
-  const rows = [...(view.ttessTableExpanded ? names.map((n) => ({
+  // Every group is in the table; while it's collapsed they show only on paper (and in Export CSV).
+  const rows = [...names.map((n) => ({
+    printOnly: !view.ttessTableExpanded,
     ...row(n, groups.get(n)),
     onSelect: canFilter ? () => { toggleValue(grouping.key, n); setView({}); } : null,
     hint: `Filter to ${n}`,
-  })) : []), row("Grand Total", evaluations, true)];
+  })), row("Grand Total", evaluations, true)];
   const picker = el("select", { "aria-label": "Group By", onChange: (e) => setView({ grouping: e.target.value }) },
     groupings.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
   return el("section", { className: "card" },
@@ -247,7 +249,7 @@ function groupTable(evaluations, settings, view, setView) {
     table([{ title: grouping.title }, { title: "Evaluations", numeric: true }, { title: "Teachers", numeric: true },
       { title: "% Proficient or Above", numeric: true }, { title: "Average", numeric: true },
       ...dimensionList.map((d) => ({ title: d.code, numeric: true }))], rows, { limit: null }),
-    el("button", { type: "button", className: "link", onClick: () => setView({ ttessTableExpanded: !view.ttessTableExpanded }) },
+    el("button", { type: "button", className: "link print-hidden", onClick: () => setView({ ttessTableExpanded: !view.ttessTableExpanded }) },
       view.ttessTableExpanded ? "Show Grand Total Only" : `Show All ${names.length.toLocaleString()} ${names.length === 1 ? grouping.title : grouping.plural}`));
 }
 

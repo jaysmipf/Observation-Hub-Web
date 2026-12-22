@@ -139,20 +139,84 @@ export function clearCharts() {
   while (charts.length) charts.pop().destroy();
 }
 
-
-/// Redraws every chart at its box's size (printing changes the page width).
 // People who ask their system for reduced motion get charts that appear without animating.
 if (typeof matchMedia === "function" && typeof Chart !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches) {
   Chart.defaults.animation = false;
 }
 
-/// While printing, animation is off so the printout never catches a chart mid-animation.
-export function resizeCharts({ printing = false } = {}) {
-  for (const chart of charts) {
-    chart.options.animation = printing ? false : undefined;
-    chart.resize();
-    chart.update("none");
+// MARK: Printing (Export PDF)
+
+/// The room inside a card on a printed Letter page, in CSS pixels (12 mm margins). Browsers send
+/// `beforeprint` while the page still has its screen width, so nothing can be measured then.
+const paperWidth = { portrait: 690, landscape: 930 };
+/// Charts at most this tall print at `shortChart`, so three fit on a page.
+const tallestShortened = 320, shortChart = 220, tallestChart = 880;
+let putBack = [];
+
+/// Gets the page ready for paper: collapsed tables and Leader Board campuses opened, charts drawn
+/// at the page's own width (the print styles only ever scale them evenly, so they can't stretch),
+/// and tables wider than the page shrunk to fit. `restoreAfterPrint` undoes it.
+export function prepareForPrint(root, { landscape = false } = {}) {
+  restoreAfterPrint();
+  const width = landscape ? paperWidth.landscape : paperWidth.portrait;
+  document.documentElement.classList.add("printing");
+  putBack.push(() => document.documentElement.classList.remove("printing"));
+  for (const button of root.querySelectorAll("button.show-all[aria-expanded='false']")) {
+    button.click();
+    putBack.push(() => { if (button.isConnected) button.click(); });
   }
+  for (const row of root.querySelectorAll("details.board-row:not([open])")) {
+    row.open = true;
+    putBack.push(() => { row.open = false; });
+  }
+  for (const chart of charts) {
+    const height = chart.canvas.parentElement?.clientHeight || 280;
+    const sideways = chart.options.indexAxis === "y";
+    chart.stop();
+    // No animation, so the printout never catches a chart partway; sharp enough for paper.
+    chart.options.animation = false;
+    chart.options.devicePixelRatio = 2;
+    chart.resize(width, height <= tallestShortened && !sideways ? Math.min(height, shortChart) : Math.min(height, tallestChart));
+    chart.update("none");
+    // Paper gets a flat copy: Chrome replays a chart's own drawing into the PDF, and the clearing
+    // in it wiped a patch off the top corner of the page.
+    const copy = el("canvas", { className: "print-copy", width: chart.canvas.width, height: chart.canvas.height, "aria-hidden": "true" });
+    copy.getContext("2d").drawImage(chart.canvas, 0, 0);
+    chart.canvas.after(copy);
+    putBack.push(() => copy.remove());
+  }
+  putBack.push(() => {
+    // Narrowed first: a paper-width canvas would hold its column open and be measured too wide.
+    for (const chart of charts) chart.canvas.style.width = "0";
+    for (const chart of charts) {
+      chart.options.animation = undefined; // Back to the default (off for reduced motion).
+      chart.options.devicePixelRatio = undefined;
+      chart.resize();
+      chart.update("none");
+    }
+  });
+  // Headings repeat on every page a table continues on, but the sort buttons in them only print
+  // once, so on paper each heading is its text (the print styles).
+  for (const button of root.querySelectorAll("thead th button.sort")) {
+    const heading = button.parentElement;
+    heading.dataset.title = button.textContent.trim();
+    putBack.push(() => { delete heading.dataset.title; });
+  }
+  for (const node of root.querySelectorAll(".table-wrap > table, .data-grid > table")) {
+    const { width: oldWidth, zoom: oldZoom } = node.style;
+    node.style.width = "min-content";
+    const needed = node.offsetWidth;
+    node.style.width = oldWidth;
+    if (needed <= width) continue;
+    node.style.zoom = String(Math.max(width / needed, 0.4));
+    putBack.push(() => { node.style.zoom = oldZoom; });
+  }
+}
+
+export function restoreAfterPrint() {
+  const steps = putBack;
+  putBack = [];
+  for (const step of steps) step();
 }
 
 /// Row attributes that make a clickable table row work from the keyboard too (Tab to it, then
@@ -408,7 +472,7 @@ export function table(columns, rows, { limit = 10, csv = true } = {}) {
     toggle.setAttribute("aria-expanded", String(showsAll));
     tbody.replaceChildren(...[...shown, ...rows.filter((r) => r.total)].map((row) =>
       el("tr", {
-        className: row.total ? "total" : row.onSelect ? "clickable" : null,
+        className: [row.total ? "total" : row.onSelect ? "clickable" : "", row.printOnly ? "print-only" : ""].join(" ").trim() || null,
         onClick: row.onSelect && !row.total ? row.onSelect : null,
         onKeydown: row.onSelect && !row.total ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.onSelect(); } } : null,
         tabIndex: row.onSelect && !row.total ? 0 : null,
@@ -428,9 +492,16 @@ export function table(columns, rows, { limit = 10, csv = true } = {}) {
       } }, column.title)));
   });
   fill();
-  const wrap = el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), tbody));
+  const tableNode = el("table", {}, el("thead", {}, head), tbody);
+  // For the card's Export CSV icon (exports.js): every row in the chosen sort, even those behind Show All.
+  tableNode.exportRows = () => [
+    columns.map((c) => c.title),
+    ...[...ordered.filter((r) => !r.total), ...rows.filter((r) => r.total)].map((row) => row.cells.map((cell) => { const text = cellText(cell); return text === "–" ? "" : text; })),
+  ];
+  if (!csv) tableNode.dataset.noCsv = "true";
+  const wrap = el("div", { className: "table-wrap" }, tableNode);
   if (!csv || !rows.length) return collapses ? el("div", {}, wrap, toggle) : wrap;
-  // Every row, in the order shown (exports always include every row, like the app).
+  // A text link where the table isn't on a dashboard card (those have the icon instead).
   const exporter = el("button", { type: "button", className: "link table-csv", title: "Download this table as a CSV file",
     onClick: (e) => downloadCSV(csvName(e.currentTarget), columns.map((c) => c.title), [...ordered, ...rows.filter((r) => r.total)].map((r) => r.cells)) },
     "Export CSV");

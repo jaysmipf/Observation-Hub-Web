@@ -97,10 +97,10 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
     const steps = actionStepCounts(mine);
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Steps"),
-        info("The action steps assigned in this campus's observations, most assigned first (top 10).")),
+        info("The action steps assigned in this campus's observations, most assigned first.")),
       steps.length
         ? table([{ title: "Action Step" }, { title: "Times Assigned", numeric: true }, { title: "% of Observations", numeric: true }],
-          steps.slice(0, 10).map((s) => ({ cells: [s.name, s.count.toLocaleString(), format.percent(s.count / Math.max(mine.length, 1))], sort: [s.name, s.count, s.count] })))
+          steps.map((s) => ({ cells: [s.name, s.count.toLocaleString(), format.percent(s.count / Math.max(mine.length, 1))], sort: [s.name, s.count, s.count] })))
         : el("p", { className: "muted" }, "No action steps assigned in these dates.")));
 
     // Whether observations reached teachers, and the campus's feedback cycle statuses

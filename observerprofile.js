@@ -140,12 +140,12 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
     // Most-assigned action steps and feedback follow-through
     const steps = new Map();
     for (const o of mine) for (const s of [...o.actionSteps.map((x) => x.name), ...(o.nextActionStep ? [o.nextActionStep] : [])]) steps.set(s, (steps.get(s) ?? 0) + 1);
-    const top = [...steps].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+    const top = [...steps].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const cycles = data.cycles.filter((raw) => same(cycleRecord(raw, settings).observer, observer));
     const followThrough = followThroughRows(mine, cycles, settings, documentState);
     page.append(el("div", { className: "card-grid two" },
       el("section", { className: "card" },
-        el("div", { className: "card-title" }, el("h3", {}, "Action Steps"), info("The action steps this observer assigned most (top 10).")),
+        el("div", { className: "card-title" }, el("h3", {}, "Action Steps"), info("The action steps this observer assigned, most assigned first.")),
         top.length ? table([{ title: "Action Step" }, { title: "Times Assigned", numeric: true }, { title: "% of Observations", numeric: true }],
           top.map(([name, count]) => ({ cells: [name, count.toLocaleString(), format.percent(count / mine.length)], sort: [name, count, count] })))
           : el("p", { className: "muted" }, "No action steps assigned in these dates.")),
