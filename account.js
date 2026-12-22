@@ -206,6 +206,19 @@ function message(error) {
 }
 
 /// Signs out, clears this browser's copy of the data (app.js), and shows the sign-in page.
+/// Delete Account (0047 `delete_my_account`): the person's roles and sign-in go; what they observed
+/// or wrote stays with the district, and so does their name on its list. Then signs out here, which
+/// clears this browser's copy. Returns an error message, or null.
+export async function deleteAccount() {
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) return error.message;
+  clearActivity();
+  await supabase.auth.signOut({ scope: "local" });
+  await handlers.onSignedOut?.();
+  showSignIn("Your account is deleted. To use Observation Hub again, ask your district's administrator to give you a role.");
+  return null;
+}
+
 export async function signOut(reason) {
   clearActivity();
   await supabase.auth.signOut();
@@ -250,7 +263,7 @@ async function loadRoles(userID) {
   const person = people?.[0];
   if (!person) return { name: "", personID: null, assignments: [] };
   const { data: assignments, error: rolesError } = await supabase.from("assignments")
-    .select("id, role, esc_region, employee_id, all_observer_profiles, leader_board_numbers, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
+    .select("id, role, district_id, campus_id, esc_region, employee_id, all_observer_profiles, leader_board_numbers, teacher_data, districts(name, tea_number, esc_region), campuses(name)")
     .eq("person_id", person.id);
   if (rolesError) return { error: rolesError.message };
   return { name: displayName(person.name), rawName: person.name, personID: person.id, assignments: assignments ?? [] };

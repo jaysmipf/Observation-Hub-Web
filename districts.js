@@ -118,7 +118,7 @@ export function districtsPage({ supabase, changed }) {
     dialog.append(
       el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, `Delete ${d.name}?`), remove),
       el("div", { className: "observation-body" },
-        el("p", {}, `Everyone but super admins loses ${d.name} now. In 30 days everything in it is erased from Observation Hub for good: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. Until then, a super admin can cancel under Scheduled Deletions, which puts everything and everyone's roles back. People keep their roles in other districts.`),
+        el("p", {}, `Everyone but super admins loses ${d.name} now. In 30 days everything in it is erased from Observation Hub for good: observations, T-TESS evaluations, feedback cycles, notes, the roster, tiers, settings, campuses, and everyone's roles in it. Until then, a super admin can cancel under Scheduled Deletions, which puts everything and everyone's roles back. People keep their roles in other districts. If the district is leaving, give it its data first with Backup on Data Imports.`),
         el("h4", {}, "Type the District's Name to Confirm"),
         el("div", { className: "group" }, el("div", { className: "group-row" }, typed)),
         note));

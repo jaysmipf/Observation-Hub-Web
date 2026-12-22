@@ -133,7 +133,43 @@ export function settingsPage({ data, rerender, roles = null, profileReports = nu
   // Sign-in methods: email codes always; Google (and Apple, once set up) can be added.
   const methodsCard = roles ? el("section", { className: "card" }, el("h3", {}, "Sign-In Methods"), el("p", { className: "muted" }, "Loading…")) : null;
   if (methodsCard) fillSignInMethods(methodsCard, rerender);
-  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, inbox, profileReports);
+  const deleteCard = roles ? el("section", { className: "card" },
+    el("h3", {}, "Delete Account"),
+    el("p", { className: "muted small" }, "Removes your roles and your sign-in. Observations and evaluations you did stay with your district, which owns them."),
+    el("button", { type: "button", className: "secondary destructive", onClick: confirmDeleteAccount }, "Delete Account…")) : null;
+  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, inbox, profileReports, deleteCard);
+}
+
+/// Delete Account: what goes, what stays, and typing DELETE to go ahead (the app's DeleteAccountSheet).
+function confirmDeleteAccount() {
+  const typed = el("input", { type: "text", autocomplete: "off", "aria-label": "Type DELETE to confirm" });
+  const note = el("p", { className: "muted small", role: "status" });
+  const dialog = el("dialog", { className: "observation-sheet grouped", "aria-label": "Delete Account" });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const remove = el("button", { type: "button", className: "secondary destructive", disabled: true, onClick: async () => {
+    remove.disabled = true;
+    note.textContent = "Deleting…";
+    const { deleteAccount } = await import("./account.js");
+    const error = await deleteAccount();
+    if (error) { note.textContent = error; remove.disabled = false; return; }
+    close();
+  } }, "Delete");
+  typed.addEventListener("input", () => { remove.disabled = typed.value.trim().toUpperCase() !== "DELETE"; });
+  const list = (items) => el("ul", {}, items.map((item) => el("li", {}, item)));
+  dialog.append(
+    el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, "Delete Account?"), remove),
+    el("div", { className: "observation-body" },
+      el("h4", {}, "What Goes"),
+      list(["Your roles in every district", "Your sign-in, including Google and Sign in with Apple", "Your Inbox messages and settings, and your saved views", "Every district's data in this browser"]),
+      el("h4", {}, "What Stays"),
+      list(["Observations, evaluations, notes, and feedback cycles you did", "Your name and email on your district's list, so admins can see who did the work"]),
+      el("p", { className: "muted small" }, "These belong to your district. To use Observation Hub again, ask your district's administrator to give you a role. This can't be undone."),
+      el("h4", {}, "Type DELETE to Confirm"),
+      el("div", { className: "group" }, el("div", { className: "group-row" }, typed)),
+      note));
+  dialog.addEventListener("cancel", close);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 async function fillSignInMethods(card, rerender) {

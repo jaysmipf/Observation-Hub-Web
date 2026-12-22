@@ -26,7 +26,7 @@ const articles = [
       "**Previous Action Steps** lists the teacher's latest observations with action steps, newest first: date, observer, the steps, and each one's feedback cycle (feedback given, follow-up, who it's assigned to). Open cycles of yours appear even when they're older.",
       "Score each look-for **N/A** or **1–4**. The companion guide's description of each score is under the look-for, with your score highlighted; with the companion guide shown, its descriptions are the choices (click one, with N/A beside them); **Show the companion guide** at the top switches to plain N/A 1–4 buttons. **Classroom Culture** is on the forms when the district uses it.",
       "If there is one, choose **one next action step** (optional) from the form's action step guide (its \"how\" shows below), or **Write My Own** as what to do and how.",
-      "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them.",
+      "**Praise** and **Area of Growth** go to the teacher. **Observation Notes** are private: only you and the district's admins read them. In all of them, leave out students' names and describe them instead.",
       "Drafts save as you go once a teacher is chosen, and count nowhere until you **Submit**. Only you and the district's admins see them. A submitted observation counts on the dashboards; you can still change it and **Save Changes**. Open it and choose **Release to Teacher** when you're ready: the teacher then sees the scores, the action step, and the praise and area of growth, and it can't be changed.",
       "Teachers find their released observations in **Observations** (Your Classroom).",
       "Click an observation's row in the Data Table's **Each Observation** view, or in a Teacher Profile's Observations, to see it. District admins can release an imported observation still marked \"Not Viewable\" there (it stays released whatever later uploads say), and can **Delete Observation**, even a released one; an imported one comes back if a later upload still includes it.",
@@ -205,6 +205,9 @@ const articles = [
       "Codes expire after 10 minutes, and a new one can be sent every 30 seconds. If a code hasn't arrived, check your junk or quarantine folder, or ask district IT to allow mail from hello@teks.page.",
       "If the page says your email isn't on the user list, ask your district's administrator to add you.",
       "You can also use **Continue with Google** or **Sign in with Apple** when that account's email is the one on the user list. If yours uses a personal email, sign in once with your work email code, then add Google or Apple under **Settings › Sign-In Methods**.",
+      "When your roles change, the next update downloads again only what you can still see, and anything else leaves this browser.",
+      "**Settings › Delete Account…** removes your roles in every district, your sign-in, your Inbox, and your saved views. Observations, evaluations, notes, and feedback cycles you did stay with your district, which owns them, and so does your name on its list. To use Observation Hub again, ask your district's administrator to give you a role.",
+      "Having a problem? Write to hello@teks.page with what happened. Leave out names and observations.",
     ],
   },
 ];

@@ -30,7 +30,7 @@ import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
-import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
+import { loadRemoteCache, accessKey, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
@@ -439,7 +439,8 @@ async function refreshSupabase() {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
       $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
     }, (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).seesTotalsOnly,
-    (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin);
+    (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin,
+    accessKey(roleAssignments));
     remoteDistricts = cache.remote.list;
     rebuild(cache);
     if (await loadLeaderCounts()) rebuild(cache);

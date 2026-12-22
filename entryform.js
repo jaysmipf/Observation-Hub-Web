@@ -77,6 +77,9 @@ export async function rowID(kind, district, key) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/// Notes are about the teacher's practice; a student's name would make them student records.
+const studentNamesHint = () => el("p", { className: "muted small" }, "Leave out students' names. Describe them instead, like “a student at the back table.”");
+
 /// "Praise: …\n\nArea of Growth: …", the feedback the teacher sees.
 export function feedbackToTeacher(entry) {
   return [["Praise", entry.praise], ["Area of Growth", entry.areaOfGrowth]]
@@ -549,10 +552,12 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   const feedback = el("section", { className: "card" }, el("h3", {}, "Feedback to Teacher"),
     textArea("Praise", record.entry.praise, (v) => { record.entry.praise = v; }),
     textArea("Area of Growth", record.entry.areaOfGrowth, (v) => { record.entry.areaOfGrowth = v; }),
-    el("p", { className: "muted" }, "The teacher sees these, with the scores and the action step, after you release the observation."));
+    el("p", { className: "muted" }, "The teacher sees these, with the scores and the action step, after you release the observation."),
+    studentNamesHint());
   const notes = el("section", { className: "card" }, el("h3", {}, "Observation Notes"),
     textArea("Observation Notes", notesText, (v) => { notesText = v; }, 6),
-    el("p", { className: "muted" }, "🔒 Private: only you and your district's admins see these."));
+    el("p", { className: "muted" }, "🔒 Private: only you and your district's admins see these."),
+    studentNamesHint());
 
   // Actions
   const submitButton = el("button", { type: "button", onClick: async () => {

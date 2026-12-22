@@ -55,12 +55,25 @@ export function districtKey(district) {
   return district.tea_number ? `tx-${district.tea_number}` : `db-${district.id}`;
 }
 
+/// A fingerprint of the person's roles: each role, what it covers, and its switches (not the
+/// places' names). Matches the app's `SupabaseSync.accessKey` in purpose, not in value.
+export function accessKey(assignments) {
+  return (assignments ?? []).map((role) => [
+    role.id, role.role, role.district_id ?? "", role.esc_region ?? "", role.campus_id ?? "", role.employee_id ?? "",
+    role.all_observer_profiles ?? false, role.leader_board_numbers ?? false, role.teacher_data ?? false,
+  ].join("|")).sort().join("\n");
+}
+
 /// Downloads what changed since the last visit for every district the person can see, and
 /// returns the pages' cache (kept in this browser under `cacheKey`). `totalsOnly(district)`: the
 /// person is a regional user there without Teacher Data, so observations and T-TESS come
 /// without teachers (from their own functions; switching downloads everything again).
 /// `isAdmin(district)`: also download who's waiting for an email or activation (`pending_roles`).
-export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false) {
+/// `access`: a fingerprint of the person's roles (`accessKey`). When it differs from the one the
+/// cache was made with, everything downloads again, so rows they can't see anymore (a campus taken
+/// away, an admin made a campus user) leave this browser: downloads only bring changes, and the
+/// database never says a row went out of sight.
+export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false, access = "") {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
   // Districts waiting to be erased (0043) are left out; super admins see them on Districts.
   const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region")
@@ -71,7 +84,9 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
     onProgress?.(index + 1, list.length);
     const regional = totalsOnly(district);
     let kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {}, owners: 1 };
-    if ((kept.regional ?? false) !== regional) kept = { observations: {}, ttess: {}, cycles: {}, cursor: {}, regional, owners: 1 };
+    if ((kept.regional ?? false) !== regional || (kept.access ?? "") !== access) {
+      kept = { observations: {}, ttess: {}, cycles: {}, cursor: {}, regional, owners: 1 };
+    }
     // Observations and T-TESS come with their owners (`observer_person_id`): a copy kept from
     // before that downloads them once more in full.
     if (kept.owners !== 1) {
@@ -104,7 +119,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, regional, cursor, teachers, tiers, lists, settings, cycleNotes, waiting, people };
+    districts[district.id] = { ...kept, regional, access, cursor, teachers, tiers, lists, settings, cycleNotes, waiting, people };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);
