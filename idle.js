@@ -5,36 +5,42 @@
 
 import { el } from "./ui.js";
 
-const lastActiveKey = "observationHubLastActive";
+/// The signed-in clock; the public sample keeps its own (passed as `key`).
+const signInKey = "observationHubLastActive";
 const warningSeconds = 60;
 const activityEvents = ["pointerdown", "keydown", "wheel", "touchstart", "scroll", "mousemove"];
 
 /// When the site was last used, in any tab; null when nobody is signed in.
-function lastActive() {
-  const value = Number(localStorage.getItem(lastActiveKey));
+function lastActive(key = signInKey) {
+  const value = Number(localStorage.getItem(key));
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 /// Whether a remembered sign-in has gone unused longer than the limit (the browser was closed
 /// or the computer left on, and the session was never signed out).
-export function hasBeenIdle(minutes) {
-  const last = lastActive();
+export function hasBeenIdle(minutes, key = signInKey) {
+  const last = lastActive(key);
   return last != null && Date.now() - last >= minutes * 60_000;
 }
 
 /// Starts the clock fresh, for a sign-in someone just made.
-export function markActive() {
-  localStorage.setItem(lastActiveKey, String(Date.now()));
+export function markActive(key = signInKey) {
+  localStorage.setItem(key, String(Date.now()));
 }
 
 /// Forgets the clock at sign-out, so the next sign-in starts fresh.
-export function clearActivity() {
-  localStorage.removeItem(lastActiveKey);
+export function clearActivity(key = signInKey) {
+  localStorage.removeItem(key);
 }
 
 /// Watches for inactivity and calls `onTimeout` once the limit passes; the warning's Sign Out
-/// button calls `onSignOut`. Returns a function that stops watching.
-export function watchIdle({ minutes, onTimeout, onSignOut = onTimeout }) {
+/// button calls `onSignOut`. Returns a function that stops watching. The sample passes its own
+/// `key`, button names, and warning text (`warning(countdown)` returns the text's parts).
+export function watchIdle({
+  minutes, onTimeout, onSignOut = onTimeout, key = signInKey,
+  leaveLabel = "Sign Out", stayLabel = "Stay Signed In",
+  warning = (countdown) => ["For privacy, you'll be signed out in ", countdown, ` because this page hasn't been used for ${minutes} minutes.`],
+}) {
   const limit = minutes * 60_000;
   let lastWrite = 0;
   let dialog = null;
@@ -46,7 +52,7 @@ export function watchIdle({ minutes, onTimeout, onSignOut = onTimeout }) {
     // Writing on every mouse move would be wasteful; every few seconds is plenty.
     if (now - lastWrite < 5_000) return;
     lastWrite = now;
-    localStorage.setItem(lastActiveKey, String(now));
+    localStorage.setItem(key, String(now));
   };
 
   const closeWarning = () => {
@@ -63,12 +69,11 @@ export function watchIdle({ minutes, onTimeout, onSignOut = onTimeout }) {
       const stay = () => { lastWrite = 0; record(); closeWarning(); };
       dialog = el("dialog", { className: "welcome", "aria-labelledby": "idle-title", "aria-describedby": "idle-text" },
         el("h2", { id: "idle-title" }, "Still There?"),
-        el("p", { id: "idle-text" }, "For privacy, you'll be signed out in ", countdown,
-          ` because this page hasn't been used for ${minutes} minutes.`),
+        el("p", { id: "idle-text" }, ...warning(countdown)),
         el("div", { className: "dialog-buttons" },
-          el("button", { type: "button", className: "secondary", onClick: () => { stop(); onSignOut(); } }, "Sign Out"),
-          el("button", { type: "button", onClick: stay }, "Stay Signed In")));
-      // Escape keeps the person signed in, like Stay Signed In.
+          el("button", { type: "button", className: "secondary", onClick: () => { stop(); onSignOut(); } }, leaveLabel),
+          el("button", { type: "button", onClick: stay }, stayLabel)));
+      // Escape keeps the person signed in (or the sample open), like the stay button.
       dialog.addEventListener("cancel", (event) => { event.preventDefault(); stay(); });
       document.body.append(dialog);
       dialog.showModal();
@@ -79,7 +84,7 @@ export function watchIdle({ minutes, onTimeout, onSignOut = onTimeout }) {
 
   const check = () => {
     if (stopped) return;
-    const last = lastActive() ?? Date.now();
+    const last = lastActive(key) ?? Date.now();
     const idle = Date.now() - last;
     if (idle >= limit) {
       stop();
@@ -106,7 +111,7 @@ export function watchIdle({ minutes, onTimeout, onSignOut = onTimeout }) {
   // While the warning shows, only its buttons (or Escape) keep the person signed in, so a
   // nudged mouse doesn't quietly cancel it.
   function onActivity() { if (!dialog) record(); }
-  function onStorage(event) { if (event.key === lastActiveKey) check(); }
+  function onStorage(event) { if (event.key === key) check(); }
 
   for (const name of activityEvents) window.addEventListener(name, onActivity, { capture: true, passive: true });
   document.addEventListener("visibilitychange", onVisible);

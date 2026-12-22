@@ -27,6 +27,7 @@ import { applyTheme } from "./theme.js";
 import { storage } from "./storage.js";
 import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
+import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, districtKey as remoteDistrictKey } from "./remote.js";
@@ -215,6 +216,7 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") se
 /// campus would see it, with no sign-in.
 async function startSample() {
   await askForSampleCode();
+  watchSampleIdle();
   isSignedIn = true;
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
@@ -235,15 +237,28 @@ async function startSample() {
   render();
 }
 
-/// The sample's access code (config.sampleAccessCodeHash): asked once per browser, then remembered.
+/// The sample's access code (config.sampleAccessCodeHash): asked once, then remembered until
+/// the visitor presses Exit Sample or leaves the sample unused for config.idleSignOutMinutes.
+const sampleAccessKey = "observationHubSampleAccess";
+const sampleActiveKey = "observationHubSampleLastActive";
+const sampleNoteKey = "observationHubSampleNote";
+
 async function askForSampleCode() {
   const expected = config.sampleAccessCodeHash;
   if (!expected) return;
-  const storageKey = "observationHubSampleAccess";
   const hash = async (code) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)))]
     .map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (localStorage.getItem(storageKey) === expected) return;
+  // A remembered code left unused past the limit is asked for again.
+  if (localStorage.getItem(sampleAccessKey) === expected && hasBeenIdle(config.idleSignOutMinutes, sampleActiveKey)) {
+    sessionStorage.setItem(sampleNoteKey, lockedNote());
+    localStorage.removeItem(sampleAccessKey);
+  }
+  if (localStorage.getItem(sampleAccessKey) === expected) return;
   if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
+  const note = sessionStorage.getItem(sampleNoteKey);
+  sessionStorage.removeItem(sampleNoteKey);
+  $("sample-gate-note").textContent = note ?? "";
+  $("sample-gate-note").hidden = !note;
   $("signed-out").hidden = true;
   $("sample-gate").hidden = false;
   $("sample-code").focus();
@@ -252,7 +267,8 @@ async function askForSampleCode() {
       event.preventDefault();
       const code = $("sample-code").value.replace(/\D/g, "");
       if (await hash(code) === expected) {
-        localStorage.setItem(storageKey, expected);
+        localStorage.setItem(sampleAccessKey, expected);
+        markActive(sampleActiveKey);
         $("sample-gate").hidden = true;
         resolve();
       } else {
@@ -261,6 +277,35 @@ async function askForSampleCode() {
         $("sample-code").select();
       }
     });
+  });
+}
+
+const lockedNote = () => `The sample closed after ${config.idleSignOutMinutes} minutes without use. Your changes are still here; enter the code to continue.`;
+
+/// Closes the sample: forgets the access code (the visitor's changes stay in this browser) and
+/// opens the code page again with a note saying why.
+function closeSample(note) {
+  localStorage.removeItem(sampleAccessKey);
+  clearActivity(sampleActiveKey);
+  sessionStorage.setItem(sampleNoteKey, note);
+  location.replace("/sample/");
+}
+
+/// Exit Sample in the banner, and closing the sample after the same idle time as signing out.
+function watchSampleIdle() {
+  if (!config.sampleAccessCodeHash) {
+    $("exit-sample").hidden = true;
+    return;
+  }
+  const minutes = config.idleSignOutMinutes;
+  const exit = () => closeSample("You've left the sample. Your changes are still here; enter the code to open it again.");
+  $("exit-sample").addEventListener("click", exit);
+  watchIdle({
+    minutes, key: sampleActiveKey,
+    onTimeout: () => closeSample(lockedNote()),
+    onSignOut: exit,
+    leaveLabel: "Exit Sample", stayLabel: "Keep Exploring",
+    warning: (countdown) => ["The sample will close in ", countdown, ` because it hasn't been used for ${minutes} minutes. Your changes will be kept.`],
   });
 }
 
