@@ -32,7 +32,7 @@
   <h2>The short version</h2>
   <ul>
     <li>Observation Hub keeps a district's data in its own database, hosted in the United States, on the district's behalf. The district decides what goes in and who can see it.</li>
-    <li>Only people on the district's user list can sign in, with their work email and a one-time code. Each person sees only what their roles allow; the database itself enforces this.</li>
+    <li>Only people on the district's user list can sign in, with their work email (a one-time code, or Google or Apple sign-in for that email). Each person sees only what their roles allow; the database itself enforces this.</li>
     <li>Private notes are seen only by the person who wrote them and the district's administrators. A teacher never sees their own tier.</li>
     <li>No analytics, tracking, advertising, or sale of data. Information about students isn't collected.</li>
   </ul>
@@ -46,11 +46,18 @@
     <li>Settings such as the school calendar, campus leaders and goals, and district colors.</li>
     <li>The user list: each person's name, work email, roles, and the campuses or teachers their roles cover.</li>
   </ul>
+  <p>As people use Observation Hub, it also keeps:</p>
+  <ul>
+    <li>Observations entered in the app or website, including drafts (seen only by their observer and administrators until submitted), and when a teacher opens a released observation or evaluation.</li>
+    <li>Inbox messages (for example, an observation was released, a follow-up was assigned, or a reminder) and each person's Inbox choices and weekly goal.</li>
+    <li>A history of changes: who added, changed, or deleted district data or settings, when, and what it was before. Only district administrators can see it; it lets them undo mistakes.</li>
+  </ul>
   <p>Districts decide which files they import and are responsible for having the right to use them. T-TESS appraisals are confidential under Texas law; Observation Hub limits them to the roles the district allows.</p>
 
   <h2>Signing in</h2>
   <ul>
     <li>People sign in with the work email on the district's user list. Observation Hub emails a one-time code (sent from hello@teks.page) or a sign-in link. There are no passwords. An email not on the list can't sign in.</li>
+    <li>People can also sign in with Google or Apple. Google or Apple confirms who the person is and shares their name and email address; Observation Hub receives no password or other account data. Access still depends on that email being on the district's user list.</li>
     <li>The sign-in service keeps the person's email address, an account ID, and sign-in records (such as times and IP addresses) to run and secure sign-in.</li>
   </ul>
 
@@ -63,30 +70,33 @@
 
   <h2>The website</h2>
   <ul>
-    <li>The website shows the same pages as the app, by role, read only. It reads the district's data from Observation Hub's database in the person's browser.</li>
+    <li>The website shows the same pages as the app, by role, and people can enter observations, upload files, and manage people there as their roles allow, under the same database rules. It reads and writes the district's data in Observation Hub's database from the person's browser.</li>
     <li>To load faster, the browser keeps a copy of the data and the person's display choices (filters, colors) in its own storage. Signing out removes the copy of the data, and the website signs a person out (removing it) after 30 minutes without use. On a shared computer, sign out when you're done.</li>
     <li>The website uses no cookies of its own and no analytics. It's hosted on GitHub Pages, which serves every file, including the Supabase and Chart.js libraries; like any web host, GitHub may see your IP address and browser details when pages load.</li>
-    <li>The public sample at /sample shows a made-up district. It opens with a shared 6-digit access code (no account or sign-in) and contains no real people.</li>
+    <li>The public sample at /sample shows a made-up district. It opens with a shared 6-digit access code (no account or sign-in) and contains no real people. Changes a visitor makes stay in their own browser and are never sent anywhere. Exit Sample, or 30 minutes without use, closes it until the code is entered again.</li>
   </ul>
 
   <h2>Services used</h2>
   <ul>
     <li><strong>Supabase</strong> (database and sign-in, hosted in the United States).</li>
     <li><strong>Google Workspace</strong> (sending sign-in emails from hello@teks.page).</li>
-    <li><strong>GitHub Pages</strong> and <strong>jsDelivr</strong> (serving the website and its libraries).</li>
-    <li><strong>Apple</strong> (the App Store, and device features such as App Lock and notifications).</li>
+    <li><strong>Google</strong> and <strong>Apple</strong> sign-in, for people who choose them.</li>
+    <li><strong>GitHub Pages</strong> (serving the website and its libraries).</li>
+    <li><strong>Apple</strong> (the App Store, and device features such as App Lock and the app icon's unread count).</li>
   </ul>
 
   <h2>Device features</h2>
   <ul>
     <li>App Lock uses Face ID, Touch ID, Optic ID, or your passcode through Apple's own system. The app never sees your face, fingerprint, or passcode.</li>
-    <li>Reminders are notifications scheduled on your device.</li>
+    <li>Observation Hub sends no push notifications or reminder emails; reminders wait in the Inbox. If you turn on Show Unread Count on App Icon, iPhone and iPad ask for permission to show the badge.</li>
     <li>Importing and exporting files (observation exports, user lists, PDFs, CSVs, backups) happens only when you choose a file.</li>
   </ul>
 
   <h2>Keeping and deleting data</h2>
   <ul>
     <li>Data stays until it's deleted. District administrators can delete observations, feedback cycles, T-TESS evaluations, tiers, the roster, and other lists in the app; deleting removes them for everyone in the district. They can also remove a person's roles at any time, which ends that person's access.</li>
+    <li>Deleted observations and T-TESS evaluations can be restored by administrators for 30 days. The change history is kept for 400 days, then removed.</li>
+    <li>When a district is deleted, everyone but the service's administrators loses access at once; its data is erased 30 days later, so a mistaken deletion can be cancelled.</li>
     <li>When a district stops using Observation Hub, or asks, its data is deleted from the database, and from any backups as they age out.</li>
     <li>Signing out removes the downloaded data from that device or browser.</li>
   </ul>
