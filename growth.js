@@ -220,7 +220,8 @@ function farthestChart(rows, noun) {
   const leftOut = Math.max(ranked.length - 20, 0);
   const largest = Math.max(...ranked.map((r) => Math.abs(r.difference)), 0.05);
   const bar = (row) => {
-    const width = `${(Math.min(Math.abs(row.difference) / largest, 1) * 100).toFixed(1)}%`;
+    // The longest bar leaves 48px for its number; the rest are in proportion to it.
+    const width = `calc((100% - 48px) * ${Math.min(Math.abs(row.difference) / largest, 1).toFixed(3)})`;
     const above = row.difference >= 0;
     const label = `${row.observer}: ${signed(row.difference)} from everyone's average, across ${row.observations.toLocaleString()} ${noun}`;
     return el("div", { className: "farthest-row", role: "img", "aria-label": label, title: label },
