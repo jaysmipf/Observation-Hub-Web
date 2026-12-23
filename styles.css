@@ -834,3 +834,12 @@ table.time-grid th button.link { font: inherit; padding: 0; }
 .activity-list > li:first-child { border-top: none; }
 .activity-list button.link { justify-self: start; }
 .activity-entries { margin: 4px 0 0; padding-left: 20px; font-size: 0.9rem; }
+
+/* Settings › Sign-In Methods: a symbol, the account, and Add or Remove at the right. */
+.method-list { list-style: none; padding: 0; margin: 8px 0 12px; }
+.method-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.method-list li:first-child { border-top: none; }
+.method-symbol { flex: none; width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--page); }
+.method-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.method-text .muted { overflow-wrap: anywhere; }
+.method-list li > button, .method-list li > .muted { flex: none; }

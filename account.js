@@ -117,6 +117,12 @@ export async function signInMethods() {
   return data?.identities ?? [];
 }
 
+/// The email the person's codes go to.
+export async function signedInEmail() {
+  const { data } = await supabase.auth.getSession();
+  return data?.session?.user?.email ?? null;
+}
+
 export async function unlinkProvider(identity) {
   const { error } = await supabase.auth.unlinkIdentity(identity);
   return error ? message(error) : null;

@@ -9,6 +9,7 @@ import { presets, currentPreset, setPreset, themeColors } from "./theme.js";
 import { displayName, firstLast } from "./names.js";
 import { hasNoScores } from "./data.js";
 import { storage } from "./storage.js";
+import { icon, providerLogo } from "./icons.js";
 import { roleTitles, place } from "./account.js";
 
 // MARK: You
@@ -172,28 +173,38 @@ function confirmDeleteAccount() {
   dialog.showModal();
 }
 
-async function fillSignInMethods(card, rerender) {
-  const { signInMethods, linkProvider, unlinkProvider } = await import("./account.js");
+/// One row per way to sign in: its symbol, which account it uses, and Add or Remove. `note` says
+/// how the last change went (the card is drawn again after it).
+async function fillSignInMethods(card, rerender, note = "") {
+  const { signInMethods, signedInEmail, linkProvider, unlinkProvider } = await import("./account.js");
   const { config } = await import("./config.js");
-  const identities = await signInMethods();
-  const status = el("p", { className: "muted", role: "status" });
-  const providers = [["google", "Google"], ...(config.appleWebSignIn ? [["apple", "Sign in with Apple"]] : [])];
+  const [identities, email] = await Promise.all([signInMethods(), signedInEmail()]);
+  const status = el("p", { className: "muted small", role: "status" }, note);
+  const row = (symbol, title, detail, control) => el("li", {},
+    el("span", { className: "method-symbol" }, symbol),
+    el("div", { className: "method-text" }, el("strong", {}, title), el("span", { className: "muted small" }, detail)),
+    control);
+  const providers = [["google", "Google"], ...(config.appleWebSignIn ? [["apple", "Apple"]] : [])];
+  const missing = providers.filter(([provider]) => !identities.some((i) => i.provider === provider)).map(([, title]) => title);
   const rows = providers.map(([provider, title]) => {
     const identity = identities.find((i) => i.provider === provider);
-    return el("li", {}, el("strong", {}, title),
-      identity
-        ? el("button", { type: "button", className: "link destructive", onClick: async () => {
-            if (!confirm(`Remove ${title}? You can still sign in with your work email code.`)) return;
-            status.textContent = (await unlinkProvider(identity)) ?? "Removed.";
-            fillSignInMethods(card, rerender);
-          } }, "Remove…")
-        : el("button", { type: "button", className: "secondary", onClick: async () => {
-            status.textContent = (await linkProvider(provider)) ?? "";
-          } }, `Add ${title}`));
+    if (!identity) {
+      return row(providerLogo(provider), title, "Not added", el("button", { type: "button", className: "secondary", "aria-label": `Add ${title}`, onClick: async () => {
+        status.textContent = (await linkProvider(provider)) ?? "";
+      } }, "Add"));
+    }
+    return row(providerLogo(provider), title, identity.identity_data?.email ?? "Added",
+      el("button", { type: "button", className: "secondary destructive", "aria-label": `Remove ${title}…`, onClick: async () => {
+        if (!confirm(`Remove ${title}? You can still sign in with your work email code.`)) return;
+        fillSignInMethods(card, rerender, (await unlinkProvider(identity)) ?? `${title} was removed.`);
+      } }, "Remove…"));
   });
   card.replaceChildren(el("h3", {}, "Sign-In Methods"),
-    el("ul", { className: "role-list" }, el("li", {}, el("strong", {}, "Email Code"), el("span", { className: "muted" }, "Always on")), ...rows),
-    el("p", { className: "muted small" }, "Add Google to sign in without an email code, even when its email isn't your work email."), status);
+    el("ul", { className: "method-list" },
+      row(icon("mail", 20), "Email Code", email ? `Codes go to ${email}` : "Codes go to your work email", el("span", { className: "muted small" }, "Always On")), ...rows),
+    el("p", { className: "muted small" }, missing.length
+      ? `Add ${missing.join(" or ")} to sign in without waiting for an email code. You can use a personal account; it opens the same Observation Hub account.`
+      : "Use any of these to sign in. They all open the same Observation Hub account."), status);
 }
 
 // MARK: Weekly goal card
