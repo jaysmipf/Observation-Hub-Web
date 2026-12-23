@@ -571,6 +571,9 @@ td.lower { color: var(--signal-below-peers); font-weight: 600; }
 .farthest-half.right { justify-content: flex-start; }
 .farthest-key .right { text-align: right; }
 .farthest-row .gap { grid-column: 2 / 4; text-align: center; }
+/* On paper, how many observers were left out; on screen, the link says it. */
+.farthest-count { display: none; }
+@media print { .farthest-count:not([hidden]) { display: inline; } }
 .farthest-bar { display: block; height: 12px; min-width: 2px; max-width: calc(100% - 48px); border-radius: 3px; }
 .farthest-bar.above { background: var(--blue); }
 .farthest-bar.below { background: var(--signal-below-peers); }

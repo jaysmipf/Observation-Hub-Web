@@ -208,30 +208,54 @@ function farthest(rows) {
   return best;
 }
 
+/// The link's words: "▾ Show 50 More Observers", then "▴ Show Fewer".
+const moreLabel = (leftOut, showsAll) => (showsAll ? "▴ Show Fewer" : `▾ Show ${leftOut.toLocaleString()} More ${leftOut === 1 ? "Observer" : "Observers"}`);
+
 /// Diverging bars for the 10 highest and 10 lowest observers: above everyone to the right in the
-/// accent color, below to the left in violet (orange means "below 3" elsewhere).
+/// accent color, below to the left in violet (orange means "below 3" elsewhere). A link between
+/// the two groups shows the observers left out; paper says how many there are instead.
 function farthestChart(rows, noun) {
   const ranked = rows.filter((r) => r.difference != null).sort((a, b) => b.difference - a.difference);
   if (!ranked.length) return el("p", { className: "muted" }, "No observers to compare.");
-  const shown = ranked.length <= 20 ? ranked : [...ranked.slice(0, 10), null, ...ranked.slice(-10)];
+  const leftOut = Math.max(ranked.length - 20, 0);
   const largest = Math.max(...ranked.map((r) => Math.abs(r.difference)), 0.05);
-  return el("div", { className: "farthest" },
-    el("div", { className: "farthest-row farthest-key", "aria-hidden": "true" }, el("span"),
-      el("span", { className: "muted small" }, "Lower than everyone"), el("span", { className: "muted small right" }, "Higher than everyone")),
-    shown.map((row) => {
-      if (!row) return el("div", { className: "farthest-row" }, el("span"), el("span", { className: "muted small gap" }, `⋯ ${ranked.length - 20} more observers in between`));
-      const width = `${(Math.min(Math.abs(row.difference) / largest, 1) * 100).toFixed(1)}%`;
-      const above = row.difference >= 0;
-      const label = `${row.observer}: ${signed(row.difference)} from everyone's average, across ${row.observations.toLocaleString()} ${noun}`;
-      return el("div", { className: "farthest-row", role: "img", "aria-label": label, title: label },
-        el("span", { className: "farthest-name" }, row.observer),
-        el("span", { className: "farthest-half left" },
-          above ? null : el("span", { className: "farthest-value" }, signed(row.difference)),
-          above ? null : el("span", { className: "farthest-bar below", style: `width:${width}` })),
-        el("span", { className: "farthest-half right" },
-          above ? el("span", { className: "farthest-bar above", style: `width:${width}` }) : null,
-          above ? el("span", { className: "farthest-value" }, signed(row.difference)) : null));
-    }));
+  const bar = (row) => {
+    const width = `${(Math.min(Math.abs(row.difference) / largest, 1) * 100).toFixed(1)}%`;
+    const above = row.difference >= 0;
+    const label = `${row.observer}: ${signed(row.difference)} from everyone's average, across ${row.observations.toLocaleString()} ${noun}`;
+    return el("div", { className: "farthest-row", role: "img", "aria-label": label, title: label },
+      el("span", { className: "farthest-name" }, row.observer),
+      el("span", { className: "farthest-half left" },
+        above ? null : el("span", { className: "farthest-value" }, signed(row.difference)),
+        above ? null : el("span", { className: "farthest-bar below", style: `width:${width}` })),
+      el("span", { className: "farthest-half right" },
+        above ? el("span", { className: "farthest-bar above", style: `width:${width}` }) : null,
+        above ? el("span", { className: "farthest-value" }, signed(row.difference)) : null));
+  };
+  const key = el("div", { className: "farthest-row farthest-key", "aria-hidden": "true" }, el("span"),
+    el("span", { className: "muted small" }, "Lower than everyone"), el("span", { className: "muted small right" }, "Higher than everyone"));
+  if (!leftOut) return el("div", { className: "farthest" }, key, ranked.map(bar));
+
+  let showsAll = false;
+  const middle = ranked.slice(10, -10).map(bar);
+  const link = () => el("button", { type: "button", className: "link small print-hidden", onClick: () => { showsAll = !showsAll; update(); toggle.focus(); } });
+  const toggle = link(), lower = link();
+  const count = el("span", { className: "muted small farthest-count" }, `⋯ ${leftOut.toLocaleString()} more ${leftOut === 1 ? "observer" : "observers"} in between`);
+  // Again at the end, so closing a long chart doesn't mean scrolling back up.
+  const end = el("div", { className: "farthest-row print-hidden" }, el("span"), el("span", { className: "gap" }, lower));
+  const update = () => {
+    for (const row of middle) row.hidden = !showsAll;
+    end.hidden = !showsAll;
+    count.hidden = showsAll;
+    for (const button of [toggle, lower]) {
+      button.textContent = moreLabel(leftOut, showsAll);
+      button.setAttribute("aria-expanded", String(showsAll));
+    }
+  };
+  update();
+  return el("div", { className: "farthest" }, key, ranked.slice(0, 10).map(bar),
+    el("div", { className: "farthest-row" }, el("span"), el("span", { className: "gap" }, toggle, count)),
+    middle, ranked.slice(-10).map(bar), end);
 }
 
 export function observerCalibrationPage({ data, view, setView }) {
