@@ -580,6 +580,16 @@ td.lower { color: var(--signal-below-peers); font-weight: 600; }
 /* Below a table: Show All on the left, Export CSV on the right. */
 .table-footer { display: flex; align-items: center; gap: 12px; }
 .page-header #sync-status { margin-left: auto; }
+/* Updating: a small bar beside the words, filling as each part of the data arrives. */
+#sync-status { display: inline-flex; align-items: center; gap: 8px; }
+.sync-progress { position: relative; display: inline-block; width: 120px; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; align-self: center; }
+.sync-progress-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--blue); transition: width 0.3s ease; }
+.sync-progress.indeterminate .sync-progress-fill { width: 35%; animation: sync-slide 1.2s ease-in-out infinite; }
+@keyframes sync-slide { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .sync-progress-fill { transition: none; }
+  .sync-progress.indeterminate .sync-progress-fill { animation: none; left: 0; }
+}
 /* Small icon buttons: Export PDF beside the page title; Export CSV and Copy as Image on cards. */
 button.icon-button {
   display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 8px;

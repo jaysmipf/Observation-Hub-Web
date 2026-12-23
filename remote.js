@@ -64,8 +64,28 @@ export function accessKey(assignments) {
   ].join("|")).sort().join("\n");
 }
 
+/// The parts downloaded for each district (the requests in `loadRemoteCache`).
+const partsPerDistrict = 10;
+
+/// When the data the person can see in these districts last changed (observations, T-TESS,
+/// feedback cycles, roster, tiers, and teacher lists; not settings), or null when there's none.
+export function lastChanged(districts) {
+  let latest = null;
+  const consider = (text) => {
+    const date = text ? new Date(text) : null;
+    if (date && (!latest || date > latest)) latest = date;
+  };
+  for (const tables of districts) {
+    if (!tables) continue;
+    for (const key of ["observations", "ttess", "cycles"]) consider(tables.cursor?.[key]);
+    for (const key of ["teachers", "tiers", "lists"]) for (const row of tables[key] ?? []) consider(row.updated_at);
+  }
+  return latest;
+}
+
 /// Downloads what changed since the last visit for every district the person can see, and
-/// returns the pages' cache (kept in this browser under `cacheKey`). `totalsOnly(district)`: the
+/// returns the pages' cache (kept in this browser under `cacheKey`). `onProgress(done, total)`: the
+/// parts finished (each district's tables), for the Updating bar. `totalsOnly(district)`: the
 /// person is a regional user there without Teacher Data, so observations and T-TESS come
 /// without teachers (from their own functions; switching downloads everything again).
 /// `isAdmin(district)`: also download who's waiting for an email or activation (`pending_roles`).
@@ -80,8 +100,11 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
     .is("deletion_requested_at", null).order("name");
   if (error) throw error;
   const districts = {};
-  for (const [index, district] of list.entries()) {
-    onProgress?.(index + 1, list.length);
+  let done = 0;
+  const total = list.length * partsPerDistrict;
+  const part = (promise) => Promise.resolve(promise).then((result) => { onProgress?.(++done, total); return result; });
+  onProgress?.(0, total);
+  for (const district of list) {
     const regional = totalsOnly(district);
     let kept = previous[district.id] ?? { observations: {}, ttess: {}, cycles: {}, cursor: {}, owners: 1 };
     if ((kept.regional ?? false) !== regional || (kept.access ?? "") !== access) {
@@ -99,9 +122,9 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
       regional ? fetchRegional(supabase, "regional_ttess", district.id, kept.cursor.ttess)
         : fetchRows(supabase, "ttess_evaluations", "id, deleted_at, updated_at, observer_person_id, payload", district.id, { since: kept.cursor.ttess }),
       fetchRows(supabase, "feedback_cycles", cycleColumns, district.id, { since: kept.cursor.cycles }),
-      fetchRows(supabase, "teachers", "id, payload", district.id, { onlyCurrent: true }),
-      fetchRows(supabase, "teacher_tiers", "id, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
-      fetchRows(supabase, "teacher_lists", "id, list, employee_id, value", district.id, { onlyCurrent: true }),
+      fetchRows(supabase, "teachers", "id, updated_at, payload", district.id, { onlyCurrent: true }),
+      fetchRows(supabase, "teacher_tiers", "id, updated_at, employee_id, effective_on, tier", district.id, { onlyCurrent: true }),
+      fetchRows(supabase, "teacher_lists", "id, updated_at, list, employee_id, value", district.id, { onlyCurrent: true }),
       supabase.from("district_settings").select("settings").eq("district_id", district.id)
         .then(({ data, error }) => { if (error) throw error; return data?.[0]?.settings ?? null; }),
       // Cycles' private notes this person can read (their own; everyone's for admins).
@@ -114,7 +137,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
         : Promise.resolve([]),
       // Who cycles can be assigned to, by name, for "Assigned To" in lists (none for roles that can't read them).
       supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data }) => data ?? [], () => []),
-    ]);
+    ].map(part));
     const cursor = { ...kept.cursor };
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;

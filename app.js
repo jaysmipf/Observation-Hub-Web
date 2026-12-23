@@ -5,7 +5,7 @@
 import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
-import { el, clearCharts, prepareForPrint, restoreAfterPrint } from "./ui.js";
+import { el, clearCharts, displayDate, prepareForPrint, restoreAfterPrint } from "./ui.js";
 import { addCardActions } from "./exports.js";
 import { setDistrictColors } from "./theme.js";
 import { trendsPage } from "./trends.js";
@@ -31,7 +31,7 @@ import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
-import { loadRemoteCache, accessKey, districtKey as remoteDistrictKey } from "./remote.js";
+import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
@@ -152,6 +152,7 @@ function chooseDistrict(choice) {
   filters.selections = {};
   save();
   rebuild(lastCache);
+  showUpdated();
   render();
   // Campus users' and coaches' Leader Boards rank every campus from the database's counts.
   if (supabaseMode && isSignedIn) loadLeaderCounts().then((loaded) => { if (loaded) { rebuild(lastCache); render(); } });
@@ -395,6 +396,10 @@ function startSupabase() {
       signedInName = "";
       roleAssignments = [];
       personID = null;
+      updateRun += 1;
+      isUpdating = false;
+      lastChecked = null;
+      $("sync-status").replaceChildren();
       // A shared computer shouldn't keep the last person's data.
       await clearCache();
       rebuild(null);
@@ -433,12 +438,15 @@ document.addEventListener("visibilitychange", () => {
 async function refreshSupabase() {
   lastRefresh = Date.now();
   hideError();
-  $("sync-status").textContent = "Updating…";
+  // A newer update (or signing out) takes over the bar from this one.
+  const run = ++updateRun;
+  isUpdating = true;
+  showProgress(0, 0);
   // Roles first: one added or removed on People shows without signing out.
   roleAssignments = (await reloadRoles()) ?? roleAssignments;
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
-      $("sync-status").textContent = total > 1 ? `Updating district ${done} of ${total}…` : "Updating…";
+      if (run === updateRun && isUpdating) showProgress(done, total);
     }, (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).seesTotalsOnly,
     (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin,
     accessKey(roleAssignments));
@@ -447,12 +455,57 @@ async function refreshSupabase() {
     if (await loadLeaderCounts()) rebuild(cache);
     loadInbox(() => renderSidebar());
     adoptGoal(() => render());
-    $("sync-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    if (run === updateRun) {
+      isUpdating = false;
+      lastChecked = new Date();
+      showUpdated();
+    }
   } catch (error) {
-    $("sync-status").textContent = "";
+    if (run === updateRun) {
+      isUpdating = false;
+      $("sync-status").replaceChildren();
+      $("sync-status").title = "";
+      lastChecked = null;
+    }
     showError("Couldn't update the district's data", error);
   }
   render();
+}
+
+/// The latest update's number, whether it's still running, and when the last one finished.
+let updateRun = 0;
+let isUpdating = false;
+let lastChecked = null;
+
+/// "Updating…" with a bar that fills as each part of the data arrives (before the districts are
+/// known, a moving stripe). The count is in the bar's tooltip and for screen readers.
+function showProgress(done, total) {
+  const status = $("sync-status");
+  status.title = total ? `Updating ${done} of ${total}` : "";
+  let bar = status.querySelector(".sync-progress");
+  if (!bar) {
+    bar = el("span", { className: "sync-progress", role: "progressbar", "aria-label": "Updating", "aria-valuemin": "0", "aria-valuemax": "100" },
+      el("span", { className: "sync-progress-fill" }));
+    status.replaceChildren(el("span", {}, "Updating…"), bar);
+  }
+  const fraction = total ? done / total : 0;
+  bar.classList.toggle("indeterminate", !total);
+  bar.setAttribute("aria-valuenow", String(Math.round(fraction * 100)));
+  bar.setAttribute("aria-valuetext", total ? `${done} of ${total}` : "Starting");
+  bar.firstChild.style.width = total ? `${Math.max(fraction, 0.04) * 100}%` : "";
+}
+
+/// "Updated 8:33 AM · Data last changed Dec 22, 2026": when this browser last checked, and when
+/// the shown district's data last changed, so it's easy to notice when nothing new has come in.
+function showUpdated() {
+  if (!supabaseMode || isUpdating || !lastChecked) return;
+  const checked = `Updated ${lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  const tables = lastCache?.remote?.districts ?? {};
+  const shown = shownDistrict();
+  const changed = lastChanged(shown ? [tables[shown.id]] : Object.values(tables));
+  const status = $("sync-status");
+  status.textContent = changed ? `${checked} · Data last changed ${displayDate(changed)}` : checked;
+  status.title = changed ? `The newest change to the data you can see was ${changed.toLocaleString()}.` : "";
 }
 
 /// The observer in the data who is the signed-in person (by name, or the observations they
