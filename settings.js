@@ -185,7 +185,7 @@ async function fillSignInMethods(card, rerender, note = "") {
     el("div", { className: "method-text" }, el("strong", {}, title), el("span", { className: "muted small" }, detail)),
     control);
   const providers = [["google", "Google"], ...(config.appleWebSignIn ? [["apple", "Apple"]] : [])];
-  const missing = providers.filter(([provider]) => !identities.some((i) => i.provider === provider)).map(([, title]) => title);
+  const missing = providers.filter(([provider]) => !identities.some((i) => i.provider === provider)).map(([, title]) => title).sort();
   const rows = providers.map(([provider, title]) => {
     const identity = identities.find((i) => i.provider === provider);
     if (!identity) {
@@ -202,9 +202,7 @@ async function fillSignInMethods(card, rerender, note = "") {
   card.replaceChildren(el("h3", {}, "Sign-In Methods"),
     el("ul", { className: "method-list" },
       row(icon("mail", 20), "Email Code", email ? `Codes go to ${email}` : "Codes go to your work email", el("span", { className: "muted small" }, "Always On")), ...rows),
-    el("p", { className: "muted small" }, missing.length
-      ? `Add ${missing.join(" or ")} to sign in without waiting for an email code. You can use a personal account; it opens the same Observation Hub account.`
-      : "Use any of these to sign in. They all open the same Observation Hub account."), status);
+    missing.length ? el("p", { className: "muted small" }, `Add ${missing.join(" or ")} to sign in without waiting for an email code.`) : "", status);
 }
 
 // MARK: Weekly goal card
