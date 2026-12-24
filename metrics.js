@@ -272,11 +272,12 @@ export function schoolDays(period, dataThrough, holidays) {
 
 // MARK: Teacher groups
 
-/// The tier in effect on the observation's date, or "No Tier".
+/// The tier in effect on the observation's date (today's when it has no date, like the app), or "No Tier".
 export function tierFor(observation, settings) {
   const history = settings.tierHistory[observation.employeeID];
-  if (!history || !observation.date) return "No Tier";
-  const current = history.filter((entry) => entry.effectiveDate <= observation.date)
+  if (!history) return "No Tier";
+  const date = observation.date ?? new Date();
+  const current = history.filter((entry) => entry.effectiveDate <= date)
     .sort((a, b) => b.effectiveDate - a.effectiveDate)[0];
   return current?.tier || "No Tier";
 }
