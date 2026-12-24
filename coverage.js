@@ -4,7 +4,7 @@
 // Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
 
 import { el, tile, headline, info, table } from "./ui.js";
-import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList } from "./metrics.js";
+import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList, newTeacherStatus, tiaStatus, doiStatus, format } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
 import { timeOfDayGrid, startHour, dayTimeExplanation } from "./timeofday.js";
@@ -78,7 +78,11 @@ export function coveragePage({ data, view, setView }) {
       const campuses = filters.selections.campus;
       if (campuses && !campuses.includes(entry.campus)) return false;
       const bands = filters.selections.gradeBand;
-      return !bands || bands.includes(gradeBand(entry.campus, settings));
+      if (bands && !bands.includes(gradeBand(entry.campus, settings))) return false;
+      // The teacher's own groups, today's tier (like the app).
+      const person = { employeeID: entry.employeeID, date: new Date() };
+      return [["tier", tierFor], ["newTeacher", newTeacherStatus], ["tia", tiaStatus], ["doi", doiStatus]]
+        .every(([key, of]) => !filters.selections[key] || filters.selections[key].includes(of(person, settings)));
     };
     teachers = settings.roster.filter(keep).map((entry) => {
       const list = byTeacher.get(entry.employeeID) ?? [];
@@ -111,7 +115,7 @@ export function coveragePage({ data, view, setView }) {
       el("span", { className: "caption" }, `Teachers not ${verb} ${span.start.getTime() > 0 ? `${shortDate(span.start)} – ${shortDate(lastDay)}` : `through ${shortDate(lastDay)}`}`)));
 
   page.append(el("div", { className: "headline-row" },
-    headline("Coverage", coverage == null ? "–" : `${(coverage * 100).toFixed(1)}%`, {
+    headline("Coverage", format.percent(coverage), {
       caption: `Share of teachers ${verb} in this window`,
       alert: coverage != null && coverage < 0.7 ? { kind: "warning", text: "Below the 70% goal" } : null,
     }),
@@ -133,7 +137,7 @@ export function coveragePage({ data, view, setView }) {
     table([{ title: "Campus" }, { title: "Teachers", numeric: true }, { title: `Not ${Verb}`, numeric: true }, { title: "Coverage", numeric: true }],
       [...campuses].sort((a, b) => compareValues("campus", a[0], b[0])).map(([name, c]) => {
         const share = c.teachers ? (c.teachers - c.not) / c.teachers : null;
-        return { cells: [name || "Not Set", c.teachers.toLocaleString(), c.not.toLocaleString(), share == null ? "–" : `${(share * 100).toFixed(1)}%`],
+        return { cells: [name || "Not Set", c.teachers.toLocaleString(), c.not.toLocaleString(), format.percent(share)],
           sort: [name, c.teachers, c.not, share ?? -1], tints: share != null && share < 0.7 ? { 3: "late" } : {} };
       }))));
 
@@ -152,7 +156,8 @@ export function coveragePage({ data, view, setView }) {
   page.append(el("section", { className: "card" }, el("h3", {}, `Not ${Verb}`),
     notObserved.length
       ? table(columns, notObserved.map((t) => {
-        const since = t.last ? networkDays(t.last, today, holidaysFor(t.campus, holidays)) : null;
+        // Calendar days, like the app (Visit Frequency below counts school days).
+        const since = t.last ? Math.round((startOfDay(today) - startOfDay(t.last)) / 86400000) : null;
         const cells = [t.name, t.campus];
         const sort = [t.name, t.campus];
         if (showsTiers) {
@@ -186,25 +191,19 @@ export function coveragePage({ data, view, setView }) {
     if (!frequency.has(key)) frequency.set(key, []);
     frequency.get(key).push(v);
   }
-  const rows = [...frequency.values()].map((list) => {
-    const dates = list.map((v) => v.date).filter(Boolean).sort((a, b) => a - b);
-    const latest = list.reduce((a, b) => ((b.date ?? 0) > (a.date ?? 0) ? b : a));
-    const gaps = dates.slice(1).map((d, i) => networkDays(dates[i], d, holidays));
-    const daysSince = dates.length ? networkDays(dates.at(-1), today, holidays) : 0;
-    return { name: latest.teacher, campus: latest.school, count: list.length, last: dates.at(-1), daysSince, gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null };
-  }).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
+  const rows = [...frequency.values()].map((list) => visitFrequency(list, holidays, today)).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
   const gaps = rows.map((r) => r.gap).filter((g) => g != null);
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, ttess ? "Evaluation Frequency" : "Visit Frequency"),
       info(`How often each teacher is ${verb}, over every date in the filters: how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
     el("div", { className: "tiles" },
       tile(`${Verb} Only Once`, rows.filter((r) => r.count === 1).length.toLocaleString(), { caption: "Teachers" }),
-      tile("Average Gap", gaps.length ? `${Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length)} days` : "–", { caption: `School days between ${noun}s` }),
+      tile("Average Gap", gaps.length ? `${format.whole(gaps.reduce((a, b) => a + b, 0) / gaps.length)} days` : "–", { caption: `School days between ${noun}s` }),
       tile("Over 20 School Days", rows.filter((r) => r.daysSince > 20).length.toLocaleString(), { caption: "Since their last visit" })),
     table([{ title: "Teacher" }, { title: "Campus" }, { title: ttess ? "Evaluations" : "Observations", numeric: true }, { title: `Last ${Verb}` },
       { title: "School Days Since", numeric: true }, { title: "Average Gap", numeric: true }],
       rows.map((r) => ({
-        cells: [r.name, r.campus, r.count.toLocaleString(), shortDate(r.last), r.daysSince.toLocaleString(), r.gap == null ? "–" : String(Math.round(r.gap))],
+        cells: [r.name, r.campus, r.count.toLocaleString(), shortDate(r.last), r.daysSince.toLocaleString(), format.whole(r.gap)],
         sort: [r.name, r.campus, r.count, r.last?.getTime() ?? 0, r.daysSince, r.gap ?? -1],
         tints: r.daysSince > 20 ? { 4: "late" } : {},
       })))));
@@ -214,4 +213,20 @@ export function coveragePage({ data, view, setView }) {
 function summarize(key, name, campus, list, inWindow) {
   const dates = list.map((v) => v.date).filter(Boolean);
   return { key, name, campus, inWindow: list.filter((v) => inWindow(v.date)).length, last: dates.length ? new Date(Math.max(...dates)) : null };
+}
+
+/// One teacher's visits: how many, the last, school days since, and the average school days between
+/// them. A visit's own day doesn't count, as everywhere else: seen today is 0, Monday to Tuesday is 1
+/// (VisitFrequency in the app).
+export function visitFrequency(list, allHolidays, today = new Date()) {
+  const dates = list.map((v) => v.date).filter(Boolean).sort((a, b) => a - b);
+  const latest = list.reduce((a, b) => ((b.date ?? 0) > (a.date ?? 0) ? b : a));
+  const holidays = holidaysFor(latest.school, allHolidays);
+  const schoolDays = (start, end) => Math.max(networkDays(start, end, holidays) - 1, 0);
+  const gaps = dates.slice(1).map((d, i) => schoolDays(dates[i], d));
+  return {
+    name: latest.teacher, campus: latest.school, count: list.length, last: dates.at(-1),
+    daysSince: dates.length ? schoolDays(dates.at(-1), today) : 0,
+    gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null,
+  };
 }

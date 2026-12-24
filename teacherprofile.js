@@ -8,7 +8,7 @@
 
 import { openObservation } from "./observe.js";
 import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors, fixed, signed, points, asShown, sharedAverage } from "./metrics.js";
 import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -95,8 +95,6 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
   const before = periods.length > 1 ? observationMetrics(periods.at(-2).observations) : null;
   const since = periods.length > 1 ? `since ${shortName(periods.at(-2).period, view.grain)}` : "";
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
-  const points = (v) => `${(v * 100).toFixed(1)} pts`;
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   // The last 12 periods of each quality measure, for the tiles' sparklines (like the app's profiles).
   const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
   const spark = (key) => recent.map((r) => r[key]);
@@ -113,7 +111,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
     headline("Observation Average", format.score(metrics.average), {
       caption: comparison && metrics.average != null && comparison.metrics.average != null
         ? `${signed(metrics.average - comparison.metrics.average)} vs. Campus` : "The teacher's average across every look-for scored, on the 1–4 scale",
-      change: change("average", (v) => v.toFixed(2)),
+      change: change("average", fixed),
       spark: spark("average"),
     }),
     el("div", { className: "tiles" }, tiles)));
@@ -191,7 +189,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
           { title: "At Follow-Up", numeric: true }, { title: "Change", numeric: true }, { title: "Held" }],
           pairs.map((p) => ({
             cells: [p.assignedOn.toLocaleDateString(), stepName(p.step.name), short(p.category), format.score(p.before), p.followUpOn.toLocaleDateString(),
-              format.score(p.after), Math.round(p.change * 100) === 0 ? "+0.00" : `${p.change > 0 ? "+" : ""}${p.change.toFixed(2)}`, p.held == null ? "Not Yet" : p.held ? "Yes" : "No"],
+              format.score(p.after), signed(p.change), p.held == null ? "Not Yet" : p.held ? "Yes" : "No"],
             sort: [p.assignedOn.getTime(), p.step.name, p.category, p.before, p.followUpOn.getTime(), p.after, p.change, p.held == null ? -1 : p.held ? 1 : 0],
             tints: { 6: p.change >= 0.005 ? "good" : p.change <= -0.005 ? "late" : "" },
           })))));
@@ -237,8 +235,8 @@ export function alignmentAreas(observations, evaluations) {
   const pool = observations.filter((o) => o.date && years.has(yearOf(o.date)));
   const namesIn = (category) => lookFors.filter((l) => l.category === category).map((l) => l.name);
   const observed = (names) => {
-    const values = pool.flatMap((o) => names.map((n) => o.scores[n]).filter((v) => v != null));
-    return { average: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+    // Each observation's own average first, like the category averages on every other page.
+    return { average: sharedAverage(pool, names),
       count: pool.filter((o) => names.some((n) => o.scores[n] != null)).length };
   };
   const rated = (codes) => {
@@ -263,13 +261,13 @@ export function alignmentAreas(observations, evaluations) {
 
 function agreementOf(area) {
   if (area.observations == null || area.ttess == null) return null;
-  if ((area.observations >= 3) === (area.ttess >= 3)) return "They agree";
-  return Math.abs(area.observations - 3) <= 0.25 || Math.abs(area.ttess - 3) <= 0.25 ? "Close" : "They disagree";
+  if ((asShown(area.observations) >= 3) === (asShown(area.ttess) >= 3)) return "They agree";
+  return Math.abs(asShown(area.observations - 3)) <= 0.25 || Math.abs(asShown(area.ttess - 3)) <= 0.25 ? "Close" : "They disagree";
 }
 
 function alignment(observations, evaluations) {
   const areas = alignmentAreas(observations, evaluations);
-  const gap = (v) => { const r = Math.round((v - 3) * 100) / 100; return r === 0 ? "+0.00" : `${r > 0 ? "+" : ""}${r.toFixed(2)}`; };
+  const gap = (v) => signed(v - 3);
   const plural = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Observations and T-TESS"),
@@ -279,8 +277,8 @@ function alignment(observations, evaluations) {
         el("strong", {}, area.name),
         area.agreement ? el("span", { className: area.agreement === "They agree" ? "agree" : area.agreement === "Close" ? "close-call" : "disagree" },
           `${area.agreement === "They agree" ? "✓" : area.agreement === "Close" ? "=" : "⇄"} ${area.agreement}`) : null),
-      el("div", {}, `Observations: ${area.observations == null ? "–" : `${area.observations.toFixed(2)} of 4 · ${area.observations >= 3 ? "At High Quality" : "Below High Quality"} (${gap(area.observations)})`} `,
+      el("div", {}, `Observations: ${area.observations == null ? "–" : `${fixed(area.observations)} of 4 · ${asShown(area.observations) >= 3 ? "At High Quality" : "Below High Quality"} (${gap(area.observations)})`} `,
         el("span", { className: "count" }, `· ${plural(area.observationCount, "observation")}`)),
-      el("div", {}, `T-TESS, ${area.domain}: ${area.ttess == null ? "–" : `${area.ttess.toFixed(2)} of 5 · ${area.ttess >= 3 ? "Proficient or above" : "Below Proficient"} (${gap(area.ttess)})`} `,
+      el("div", {}, `T-TESS, ${area.domain}: ${area.ttess == null ? "–" : `${fixed(area.ttess)} of 5 · ${asShown(area.ttess) >= 3 ? "Proficient or above" : "Below Proficient"} (${gap(area.ttess)})`} `,
         el("span", { className: "count" }, `· ${plural(area.evaluationCount, "evaluation")}`)))));
 }

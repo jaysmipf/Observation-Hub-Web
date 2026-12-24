@@ -6,6 +6,7 @@ import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
   tierFor, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
+  fixed, signed, points,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
@@ -104,14 +105,13 @@ function tiles(latest, previous, observations, grain, dataThrough, holidays, per
   const p = previous ? observationMetrics(previous.observations) : null;
   const since = grain === "week" ? "since last week" : grain === "month" ? "since last month" : previous ? `since ${previous.period.label}` : "";
   const change = (now, before, text, colored = true) => (p ? { now, before, text, colored, since } : null);
-  const points = (v) => `${(v * 100).toFixed(1)} pts`;
   const whole = (v) => Math.round(v).toLocaleString();
   const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
   const spark = (key) => recent.map((r) => r[key]);
 
   const strip = el("div", { className: "headline-row" },
     headline("Observation Average", format.score(m.average), {
-      change: change(m.average, p?.average, (v) => v.toFixed(2)), spark: spark("average"),
+      change: change(m.average, p?.average, fixed), spark: spark("average"),
     }),
     el("div", { className: "tiles" },
       tile("Observations", format.count(m.count), { change: change(m.count, p?.count, whole, false), spark: spark("count") }),
@@ -123,7 +123,7 @@ function tiles(latest, previous, observations, grain, dataThrough, holidays, per
   if (latest) {
     const days = schoolDays(latest.period, dataThrough, holidays);
     parts.push(days.elapsed < days.total ? `${days.elapsed} of ${days.total} school days so far` : `${days.total} school ${days.total === 1 ? "day" : "days"}`);
-    if (days.elapsed > 0) parts.push(`${(m.count / days.elapsed).toFixed(1)} observations per school day`);
+    if (days.elapsed > 0) parts.push(`${fixed(m.count / days.elapsed, 1)} observations per school day`);
   }
   if (m.lookForsPerObservation != null) parts.push(`${format.whole(m.lookForsPerObservation)} look-fors scored per observation`);
   return el("div", {}, strip, parts.length ? el("p", { className: "muted small strip-context" }, parts.join(" · ")) : null);
@@ -143,7 +143,6 @@ function yearOverYear(observations, settings) {
   now.average = sharedAverage(nowList, shared);
   before.average = sharedAverage(beforeList, shared);
   const leftOut = lookFors.map((l) => l.name).filter((n) => !shared.includes(n));
-  const signed = (v, digits) => { const r = Number(v.toFixed(digits)); return `${r >= 0 ? "+" : ""}${r.toFixed(digits)}`; };
   const row = (name, key, text, pointsChange) => {
     const a = before[key], b = now[key];
     const change = a == null || b == null ? "–" : pointsChange ? `${signed((b - a) * 100, 1)} pts` : signed(b - a, 2);

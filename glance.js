@@ -3,11 +3,11 @@
 // chosen). Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo } from "./metrics.js";
 import { applyFilters, filters, rangeTitle } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
-import { cycleRecord, cycleStatus } from "./cycles.js";
+import { cycleRecord, cycleStatus, filteredRecords } from "./cycles.js";
 import { periodBar } from "./trends.js";
 import { weeklyGoalCard } from "./settings.js";
 
@@ -63,9 +63,9 @@ function documentGlance(items, settings, caption) {
   const m = median(days);
   const notReleased = items.filter((i) => documentState(i) === "notReleased").length;
   return {
-    value: `${Math.round((viewed.length / items.length) * 100)}%`,
+    value: format.percent(viewed.length / items.length),
     caption,
-    detail: `Median ${m == null ? "–" : Math.round(m * 10) / 10} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released`,
+    detail: `Median ${m == null ? "–" : upTo(m)} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released`,
   };
 }
 
@@ -95,6 +95,8 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   const observations = applyFilters(data.observations, settings);
   const s = scope(observations, settings, grain);
   const scopedTTESS = filteredTTESS(data).filter((e) => s.contains(e.date));
+  // Like the pages, the Document Status cards count unreleased items even when they're hidden elsewhere.
+  const released = (list) => list.filter((item) => s.contains(item.date));
 
   const cards = {
     leaderBoard: () => {
@@ -131,17 +133,17 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       return { value: format.score(averages[0][1]), caption: `${averages[0][0]}, the lowest look-for`, detail: `Highest: ${averages.at(-1)[0]} (${format.score(averages.at(-1)[1])})` };
     },
     dataTable: () => groupGlance(s.observations, settings, view, (list) => observationMetrics(list).average),
-    documentStatus: () => documentGlance(s.observations, settings, "Viewed by teachers"),
+    documentStatus: () => documentGlance(released(applyFilters(data.observations, settings, null, { withUnreleased: true })), settings, "Viewed by teachers"),
     feedbackCycles: () => {
       const holidays = holidayDays(settings);
-      const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
-      const records = data.cycles.map((raw) => cycleRecord(raw, settings))
-        .filter((r) => (!campuses || campuses.has(r.campus)) && s.contains(r.observationDate));
+      // The shared filters the Feedback Cycles page uses: Campus, Grade, dates, and hidden campuses.
+      const records = filteredRecords(data.cycles.map((raw) => cycleRecord(raw, settings)), settings, {}, [])
+        .filter((r) => s.contains(r.observationDate));
       if (!records.length) return { value: "–", caption: "No feedback cycles for these filters" };
       const statuses = records.map((r) => cycleStatus(r, holidays));
       const delayed = statuses.filter((x) => x.endsWith("Delayed")).length;
       const complete = statuses.filter((x) => x === "Complete").length / records.length;
-      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${Math.round(complete * 100)}% complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
+      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${format.percent(complete)} complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
     },
     ttessTrends: () => {
       if (!scopedTTESS.length) return { value: "–", caption: `No T-TESS evaluations ${s.name}` };
@@ -156,7 +158,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       return { value: format.score(sorted[0][1]), caption: `Lowest: ${sorted[0][0].title}`, detail: `Highest: ${sorted.at(-1)[0].title} (${format.score(sorted.at(-1)[1])})` };
     },
     ttessDataTable: () => groupGlance(scopedTTESS, settings, view, (list) => ttessMetrics(list).average),
-    ttessDocumentStatus: () => documentGlance(scopedTTESS, settings, "T-TESS evaluations viewed by teachers"),
+    ttessDocumentStatus: () => documentGlance(released(filteredTTESS(data, { withUnreleased: true })), settings, "T-TESS evaluations viewed by teachers"),
   };
 
   // The Leader Board card leads the Observations cards (a section of its own left one card beside

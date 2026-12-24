@@ -1,6 +1,7 @@
 // Building blocks for pages: elements, tiles with changes, cards, charts, and tables.
 
 import { palette, seriesColor, ratingColors } from "./theme.js";
+import { fixed } from "./metrics.js";
 export { palette, seriesColor, ratingColors };
 
 /// Builds an element: el("p", { className: "muted" }, "Text", child…). Text is always set as
@@ -31,7 +32,8 @@ export function changeLine(change) {
   const { now, before, text, colored = true, since } = change;
   if (now == null || before == null) return null;
   const difference = now - before;
-  const flat = Math.abs(difference) < 0.0005;
+  // A change too small to show ("0.00") is no change.
+  const flat = !/[1-9]/.test(text(Math.abs(difference)));
   const arrow = flat ? "=" : difference > 0 ? "▲" : "▼";
   const tone = !colored || flat ? "neutral" : difference > 0 ? "up" : "down";
   const word = flat ? "no change" : difference > 0 ? "up" : "down";
@@ -356,7 +358,7 @@ export function lineChart(labels, series, { kind = "score", label = "", onSelect
         interaction: { mode: "index", intersect: false },
         plugins: {
           legend: { display: series.length > 1, position: "bottom" },
-          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${item.parsed.y.toFixed(1)}%` : item.parsed.y.toFixed(2)}` } },
+          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${fixed(item.parsed.y, 0)}%` : fixed(item.parsed.y)}` } },
         },
         scales: { x: periodAxis(labels), y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: kind === "rating" ? 5 : 4 } },
       },
@@ -393,7 +395,7 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
           tooltip: {
             mode: "index",
             callbacks: {
-              label: (item) => `${item.dataset.label}: ${item.parsed[horizontal ? "x" : "y"].toFixed(1)}% (${item.dataset.counts[item.dataIndex].toLocaleString()})`,
+              label: (item) => `${item.dataset.label}: ${fixed(item.parsed[horizontal ? "x" : "y"], 0)}% (${item.dataset.counts[item.dataIndex].toLocaleString()})`,
             },
           },
         },

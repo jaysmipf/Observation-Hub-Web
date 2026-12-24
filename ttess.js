@@ -7,6 +7,7 @@ import {
   format, buckets, routinePeriods, shortName, schoolDays, holidayDays, tierFor,
   newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
   yearSpans, inThisYear, inLastYear,
+  fixed, signed, points, asShown,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { periodBar } from "./trends.js";
@@ -121,8 +122,7 @@ export function ttessTrendsPage({ data, view, setView }) {
   const since = grain === "week" ? "since last week" : grain === "month" ? "since last month" : previous ? `since ${previous.period.label}` : "";
   const change = (a, b, text, colored = true) => (before ? { now: a, before: b, text, colored, since } : null);
   const whole = (v) => Math.round(v).toLocaleString();
-  const oneDecimal = (v) => v.toFixed(1);
-  const points = (v) => `${(v * 100).toFixed(1)} pts`;
+  const oneDecimal = (v) => fixed(v, 1);
   // Like the app's T-TESS Trends: Average Rating (the headline), Evaluations, % Proficient or
   // Above, and Unique Teachers in one strip with sparklines; school days, evaluations per school
   // day, and dimensions per evaluation in a line under it.
@@ -130,7 +130,7 @@ export function ttessTrendsPage({ data, view, setView }) {
   const spark = (key) => recent.map((r) => r[key]);
   page.append(el("div", { className: "headline-row" },
     headline("Average Rating (1–5)", format.score(now.average), {
-      change: change(now.average, before?.average, (v) => v.toFixed(2)), spark: spark("average"),
+      change: change(now.average, before?.average, fixed), spark: spark("average"),
     }),
     el("div", { className: "tiles" },
       tile("Evaluations", format.count(now.count), { change: change(now.count, before?.count, whole, false), spark: spark("count") }),
@@ -203,7 +203,6 @@ function yearOverYear(evaluations, settings) {
   if (!beforeList.length) return null;
   const now = ttessMetrics(evaluations.filter((e) => inThisYear(spans, e.date)));
   const before = ttessMetrics(beforeList);
-  const signed = (v, d) => { const r = Number(v.toFixed(d)); return `${r >= 0 ? "+" : ""}${r.toFixed(d)}`; };
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "This School Year vs. Last"),
       info(`${spans.explanation} Every filter applies except the date range.`)),
@@ -279,7 +278,6 @@ export function ttessDimensionsPage({ data, view, setView }) {
       if (Math.abs(a[d.code] - b[d.code]) > Math.abs(biggest?.change ?? 0)) biggest = { d, change: a[d.code] - b[d.code] };
     }
   }
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   page.append(el("div", { className: "headline-row" },
     headline("Lowest Dimension", averages[0] ? format.score(averages[0][1]) : "–", { caption: averages[0]?.[0].title }),
     el("div", { className: "tiles" },
@@ -358,7 +356,7 @@ function teacherGroups(evaluations, settings) {
     table([{ title: "Dimension" }, ...groups.map((g) => ({ title: g.name, numeric: true }))],
       dimensionList.map((d) => {
         const tints = {};
-        averages.forEach((a, i) => { if (a[d.code] != null && a[d.code] < 3) tints[i + 1] = "below"; });
+        averages.forEach((a, i) => { if (a[d.code] != null && asShown(a[d.code]) < 3) tints[i + 1] = "below"; });
         return { cells: [d.title, ...averages.map((a) => format.score(a[d.code] ?? null))], sort: [d.code, ...averages.map((a) => a[d.code] ?? -1)], tints };
       })));
 }

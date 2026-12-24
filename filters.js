@@ -140,8 +140,9 @@ export function dateBounds(settings, now = new Date()) {
 }
 
 /// The observations every filter keeps. `except` leaves one dimension out, for its own list.
+/// `withUnreleased` keeps items Hide Unreleased hides (Document Status).
 /// `rated` decides what Hide Unscored keeps: scored observations by default, rated evaluations for T-TESS.
-export function applyFilters(observations, settings, except = null, { ignoreDates = false, datesOnly = false, rated = null } = {}) {
+export function applyFilters(observations, settings, except = null, { ignoreDates = false, datesOnly = false, rated = null, withUnreleased = false } = {}) {
   const bounds = ignoreDates ? null : dateBounds(settings);
   // Profiles use only the dates (and Hide Unscored), like the app's ProfileScope.
   const active = datesOnly ? [] : dimensions.filter((d) => d.key !== except && filters.selections[d.key]);
@@ -151,7 +152,7 @@ export function applyFilters(observations, settings, except = null, { ignoreDate
     // Display settings (not cleared by Clear Filters): Shown Campuses, Hide Unscored, Hide Unreleased.
     if (hidden.size && hidden.has(observation.school)) return false;
     if (filters.hideUnscored && (rated ? !rated(observation) : hasNoScores(observation))) return false;
-    if (filters.hideUnreleased && documentStatusName(observation) === "Not Released") return false;
+    if (filters.hideUnreleased && !withUnreleased && documentStatusName(observation) === "Not Released") return false;
     if (bounds && (!observation.date || observation.date < bounds.start || observation.date >= bounds.end)) return false;
     return active.every((d) => kept[d.key].has(valueOf(d, observation, settings)));
   });

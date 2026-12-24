@@ -5,7 +5,7 @@
 // The T-TESS section comes with the T-TESS pages.
 
 import { el, displayDate, tile, headline, info, table, lineChart, ratingMixChart, ratingColors } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName, grainNames } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, lookFors, shortName, grainNames, fixed, signed, points, asShown } from "./metrics.js";
 import { applyFilters, compareValues } from "./filters.js";
 import { displayName } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -36,7 +36,8 @@ export function scoreCounts(observations) {
 
 /// The profile bars' color: below 2 red, 2s orange, then blues: 3–3.49 and 3.5+ on the 1–4
 /// scale; 3s, 4–4.49, and 4.5+ (navy) on the T-TESS 1–5 scale.
-function bandColor(value, scaleMax = 4) {
+function bandColor(average, scaleMax = 4) {
+  const value = asShown(average);
   if (value < 2) return ratingColors[0];
   if (value < 3) return ratingColors[1];
   if (scaleMax >= 5) return value < 4 ? ratingColors[2] : value < 4.5 ? ratingColors[3] : ratingColors[4];
@@ -220,8 +221,6 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
   const before = previous ? observationMetrics(previous.observations) : null;
   const since = previous ? `since ${shortName(previous.period, grain)}` : "";
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
-  const points = (v) => `${(v * 100).toFixed(1)} pts`;
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   // The last 12 periods of each quality measure, for the tiles' sparklines (like the app's profiles).
   const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
   const spark = (key) => recent.map((r) => r[key]);
@@ -242,9 +241,10 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
   }
   list.push(tile("Teachers Observed", teachersObserved.toLocaleString()));
   if (rosterHere.length) {
+    // Only people on the roster count, like Coverage (Teachers Observed also has any who aren't on it).
     const observedIDs = new Set(observations.map((o) => o.employeeID));
     const unobserved = rosterHere.filter((r) => !observedIDs.has(r.employeeID)).length;
-    if (unobserved) list.push(tile("Roster Observed", format.percent(teachersObserved / Math.max(teachersObserved + unobserved, 1))));
+    if (unobserved) list.push(tile("Roster Observed", format.percent((rosterHere.length - unobserved) / rosterHere.length)));
   }
   list.push(tile("Observers", new Set(observations.map((o) => o.observer)).size.toLocaleString()));
   return el("div", { className: "headline-row" },
@@ -252,7 +252,7 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
       caption: comparison && metrics.average != null && comparison.metrics.average != null
         ? `${signed(metrics.average - comparison.metrics.average)} vs. ${comparison.shortLabel}`
         : "The campus's average across every look-for scored, on the 1–4 scale",
-      change: change("average", (v) => v.toFixed(2)),
+      change: change("average", fixed),
       spark: spark("average"),
     }),
     el("div", { className: "tiles" }, list));
@@ -270,17 +270,17 @@ export function lookForBars(averages, comparison, comparisonLabel) {
 export function bars(items, { scaleMax, comparisonLabel, tickLabel }) {
   const rows = items.map(({ name, value, other, change }) => {
     const difference = other != null ? value - other : null;
-    return el("div", { className: "bar-row", title: `${name}: ${value.toFixed(2)}${other != null ? ` · ${comparisonLabel}: ${other.toFixed(2)}` : ""}` },
+    return el("div", { className: "bar-row", title: `${name}: ${fixed(value)}${other != null ? ` · ${comparisonLabel}: ${fixed(other)}` : ""}` },
       el("span", { className: "bar-name" }, name),
       el("span", { className: "bar-track" },
         el("span", { className: "bar-fill", style: `width:${(value / scaleMax) * 100}%;background:${bandColor(value, scaleMax)}` }),
         el("span", { className: "bar-tick", style: `left:${(3 / scaleMax) * 100}%` }),
         other != null ? el("span", { className: "bar-marker", style: `left:${(other / scaleMax) * 100}%`, "aria-hidden": "true" }, "▼") : null),
-      el("span", { className: "bar-value" }, change === undefined ? value.toFixed(2) : String(value),
+      el("span", { className: "bar-value" }, change === undefined ? fixed(value) : String(value),
         // A teacher's latest rating with ↑/↓ from the rating before it (▼ is the comparison marker).
         change ? el("span", { className: change > 0 ? "diff up" : "diff below", "aria-label": change > 0 ? "up" : "down" }, change > 0 ? " ↑" : " ↓") : null,
-        difference != null ? el("span", { className: difference >= 0.005 ? "diff up" : difference <= -0.005 ? "diff below" : "diff" },
-          ` (${difference >= 0 ? "+" : ""}${difference.toFixed(2)})`) : null));
+        difference != null ? el("span", { className: asShown(difference) > 0 ? "diff up" : asShown(difference) < 0 ? "diff below" : "diff" },
+          ` (${signed(difference)})`) : null));
   });
   return el("div", { className: "bars" }, rows,
     el("div", { className: "muted small bar-legend" }, `Tick at 3 = ${tickLabel}${comparisonLabel ? ` · ▼ ${comparisonLabel}` : ""}`));
@@ -298,21 +298,20 @@ export function ttessSection(evaluations, comparison, subject, view, notEvaluate
   const before = periods.length > 1 ? ttessMetrics(periods.at(-2).observations) : null;
   const since = periods.length > 1 ? `since ${shortName(periods.at(-2).period, grain)}` : "";
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   const parts = [el("h2", { className: "section-heading" }, "T-TESS")];
   parts.push(el("div", { className: "headline-row" },
     headline("Average Rating (1–5)", format.score(metrics.average), {
       caption: comparison && metrics.average != null && comparison.metrics.average != null
         ? `${signed(metrics.average - comparison.metrics.average)} vs. ${comparison.shortLabel}` : "Across every dimension rated, on the 1–5 scale",
-      change: change("average", (v) => v.toFixed(2)),
+      change: change("average", fixed),
     }),
     el("div", { className: "tiles" },
       tile("Evaluations", metrics.count.toLocaleString(), { change: change("count", (v) => Math.round(v).toLocaleString(), false) }),
       tile("% Proficient or Above", format.percent(metrics.proficientShare), {
         caption: comparison ? `${comparison.shortLabel}: ${format.percent(comparison.metrics.proficientShare)}` : null,
-        change: change("proficientShare", (v) => `${(v * 100).toFixed(1)} pts`) }),
-      tile("Dimensions per Evaluation", metrics.dimensionsPerEvaluation?.toFixed(1) ?? "–",
-        { change: change("dimensionsPerEvaluation", (v) => v.toFixed(1), false) }))));
+        change: change("proficientShare", points) }),
+      tile("Dimensions per Evaluation", metrics.dimensionsPerEvaluation == null ? "–" : fixed(metrics.dimensionsPerEvaluation, 1),
+        { change: change("dimensionsPerEvaluation", (v) => fixed(v, 1), false) }))));
   parts.push(el("div", { className: "card-grid two" },
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Average Rating Over Time"), info(`The average rating in each ${grain === "pmRoutine" ? "PM Routine" : grain}, from 1 to 5.`)),

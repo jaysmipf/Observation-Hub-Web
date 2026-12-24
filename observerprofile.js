@@ -5,7 +5,7 @@
 // to that observer) or Can See Observer Profiles. Only the date filter applies.
 
 import { el, tile, headline, info, table, lineChart, ratingMixChart, barChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, addDays, startOfDay } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, addDays, startOfDay, fixed, signed, points } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { firstLast, displayName } from "./names.js";
 import { periodBar } from "./trends.js";
@@ -92,8 +92,6 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
   const before = periods.length > 1 ? observationMetrics(periods.at(-2).observations) : null;
   const since = periods.length > 1 ? `since ${shortName(periods.at(-2).period, view.grain)}` : "";
   const change = (key, text, colored = true) => (now && before ? { now: now[key], before: before[key], text, colored, since } : null);
-  const points = (v) => `${(v * 100).toFixed(1)} pts`;
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   // The last 12 periods of each quality measure, for the tiles' sparklines (like the app's profiles).
   const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
   const spark = (key) => recent.map((r) => r[key]);
@@ -110,7 +108,7 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
     headline("Observation Average", format.score(metrics.average), {
       caption: comparison && metrics.average != null && comparison.metrics.average != null
         ? `${signed(metrics.average - comparison.metrics.average)} vs. Everyone` : "Across every look-for scored, on the 1–4 scale",
-      change: change("average", (v) => v.toFixed(2)),
+      change: change("average", fixed),
       spark: spark("average"),
     }),
     el("div", { className: "tiles" }, tiles)));

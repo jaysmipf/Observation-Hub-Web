@@ -4,7 +4,7 @@
 // campuses show only their rank.
 
 import { el, info } from "./ui.js";
-import { networkDays, holidayDays, addDays, grainNames } from "./metrics.js";
+import { networkDays, holidayDays, addDays, grainNames, fixed } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { displayName, firstLast, leaderMatcher } from "./names.js";
 import { showsLeaderBoardNumbers } from "./roles.js";
@@ -74,7 +74,7 @@ export function leaderBoardPage({ data, view, setView }) {
 /// The campus's numbers, when the district shared them: the ranked value, and the other detail.
 function entryNumbers(entry, rankBy) {
   if (entry.total == null || entry.leaders == null || entry.average == null) return null;
-  const perLeader = `${entry.average.toFixed(1)} per leader`;
+  const perLeader = `${fixed(entry.average, 1)} per leader`;
   const observations = `${entry.total.toLocaleString()} observations`;
   const leaderCount = `${entry.leaders} ${entry.leaders === 1 ? "leader" : "leaders"}`;
   return rankBy === "campusTotal"

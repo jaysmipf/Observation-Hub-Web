@@ -6,7 +6,7 @@
 
 import { el, displayDate, info, csvField, keyboardRow } from "./ui.js";
 import { openObservation } from "./observe.js";
-import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, lookFors, groupings, availableGroupings, groupValue, tierFor, tiaStatus, doiStatus, hasTeacherList, asShown, upTo, signed, signedPoints } from "./metrics.js";
 import { applyFilters, compareValues, filters, save as saveFilters, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS, domains, dimensionList } from "./ttess.js";
 import { storage } from "./storage.js";
@@ -212,7 +212,8 @@ const heatmaps = [
 
 /// The profile bars' band colors: below 2 red, 2s orange, then blues: 3–3.49 and 3.5+ for
 /// look-fors (1–4); 3s, 4–4.49, and 4.5+ (navy) for T-TESS ratings (1–5).
-function bandClass(value) {
+function bandClass(average) {
+  const value = asShown(average);
   if (value < 2) return "heat-1";
   if (value < 3) return "heat-2";
   if (kind.scaleMax >= 5) return value < 4 ? "heat-3" : value < 4.5 ? "heat-4" : "heat-5";
@@ -223,8 +224,8 @@ function heatClass(value, average) {
   if (value == null || table.heatmap === "off") return "";
   if (table.heatmap === "score") return bandClass(value);
   if (average == null) return "";
-  if (value < average - 0.005) return "heat-below";
-  return value >= 3 ? "heat-good" : "heat-fair";
+  if (asShown(value) < asShown(average)) return "heat-below";
+  return asShown(value) >= 3 ? "heat-good" : "heat-fair";
 }
 
 function heatKey() {
@@ -449,11 +450,12 @@ function matchingRule(column, number) {
   return table.rules.find((rule) => {
     const applies = rule.scope === "allScores" ? column.kind === "score" : rule.scope === column.id;
     const comparison = comparisons.find((c) => c.key === rule.comparison);
-    return applies && comparison?.test(number, rule.value, rule.upper);
+    // A score is judged as it's shown: a cell reading "3.00" meets "at least 3".
+    return applies && comparison?.test(column.kind === "score" && number != null ? asShown(number) : number, rule.value, rule.upper);
   }) ?? null;
 }
 
-const numberText = (v) => String(Math.round(v * 100) / 100);
+const numberText = (v) => upTo(v, 2);
 
 function ruleSummary(rule, columns) {
   const target = rule.scope === "allScores" ? "Score columns" : columns.find((c) => c.id === rule.scope)?.title ?? "Missing column";
@@ -536,16 +538,19 @@ function metricText(metric, value) {
 }
 
 function changeText(metric, before, now) {
+  // An average or a share needs both periods: a group with none before didn't rise from zero.
+  if (metric.kind !== "count" && (now == null || before == null)) return "–";
   const delta = (now ?? 0) - (before ?? 0);
-  const sign = delta > 0 ? "+" : "";
-  if (metric.kind === "count") return sign + Math.round(delta).toLocaleString();
-  if (metric.kind === "score") return sign + delta.toFixed(2);
-  return `${sign}${(delta * 100).toFixed(1)} pts`;
+  if (metric.kind === "count") return (delta > 0 ? "+" : "") + Math.round(delta).toLocaleString();
+  return metric.kind === "score" ? signed(delta) : signedPoints(delta);
 }
 
-function changeArrow(before, now) {
+function changeArrow(metric, before, now) {
+  const text = changeText(metric, before, now);
+  if (text === "–") return null;
   const delta = (now ?? 0) - (before ?? 0);
-  if (Math.abs(delta) < 0.0001) return el("span", { className: "change neutral" }, "=");
+  // A change too small to show ("+0.00") is no change.
+  if (!/[1-9]/.test(text)) return el("span", { className: "change neutral" }, "=");
   return el("span", { className: `change ${delta > 0 ? "up" : "down"}`, "aria-label": delta > 0 ? "up" : "down" }, delta > 0 ? "▲" : "▼");
 }
 
@@ -613,7 +618,7 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
       const before = index > 0 ? trendMetric.value(row.metrics[index - 1]) : null;
       return el(row.isTotal ? "th" : "td", { className: "number" },
         el("div", {}, metricText(trendMetric, value)),
-        index > 0 ? el("div", { className: "small" }, changeArrow(before, value), " ", el("span", { className: "muted" }, changeText(trendMetric, before, value))) : null);
+        index > 0 ? el("div", { className: "small" }, changeArrow(trendMetric, before, value), " ", el("span", { className: "muted" }, changeText(trendMetric, before, value))) : null);
     })));
   } else {
     head = el("tr", {}, el("th", {}, grouping.title), metrics.map((m) => el("th", { className: "number" }, m.title)));
@@ -622,7 +627,7 @@ function compareView(observations, grouping, grain, settings, update, rerender) 
       const before = row.metrics.length > 1 ? row.metrics.at(-2) : null;
       return rowElement(row, metrics.map((m) => el(row.isTotal ? "th" : "td", { className: "number" },
         now.count === 0 && m.kind !== "count" ? "–" : metricText(m, m.value(now)),
-        before ? [" ", changeArrow(m.value(before), m.value(now))] : null)));
+        before ? [" ", changeArrow(m, m.value(before), m.value(now))] : null)));
     });
   }
 

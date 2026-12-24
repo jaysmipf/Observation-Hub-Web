@@ -6,7 +6,7 @@
 // in another order still matches.
 
 import { el, displayDate } from "./ui.js";
-import { lookFors } from "./metrics.js";
+import { lookFors, fixed } from "./metrics.js";
 import { normalize } from "./actionsteps.js";
 import { parseDate } from "./teacherfiles.js";
 import { displayName, firstLast } from "./names.js";
@@ -481,7 +481,7 @@ export function matchColumnsSheet({ rows, fileName, mapping = null, districtName
         if (ticket !== previewTicket) return;
         const items = observations.slice(0, 5).map((o) => {
           const scored = Object.values(o.scores).filter((s) => s.rating).map((s) => s.rating._0);
-          const average = scored.length ? (scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(2) : "Not Set";
+          const average = scored.length ? fixed(scored.reduce((a, b) => a + b, 0) / scored.length) : "Not Set";
           const teacher = firstLast(displayName(`${o.staffLastName}, ${o.staffFirstName}`));
           const observer = o.evaluatorLastName ? `Observed by ${firstLast(displayName(`${o.evaluatorLastName}, ${o.evaluatorFirstName}`))}` : "No observer";
           return el("div", { className: "group-row match-preview" },

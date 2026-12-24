@@ -257,7 +257,7 @@ export function evaluationsPage({ data, rerender }) {
           const value = average(t);
           const ratedCount = Object.values(t.ratings ?? {}).filter((r) => r >= 1 && r <= 5).length;
           return {
-            cells: [day(t.date), t.teacher || "–", t.school, t.observer, value == null ? "–" : value.toFixed(2), String(ratedCount),
+            cells: [day(t.date), t.teacher || "–", t.school, t.observer, value == null ? "–" : format.score(value), String(ratedCount),
               isReleasedToTeacher(t) ? badge("Released", "up") : badge("Not Released")],
             sort: [t.date?.getTime() ?? 0, t.teacher, t.school, t.observer, value ?? -1, ratedCount, isReleasedToTeacher(t) ? 1 : 0],
             onSelect: () => openEvaluation(t), hint: "Opens the evaluation",

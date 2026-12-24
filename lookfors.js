@@ -3,7 +3,7 @@
 // time; and look-fors by teacher group. Mirrors the app's LookForsView.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus, asShown, signed } from "./metrics.js";
 import { applyFilters, togglePeriodRange, compareValues } from "./filters.js";
 import { byHour, hourLabel, startHour, timeOfDayGrid } from "./timeofday.js";
 import { periodBar } from "./trends.js";
@@ -75,7 +75,7 @@ export function lookForsPage({ data, view, setView }) {
         hours.map(({ hour, observations: list }) => {
           const m = observationMetrics(list);
           return { cells: [hourLabel(hour), list.length.toLocaleString(), format.score(m.average), format.percent(m.highQualityRate)],
-            sort: [hour, list.length, m.average ?? -1, m.highQualityRate ?? -1], tints: m.average != null && m.average < 3 ? { 2: "below" } : {} };
+            sort: [hour, list.length, m.average ?? -1, m.highQualityRate ?? -1], tints: m.average != null && asShown(m.average) < 3 ? { 2: "below" } : {} };
         }))));
   }
 
@@ -94,7 +94,7 @@ export function lookForsPage({ data, view, setView }) {
     const charted = groups.length > 15 ? [...groups].sort((a, b) => b.observations.length - a.observations.length).slice(0, 15) : groups;
     const groupingPicker = () => el("select", { "aria-label": "Group By", onChange: (e) => setView({ mixGrouping: e.target.value }) },
       choices.map((g) => el("option", { value: g.key, selected: g.key === grouping.key }, g.title)));
-    const pct = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : "–");
+    const pct = (n, total) => format.percent(total ? n / total : null);
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Score Mix by Group"), groupingPicker(),
         info(`The share of 1s, 2s, 3s, and 4s across every look-for scored, for each ${grouping.title.toLowerCase()}. Two groups can have the same average with very different spreads.${groups.length > 15 ? " The chart shows the 15 with the most observations; the table has every one." : ""}`)),
@@ -132,7 +132,7 @@ export function lookForsPage({ data, view, setView }) {
 export const teacherBands = ["Below 2", "2 to 2.49", "2.5 to 2.99", "3 or Higher"];
 
 export function teacherBand(average) {
-  const value = Math.round(average * 100) / 100;
+  const value = asShown(average);
   return value < 2 ? 0 : value < 2.5 ? 1 : value < 3 ? 2 : 3;
 }
 
@@ -203,7 +203,6 @@ function tiles(observations, periods, grain) {
   }
   const lowest = averages[0];
   const highest = averages.at(-1);
-  const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
   return el("div", { className: "headline-row" },
     headline("Lowest Look-For", lowest ? format.score(lowest[1]) : "–",
       { caption: lowest ? `${lowest[0]} has the lowest average in these filters` : null }),
@@ -242,7 +241,7 @@ function teacherGroups(observations, settings) {
   const averages = groups.map((g) => observationMetrics(g.observations).lookForAverages);
   const rows = lookFors.map((l) => {
     const tints = {};
-    averages.forEach((a, index) => { if (a[l.name] != null && a[l.name] < 3) tints[index + 1] = "below"; });
+    averages.forEach((a, index) => { if (a[l.name] != null && asShown(a[l.name]) < 3) tints[index + 1] = "below"; });
     return { cells: [l.name, ...averages.map((a) => format.score(a[l.name] ?? null))], sort: [l.name, ...averages.map((a) => a[l.name] ?? -1)], tints };
   });
   return el("section", { className: "card" },

@@ -3,7 +3,7 @@
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
 import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
-import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert } from "./metrics.js";
+import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert, format, upTo, wholePercent } from "./metrics.js";
 import { displayName } from "./names.js";
 import { filters, dateBounds } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
@@ -146,7 +146,7 @@ function pageFilters(routines) {
 
 /// The records the shared filters keep (Campus, Grade, and the dates, by observation date) and
 /// this page's own choices; `except` leaves one of the page's filters out, for its own list.
-function filteredRecords(records, settings, view, choices, except = null) {
+export function filteredRecords(records, settings, view, choices, except = null) {
   const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
   // All Districts: the District filter, shared with the other pages.
   const districts = filters.selections.district && settings.districtByCampus ? new Set(filters.selections.district) : null;
@@ -177,7 +177,7 @@ function donut(label, slices, onSelect) {
         onClick: (_, elements) => { if (elements[0] && onSelect) onSelect(shown[elements[0].index].name); },
         plugins: {
           legend: { position: "bottom" },
-          tooltip: { callbacks: { label: (item) => `${item.label}: ${item.parsed.toLocaleString()} (${Math.round((item.parsed / total) * 100)}%)` } },
+          tooltip: { callbacks: { label: (item) => `${item.label}: ${item.parsed.toLocaleString()} (${wholePercent(item.parsed / total)})` } },
         },
       },
     },
@@ -251,7 +251,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     }),
     el("div", { className: "tiles" },
       tile("Feedback Cycles", records.length.toLocaleString()),
-      tile("Complete", records.length ? `${((counts.Complete / records.length) * 100).toFixed(1)}%` : "–"),
+      tile("Complete", format.percent(records.length ? counts.Complete / records.length : null)),
       tile("Feedback Delayed", counts["Feedback Delayed"].toLocaleString()),
       tile("Follow-Up Delayed", counts["Follow-Up Delayed"].toLocaleString()))));
 
@@ -331,7 +331,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
         const toFeedback = median(list.map((r) => days(r.observationDate, r.feedbackDate)).filter((v) => v != null));
         const toFollowUp = median(list.map((r) => days(r.feedbackDate, r.followUpDate)).filter((v) => v != null));
-        const text = (v) => (v == null ? "–" : String(Math.round(v * 10) / 10));
+        const text = (v) => (v == null ? "–" : upTo(v));
         return { cells: [name, list.length.toLocaleString(), text(toFeedback), text(toFollowUp)], sort: [name, list.length, toFeedback ?? -1, toFollowUp ?? -1] };
       }));
   };
@@ -353,7 +353,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         const email = list.filter((r) => r.feedbackMethod === "email").length;
         const recorded = inPerson + email;
         return { total, cells: [name, list.length.toLocaleString(), inPerson.toLocaleString(), email.toLocaleString(), (list.length - recorded).toLocaleString(),
-          recorded ? `${Math.round((inPerson / recorded) * 100)}%` : "–"], sort: [name, list.length, inPerson, email, list.length - recorded, recorded ? inPerson / recorded : -1] };
+          format.percent(recorded ? inPerson / recorded : null)], sort: [name, list.length, inPerson, email, list.length - recorded, recorded ? inPerson / recorded : -1] };
       };
       return table([{ title }, { title: "Feedback Given", numeric: true }, { title: "In Person", numeric: true }, { title: "By Email", numeric: true },
         { title: "Not Recorded", numeric: true }, { title: "% In Person", numeric: true }],
@@ -412,14 +412,14 @@ export function followThroughRows(observations, rawCycles, settings, documentSta
     const total = Math.max(observations.length, 1);
     for (const [key, name] of [["viewed", "Viewed"], ["released", "Released, Not Viewed"], ["notReleased", "Not Released"]]) {
       const count = observations.filter((o) => documentState(o) === key).length;
-      rows.push({ cells: [`Observations: ${name}`, count.toLocaleString(), `${((count / total) * 100).toFixed(1)}%`], sort: [name, count, count] });
+      rows.push({ cells: [`Observations: ${name}`, count.toLocaleString(), format.percent(count / total)], sort: [name, count, count] });
     }
   }
   const records = rawCycles.map((raw) => cycleRecord(raw, settings));
   const cycles = Math.max(records.length, 1);
   for (const s of statuses) {
     const count = records.filter((r) => cycleStatus(r, holidays) === s.key).length;
-    if (count) rows.push({ cells: [`Feedback Cycles: ${s.key}`, count.toLocaleString(), `${((count / cycles) * 100).toFixed(1)}%`], sort: [s.key, count, count] });
+    if (count) rows.push({ cells: [`Feedback Cycles: ${s.key}`, count.toLocaleString(), format.percent(count / cycles)], sort: [s.key, count, count] });
   }
   return rows;
 }

@@ -4,11 +4,11 @@
 // the assigning observation to its follow-up, beside the typical change); and Same Step Again and Again.
 
 import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
-import { lookFors } from "./metrics.js";
+import { lookFors, format, signed } from "./metrics.js";
 import { applyFilters, dateBounds, toggleValue } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation } from "./timeofday.js";
 import { clockMinutes } from "./datatable.js";
-import { guideSteps, aliases, environmentKeys, monitoringKeys } from "./guides.js";
+import { guideSteps, guidePhases, aliases, environmentKeys, monitoringKeys } from "./guides.js";
 
 const categories = [
   { name: "Learning Environment", short: "Learning Environment" },
@@ -17,6 +17,8 @@ const categories = [
 ];
 const shortCategory = (name) => categories.find((c) => c.name === name)?.short ?? name;
 const phases = ["Instructional Internalization", "Instructional Implementation", "Instructional Delivery"];
+/// For a step the observer wrote that isn't in the Action Step Guides.
+const writtenPhase = "Written by Observer";
 
 /// "Teach Routines & Procedures" → "teach routines and procedures" (ActionStep.normalize).
 export function normalize(name) {
@@ -24,6 +26,10 @@ export function normalize(name) {
 }
 
 const guide = new Map(guideSteps.map(([name, category]) => [normalize(name), category]));
+
+/// The guides' phase for a step, if it's in the guides.
+const phaseByKey = new Map(guideSteps.map(([name]) => [normalize(name), guidePhases[name]]));
+const guidePhase = (name) => { const key = normalize(name); return phaseByKey.get(key) ?? phaseByKey.get(aliases[key] ?? ""); };
 
 /// A step's category: the admin's choice, then the guides, then words in its name.
 export function categoryFor(stepName, overrides) {
@@ -46,7 +52,11 @@ export function actionStepsPage({ data, view, setView }) {
   const { settings } = data;
   const overrides = settings.categoryOverrides ?? {};
   const observations = applyFilters(data.observations, settings);
-  const assignments = observations.flatMap((o) => o.actionSteps.map((step) => ({
+  // A step the observer wrote counts too, as on the profiles and in % With Action Step. Only a step
+  // in the guides has a phase.
+  const stepsOf = (o) => [...o.actionSteps, ...(o.nextActionStep
+    ? [{ name: o.nextActionStep, phase: guidePhase(o.nextActionStep) ?? writtenPhase }] : [])];
+  const assignments = observations.flatMap((o) => stepsOf(o).map((step) => ({
     // The phase set in the app's Action Step Mapping, if the district changed it.
     step: step.name, phase: settings.phaseOverrides?.[normalize(step.name)] ?? step.phase, category: categoryFor(step.name, overrides), campus: o.school, date: o.date,
     subject: o.subject || "Not Set", hour: clockMinutes(o.beginTime) != null ? Math.floor(clockMinutes(o.beginTime) / 60) : null,
@@ -102,7 +112,7 @@ export function actionStepsPage({ data, view, setView }) {
   });
   const subjects = [...assignments.reduce((m, a) => m.set(a.subject, (m.get(a.subject) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const grid = el("div", { className: "card-grid" },
-    card("By Month and Phase", stacked("By Month and Phase", phases, (a) => a.phase)),
+    card("By Month and Phase", stacked("By Month and Phase", assignments.some((a) => a.phase === writtenPhase) ? [...phases, writtenPhase] : phases, (a) => a.phase)),
     card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category)),
     card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps" })));
   page.append(grid);
@@ -122,9 +132,8 @@ export function actionStepsPage({ data, view, setView }) {
   const grouping = groupings.includes(view.impactGroup) ? view.impactGroup : "Action Step";
   const byStep = grouping === "Action Step";
   const impact = impactRows(pairs, grouping).filter((r) => !onlyWellSampled || r.pairs >= 5);
-  // Rounded first, so a tiny negative shows as +0.00 (like the app), not -0.00.
-  const signed = (v) => { if (v == null) return "Not Set"; const r = Math.round(v * 100) / 100; return r === 0 ? "+0.00" : `${r > 0 ? "+" : ""}${r.toFixed(2)}`; };
-  const pct = (v) => (v == null ? "Not Set" : `${Math.round(v * 100)}%`);
+  const change = (v) => (v == null ? "Not Set" : signed(v));
+  const pct = (v) => (v == null ? "Not Set" : format.percent(v));
   const tint = (v) => (v == null ? "" : v >= 0.005 ? "good" : v <= -0.005 ? "late" : "");
   const offset = byStep ? 1 : 0;
   page.append(el("section", { className: "card" },
@@ -139,8 +148,8 @@ export function actionStepsPage({ data, view, setView }) {
         { title: "Typical", numeric: true }, { title: "Beyond Typical", numeric: true }, { title: "Higher", numeric: true }, { title: "Same", numeric: true },
         { title: "Lower", numeric: true }, { title: "Held", numeric: true }],
         impact.map((r) => ({
-          cells: [r.name, ...(byStep ? [shortCategory(r.category)] : []), r.pairs.toLocaleString(), signed(r.averageChange), signed(r.typicalChange),
-            signed(r.beyondTypical), pct(r.higher), pct(r.same), pct(r.lower), pct(r.held)],
+          cells: [r.name, ...(byStep ? [shortCategory(r.category)] : []), r.pairs.toLocaleString(), change(r.averageChange), change(r.typicalChange),
+            change(r.beyondTypical), pct(r.higher), pct(r.same), pct(r.lower), pct(r.held)],
           sort: [r.name, ...(byStep ? [r.category] : []), r.pairs, r.averageChange, r.typicalChange ?? -99, r.beyondTypical ?? -99, r.higher, r.same, r.lower, r.held ?? -1],
           tints: { [2 + offset]: tint(r.averageChange), [4 + offset]: tint(r.beyondTypical) },
         })))
@@ -154,7 +163,7 @@ export function actionStepsPage({ data, view, setView }) {
     repeated.length
       ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Action Step" }, { title: "Times", numeric: true }, { title: "First" }, { title: "Latest" }, { title: "Change", numeric: true }],
         repeated.map((r) => ({
-          cells: [r.teacher, r.campus, r.step, r.times.toLocaleString(), displayDate(r.first), displayDate(r.latest), signed(r.change)],
+          cells: [r.teacher, r.campus, r.step, r.times.toLocaleString(), displayDate(r.first), displayDate(r.latest), change(r.change)],
           sort: [r.teacher, r.campus, r.step, r.times, r.first.getTime(), r.latest.getTime(), r.change ?? -99],
           tints: { 6: tint(r.change) },
         })))

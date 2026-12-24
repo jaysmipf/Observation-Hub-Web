@@ -4,7 +4,7 @@
 // Not Released by Observer, and Document Status by <Group By>.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, seriesColor } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, holidaysFor, groupings, availableGroupings, groupValue } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, holidaysFor, groupings, availableGroupings, groupValue, upTo, wholePercent } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { periodBar } from "./trends.js";
@@ -31,14 +31,14 @@ function statusDate(item) {
 }
 
 /// School days from the observation to the teacher viewing it.
-function daysToView(item, allHolidays) {
+export function daysToView(item, allHolidays) {
   if (documentState(item) !== "viewed" || !item.date) return null;
   const viewed = statusDate(item);
   const holidays = holidaysFor(item.school, allHolidays);
   return viewed ? Math.max(networkDays(item.date, viewed, holidays) - 1, 0) : null;
 }
 
-function median(values) {
+export function median(values) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -47,12 +47,16 @@ function median(values) {
 
 const dayBuckets = ["Same day", "1", "2", "3", "4", "5–9", "10+"];
 const bucketFor = (days) => (days <= 0 ? 0 : days <= 4 ? days : days <= 9 ? 5 : 6);
-const percentWhole = (v) => (v == null ? "–" : `${Math.round(v * 100)}%`);
-const days = (v) => (v == null ? "–" : String(Math.round(v * 10) / 10));
+/// The share of viewed items opened within 2 school days: out of those with a viewed date, so the
+/// tile, the chart, and the table by group all agree. Null when nothing has been viewed.
+export const withinTwoDays = (list) => (list.length ? list.filter((d) => d <= 2).length / list.length : null);
+const days = (v) => (v == null ? "–" : upTo(v));
 
 export function documentStatusPage({ data, view, setView, ttess = false }) {
   const { settings } = data;
-  const items = ttess ? filteredTTESS(data) : applyFilters(data.observations, settings);
+  const items = ttess ? filteredTTESS(data, { withUnreleased: true })
+    // This page tracks release, so it keeps unreleased items even when they're hidden elsewhere.
+    : applyFilters(data.observations, settings, null, { withUnreleased: true });
   const noun = ttess ? "evaluation" : "observation";
   const nouns = `${noun}s`;
   const holidays = holidayDays(settings);
@@ -66,13 +70,12 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
 
   // Tiles
   const total = Math.max(items.length, 1);
-  const withinTwo = histogram.slice(0, 3).reduce((a, b) => a + b, 0);
   const page = el("div", {},
     el("div", { className: "headline-row" },
-      headline("Viewed", percentWhole(counts.viewed / total), { caption: `Share of ${nouns} the teacher has opened` }),
+      headline("Viewed", format.percent(counts.viewed / total), { caption: `Share of ${nouns} the teacher has opened` }),
       el("div", { className: "tiles" },
         tile("Median Days to View", days(median(viewDays))),
-        tile("Viewed Within 2 Days", counts.viewed ? percentWhole(withinTwo / counts.viewed) : "–"),
+        tile("Viewed Within 2 Days", format.percent(withinTwoDays(viewDays))),
         tile("Released, Not Viewed", counts.released.toLocaleString()),
         tile("Not Released", counts.notReleased.toLocaleString()))));
 
@@ -88,7 +91,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
           maintainAspectRatio: false,
           plugins: {
             legend: { position: "bottom" },
-            tooltip: { callbacks: { label: (item) => `${item.label}: ${item.parsed.toLocaleString()} (${Math.round((item.parsed / total) * 100)}%)` } },
+            tooltip: { callbacks: { label: (item) => `${item.label}: ${item.parsed.toLocaleString()} (${wholePercent(item.parsed / total)})` } },
           },
         },
       },
@@ -103,10 +106,10 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const periods = buckets(items, view.grain, routines);
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const viewedShare = (list) => (list.length ? list.filter((i) => documentState(i) === "viewed").length / list.length : null);
-  const withinTwoShare = (list) => (list.length ? list.filter((i) => { const d = daysToView(i, holidays); return d != null && d <= 2; }).length / list.length : null);
+  const withinTwoShare = (list) => withinTwoDays(list.map((i) => daysToView(i, holidays)).filter((d) => d != null));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Viewed Over Time"),
-      info(`For ${nouns} in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}: the share the teacher has viewed, and the share viewed within 2 school days. Recent periods rise as teachers catch up.`)),
+      info(`For ${nouns} in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}: the share the teacher has viewed, and the share of viewed ones opened within 2 school days. Recent periods rise as teachers catch up.`)),
     periodBar(view.grain, null, null, setView, routines.length > 0, "Choose how Viewed Over Time groups dates."),
     lineChart(periods.map((b) => b.period.label), [
       { name: "Viewed", values: periods.map((b) => viewedShare(b.observations)) },
@@ -120,7 +123,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const scoreCells = (item) => {
     if (ttess) {
       const m = ttessMetrics([item]);
-      return [format.score(m.average), m.dimensionsPerEvaluation?.toFixed(0) ?? "–"];
+      return [format.score(m.average), format.whole(m.dimensionsPerEvaluation)];
     }
     const m = observationMetrics([item]);
     return [format.score(m.average), format.whole(m.lookForsPerObservation)];
@@ -191,12 +194,14 @@ function groupTable(items, settings, view, setView, nouns, holidays) {
     const viewed = list.filter((i) => documentState(i) === "viewed").length;
     const d = list.map((i) => daysToView(i, holidays)).filter((v) => v != null);
     const viewedShare = list.length ? viewed / list.length : null;
-    const withinTwo = d.length ? d.filter((v) => v <= 2).length / d.length : null;
-    const released = list.filter((i) => documentState(i) === "released").length;
-    const notReleased = list.filter((i) => documentState(i) === "notReleased").length;
+    const withinTwo = withinTwoDays(d);
+    const released = list.filter((i) => documentState(i) === "released").length / Math.max(list.length, 1);
+    const notReleased = list.filter((i) => documentState(i) === "notReleased").length / Math.max(list.length, 1);
     return {
-      cells: [name, list.length.toLocaleString(), percentWhole(viewedShare), released.toLocaleString(), notReleased.toLocaleString(), percentWhole(withinTwo), days(median(d))],
+      cells: [name, list.length.toLocaleString(), format.percent(viewedShare), format.percent(released), format.percent(notReleased), format.percent(withinTwo), days(median(d))],
       sort: [name, list.length, viewedShare ?? -1, released, notReleased, withinTwo ?? -1, median(d) ?? -1],
+      // More than 10% not yet released is red, like the app.
+      tints: notReleased > 0.1 ? { 4: "late" } : {},
       total,
     };
   };

@@ -2,14 +2,14 @@
 // ObserverCalibrationView, with TeacherTrend, ObserverCalibration, and TTESSCalibration).
 
 import { el, tile, headline, card, info, table, ratingMixChart } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, grains, yearSpans, inThisYear, inLastYear, sharedLookFors, returningTeachers, lookFors } from "./metrics.js";
+import { observationMetrics, format, buckets, routinePeriods, grains, yearSpans, inThisYear, inLastYear, sharedLookFors, returningTeachers, lookFors, signed as signedNumber } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { filteredTTESS, rating, dimensionList, ratingNames, proficientShare, ttessMetrics } from "./ttess.js";
 import { firstLast } from "./names.js";
 import { storage } from "./storage.js";
 
-const signed = (value) => (value == null ? "–" : `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}`);
-const percent = (value) => (value == null ? "–" : `${Math.round(value * 100)}%`);
+const signed = (value) => (value == null ? "–" : signedNumber(value));
+const percent = format.percent;
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /// A choice kept in this browser (the app keeps these per device too).

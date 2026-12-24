@@ -82,10 +82,36 @@ export function observationMetrics(observations) {
 
 // MARK: Formatting (the app's scoreText, percentText, wholeText)
 
+/// Rounded to this many decimals, halves away from zero, as in school: 2.125 → 2.13 (the app's
+/// Double.roundedHalfUp). The tiny allowance lets a number that is a half on paper but stored a hair
+/// under it (2.675) round up too. Every number on screen goes through here, never bare toFixed.
+export function roundHalfUp(value, places = 0) {
+  const scale = 10 ** places;
+  const size = Math.floor(Math.abs(value) * scale + 0.5 + 1e-8) / scale;
+  // Never "-0.00".
+  return size === 0 ? 0 : value < 0 ? -size : size;
+}
+
+/// The number as a two-decimal score shows it, so words and colors at the 3 line agree with the
+/// number beside them: 2.997 reads "3.00" and counts as 3.
+export const asShown = (value) => roundHalfUp(value, 2);
+
+/// "2.13": always this many decimals.
+export const fixed = (value, places = 2) => roundHalfUp(value, places).toFixed(places);
+/// "2.5" or "3": up to this many decimals.
+export const upTo = (value, places = 1) => String(roundHalfUp(value, places));
+/// "+0.13", "-0.13", "+0.00".
+export const signed = (value, places = 2) => { const text = fixed(value, places); return text.startsWith("-") ? text : `+${text}`; };
+/// A difference between two shares: 0.192 → "19.2 pts" (points, not a percent change).
+export const points = (value) => `${fixed(value * 100, 1)} pts`;
+export const signedPoints = (value) => `${signed(value * 100, 1)} pts`;
+/// "13%", for chart callouts (the app's whole percents there).
+export const wholePercent = (value) => `${fixed(value * 100, 0)}%`;
+
 export const format = {
-  score: (value) => (value == null ? "–" : value.toFixed(2)),
-  percent: (value) => (value == null ? "–" : `${(value * 100).toFixed(1)}%`),
-  whole: (value) => (value == null ? "–" : Math.round(value).toLocaleString()),
+  score: (value) => (value == null ? "–" : fixed(value, 2)),
+  percent: (value) => (value == null ? "–" : `${fixed(value * 100, 1)}%`),
+  whole: (value) => (value == null ? "–" : roundHalfUp(value).toLocaleString()),
   count: (value) => value.toLocaleString(),
 };
 
@@ -437,10 +463,11 @@ export function sharedLookFors(first, second) {
   return lookFors.map((l) => l.name).filter((name) => a.has(name) && b.has(name));
 }
 
-/// The average of every score these look-fors received.
+/// The Observation Average over these look-fors: each observation's own average, then the average of
+/// those, so it matches the Observation Average on every other page.
 export function sharedAverage(observations, names) {
-  const values = observations.flatMap((o) => names.map((n) => o.scores[n]).filter((v) => v != null));
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const averages = observations.map((o) => mean(names.map((n) => o.scores[n]).filter((v) => v != null))).filter((v) => v != null);
+  return mean(averages);
 }
 
 /// Teachers observed in both spans: each one's average last year and this year, lowest change first.
