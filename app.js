@@ -160,7 +160,7 @@ function setAccountMenuOpen(open) {
     menu.style.top = `${box.top}px`;
     menu.replaceChildren(
       el("strong", {}, signedInName || signedInEmail),
-      signedInName ? el("span", { className: "muted small" }, signedInEmail) : null,
+      ...(signedInName ? [el("span", { className: "muted small" }, signedInEmail)] : []),
       el("button", { type: "button", className: "secondary small", onClick: () => { setAccountMenuOpen(false); confirmSignOut(); } }, "Sign Out…"));
   }
   menu.hidden = !open;

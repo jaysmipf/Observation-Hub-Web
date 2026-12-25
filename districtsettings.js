@@ -312,7 +312,8 @@ function calendarPane({ data, raw, update }) {
       routineRows.length ? el("ul", { className: "settings-list" }, routineRows) : el("p", { className: "muted" }, "No Performance Management Routines yet."),
       el("div", { className: "settings-add" }, routineName, el("span", { className: "muted small" }, "Ends on"), routineEnd, addRoutine),
       footer("Each Performance Management Routine runs from the day after the previous one ends through its end date. Observations after the last end date aren't in any routine until you add the next one.")),
-    pastYearsCard(raw.pastSchoolYears ?? [], update));
+    // Nothing when no past years are kept (`append` would write a null as text).
+    ...[pastYearsCard(raw.pastSchoolYears ?? [], update)].filter(Boolean));
   return wrap;
 }
 

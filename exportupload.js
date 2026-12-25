@@ -530,7 +530,7 @@ export function activityCard({ supabase, district, changed, sample = false }) {
           const put = el("button", { type: "button", className: "link", onClick: () => putBack(entry, put) }, "Put Back…");
           return el("span", {}, " ", put);
         })() : null))),
-      group.entries > 500 ? el("p", { className: "muted small" }, `The first 500 of ${group.entries.toLocaleString()} changes.`) : null);
+      ...(group.entries > 500 ? [el("p", { className: "muted small" }, `The first 500 of ${group.entries.toLocaleString()} changes.`)] : []));
   };
   const load = () => {
     if (sample) return;
