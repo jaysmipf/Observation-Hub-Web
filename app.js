@@ -29,7 +29,6 @@ import { storage } from "./storage.js";
 import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
-import { allowsWebsite, combinedStatus, contactEmail, licenseStatus, planTitles } from "./licensing.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
@@ -100,7 +99,6 @@ function rebuild(cache) {
     state.data.ranking = sampleRanking(state.data, remote);
     state.data.hasRankingNumbers = state.data.ranking != null;
   }
-  checkLicense(state.data);
   // The district's colors, when its admins chose some (All Districts and the sample keep this browser's).
   setDistrictColors(state.data.isAllDistricts ? null : state.data.settings?.copies?.[0]?.colors ?? null);
   if (state.data.isAllDistricts) {
@@ -109,42 +107,6 @@ function rebuild(cache) {
   } else if (state.view.grouping === "district") {
     state.view.grouping = "campus";
   }
-}
-
-/// The shown district's plan (All Districts: what every district has). Checked in the
-/// background; until it's known, pages show as usual.
-let licenseCheck = 0;
-function checkLicense(data) {
-  state.license = null;
-  if (!config.requiresLicense || isSample) return;
-  const check = ++licenseCheck;
-  Promise.all((data.licenses ?? []).map((d) => licenseStatus(d.text, d.id).then((status) => ({ ...status, districtName: d.name }))))
-    .then((statuses) => {
-      if (check !== licenseCheck) return;
-      state.license = statuses.length === 1 ? statuses[0] : combinedStatus(statuses);
-      render();
-    });
-}
-
-/// Whether the district's plan leaves the website out (it comes with Complete).
-function isPlanLocked() {
-  return config.requiresLicense && !isSample && state.license != null && state.data.zones.length > 0 && !allowsWebsite(state.license);
-}
-
-function lockedPage() {
-  const status = state.license ?? {};
-  const name = status.districtName || (state.data.isAllDistricts ? "One of the districts" : "The district");
-  const day = (date) => date?.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) ?? "";
-  const message = status.state === "expired"
-    ? `${name}'s license ended on ${day(status.lastDay)}. Everything shared with you is kept and comes back here when it's renewed.`
-    : status.plan
-      ? `The website comes with the Complete plan, and ${name} has ${planTitles[status.plan] ?? status.plan}. You can still see what's shared with you in the Observation Hub app on an iPhone, iPad, or Mac.`
-      : `${name} hasn't entered a license for Observation Hub yet. Everything shared with you is kept.`;
-  return el("section", { className: "card" },
-    el("h3", {}, status.state === "expired" ? "License Expired" : "Not Included in the District's Plan"),
-    el("p", {}, message),
-    state.data.districts.length >= 2 ? el("p", { className: "muted" }, "Other districts shared with you may still be available: choose one in the District menu.") : null,
-    el("p", { className: "muted" }, "Questions about the district's plan go to the person who shared this with you, or to ", el("a", { href: `mailto:${contactEmail}` }, contactEmail), "."));
 }
 
 function chooseDistrict(choice) {
@@ -581,7 +543,6 @@ const pages = [
   { key: "evaluations", title: "Evaluations", section: "Observe", usesFilters: true, ttess: true, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts && state.data.ttess.length > 0,
     render: () => evaluationsPage({ data: state.data, rerender: render }) },
-  { key: "plan", title: "District Plan", section: "Overview", usesFilters: false, shown: () => isPlanLocked(), render: lockedPage },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
   { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
@@ -640,8 +601,6 @@ const pages = [
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
 function visiblePages() {
-  // Without the Complete plan, only the plan's explanation and the account pages.
-  if (isPlanLocked()) return pages.filter((p) => ["plan", "settings", "help"].includes(p.key));
   return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
 }
 
@@ -781,7 +740,7 @@ function openTeacher(employeeID) {
 
 /// Each page's icon (Lucide, chosen to match the app's SF Symbols).
 const pageIcons = {
-  thisWeek: "list-todo", inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", plan: "badge-check", glance: "binoculars", leaderBoard: "trophy",
+  thisWeek: "list-todo", inbox: "inbox", myObservations: "square-pen", evaluations: "clipboard-pen-line", glance: "binoculars", leaderBoard: "trophy",
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "feedback-cycle", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",

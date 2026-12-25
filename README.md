@@ -28,8 +28,8 @@ New `.js` files must be added to the import map in `index.html`.
 - `app.js`: start-up, pages, sidebar, filter bar, district menu.
 - `account.js`, `remote.js`, `roles.js`: sign-in, downloading, role rules.
 - `data.js`: the browser cache (IndexedDB) and turning records into the pages' data.
-- `config.js`: the Supabase project URL and publishable key, plans switch, idle minutes.
+- `config.js`: the Supabase project URL and publishable key, idle minutes.
 - Pages: `glance.js`, `leaderboard.js`, `trends.js`, `lookfors.js`, `datatable.js`,
   `docstatus.js`, `actionsteps.js`, `cycles.js`, `coverage.js`, `ttess.js`, profiles,
   `settings.js`, `help.js`.
-- `privacy/`: the privacy policy. `plans/`: the plan comparison (not linked yet).
+- `privacy/`: the privacy policy.

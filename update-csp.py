@@ -47,7 +47,6 @@ PAGES = {
     "404.html": STATIC,
     "sample/index.html": STATIC,
     "privacy/index.html": STATIC,
-    "plans/index.html": STATIC,
 }
 
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S)
