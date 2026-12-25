@@ -72,9 +72,17 @@ export function narrowForRole(data, person) {
   }
   const kept = new Set(data.observations.map((o) => o.id));
   const me = personOf(person.observer ?? "").toLowerCase();
-  data.cycles = data.cycles.filter((c) => person.role === "observer"
+  // Uploaded cycles, like the database: a teacher or observer only where the sheet's name is
+  // certain, and the sheet's notes only for admins.
+  const uploaded = data.cycles.filter((c) => !c.cycle).filter((c) => {
+    if (["campus_user", "instructional_coach"].includes(person.role)) return c.campus === person.campus;
+    if (person.role === "observer") return c.observer === person.observer;
+    if (person.role === "teacher") return c.teacherEmployeeID === person.employeeID;
+    return true;
+  }).map((c) => ({ ...c, notes: "" }));
+  data.cycles = data.cycles.filter((c) => c.cycle).filter((c) => person.role === "observer"
     ? String(c.cycle?.observerPersonID ?? "").toLowerCase() === me || String(c.cycle?.assignedTo ?? "").toLowerCase() === me
-    : kept.has(c.cycle?.observationID));
+    : kept.has(c.cycle?.observationID)).concat(uploaded);
   data.drafts = person.role === "observer" ? data.drafts : [];
   // Tiers and New Teachers need the Tiers switch: campus roles have it; observers and teachers don't.
   if (!["district_user", "campus_user", "instructional_coach"].includes(person.role)) {

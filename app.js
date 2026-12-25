@@ -30,7 +30,7 @@ import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
-import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles, makesCycles } from "./remote.js";
+import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles, makesCycles, uploadsCycles } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
@@ -45,7 +45,7 @@ import { regionalUsersPage, superAdminsPage } from "./hubadmin.js";
 import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGoal } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
 import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
-import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample } from "./sampledb.js";
+import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample, setSampleSetup } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -318,6 +318,13 @@ async function viewSampleAs(person) {
   render();
 }
 
+/// Tries another setup in the sample (District Settings › Setup).
+async function changeSampleSetup(setup) {
+  setSampleSetup(setup);
+  seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
+  await refreshSample();
+}
+
 /// In the sample: who "you" are (one of the sample's observers) and Reset Sample Data.
 function sampleBar() {
   // Viewing as someone: the banner says who; "You are" comes back afterward.
@@ -329,13 +336,22 @@ function sampleBar() {
   } }, sampleObservers().map((name) => el("option", { value: name, selected: name === sampleMe() }, name)));
   return el("section", { className: "card sample-bar" },
     el("label", { className: "check" }, "You are:", select),
-    el("p", { className: "muted" }, "Try the sample as one of its observers: enter observations, assign follow-ups, and work on feedback cycles. Changes stay in this browser."),
+    el("p", { className: "muted" }, `${sampleHint()} Changes stay in this browser.`),
     el("button", { type: "button", className: "secondary destructive", onClick: async () => {
       if (!confirm("Reset the sample? Everything you entered or changed in it is removed.")) return;
       resetSample();
       seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
       await refreshSample();
     } }, "Reset Sample Data"));
+}
+
+function sampleHint() {
+  const enters = entersObservations(sampleDistrict), makes = makesCycles(sampleDistrict);
+  if (enters && makes) return "Try the sample as one of its observers: enter observations, assign follow-ups, and work on feedback cycles.";
+  const uploads = uploadsCycles(sampleDistrict);
+  const tries = enters ? `enter observations${uploads ? " and look at uploaded feedback cycles" : ""}`
+    : `look at uploaded observations${uploads ? " and feedback cycles" : makes ? ", and work on feedback cycles" : ""}`;
+  return `Try the sample as one of its observers: ${tries}. Its setup is in District Settings.`;
 }
 
 // MARK: Observation Hub (Supabase)
@@ -561,7 +577,7 @@ const pages = [
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
   { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
-      openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample || currentAccess().makesCycles }) },
+      openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample ? makesCycles(sampleDistrict) : currentAccess().makesCycles }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
     shown: () => !state.data.isAllDistricts,
@@ -595,7 +611,7 @@ const pages = [
     // The sample has it too, with changes kept in this browser.
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => districtSettingsPage(isSample
-      ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
+      ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true, changeSetup: changeSampleSetup }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
   // Observation Hub Admin (super admins): the same whichever district is open.
   { key: "districts", title: "Districts", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
@@ -621,7 +637,7 @@ function visiblePages() {
 /// per district.
 function allowedByShares(key) {
   if (state.data.isAllDistricts && ["campusProfile", "observerProfile", "teacherProfile", "leaderBoard"].includes(key)) return false;
-  if (isSample) return samplePreview ? pageAllowed(key, sampleRoleAccess(samplePreview)) : true;
+  if (isSample) return samplePreview ? pageAllowed(key, currentSampleAccess()) : key !== "feedbackCycles" || usesCycles(sampleDistrict);
   return pageAllowed(key, currentAccess());
 }
 
@@ -999,6 +1015,12 @@ if (typeof matchMedia === "function") {
 const sampleAccess = { isAdmin: true, seesWholeDistrict: true, seesCampuses: true, isObserver: true, seesObserverProfiles: true, hasRole: true,
   teacherEmployeeIDs: [], isTeacher: false, isTeacherOnly: false };
 
+/// The sample's access, or the made-up person's it's viewed as, with the setup being tried.
+function currentSampleAccess() {
+  return { ...(samplePreview ? sampleRoleAccess(samplePreview) : sampleAccess), entersObservations: entersObservations(sampleDistrict),
+    usesCycles: usesCycles(sampleDistrict), makesCycles: makesCycles(sampleDistrict) };
+}
+
 configureObservations({
   supabase: isSample ? sampleClient : supabase,
   personID: () => (isSample ? personOf(sampleMe()) : personID),
@@ -1006,7 +1028,7 @@ configureObservations({
   district: () => (isSample ? sampleDistrict : shownDistrict()),
   /// TEA numbers of the person's districts that don't make feedback cycles (earlier cycles' messages are hidden).
   withoutCycles: () => new Set(remoteDistricts.filter((d) => !makesCycles(d) && d.tea_number).map((d) => d.tea_number)),
-  access: () => (isSample ? (samplePreview ? sampleRoleAccess(samplePreview) : sampleAccess) : supabaseMode ? currentAccess() : {}),
+  access: () => (isSample ? currentSampleAccess() : supabaseMode ? currentAccess() : {}),
   changed: () => (isSample ? refreshSample() : refreshSupabase()),
   data: () => state.data,
 });

@@ -68,7 +68,7 @@ const evaluationScopes = {
 };
 
 /// Whether people enter observations in this district, and whether it uses feedback cycles (its
-/// setup, 0050; everything is on in the sample).
+/// setup, 0050; the sample has its own to try).
 const entryOn = (access) => access.entersObservations !== false;
 const cyclesOn = (access) => access.makesCycles !== false;
 

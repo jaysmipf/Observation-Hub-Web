@@ -34,8 +34,8 @@ function cycleChange(from, to) {
 }
 
 /// How a district uses Observation Hub (0050, the app's DistrictSetup), as two controls.
-function setupControls(setup) {
-  const entry = el("input", { type: "checkbox", checked: setup.observation_entry });
+export function setupControls(setup) {
+  const entry = el("input", { type: "checkbox", checked: setup.observation_entry, "aria-label": "Entering Observations" });
   const cycles = el("select", { "aria-label": "Feedback Cycles" },
     [["observations", "Made from Observations"], ["uploads", "Uploaded"], ["off", "Off"]].map(([value, title]) => el("option", { value, selected: value === setup.cycle_source }, title)));
   return {
@@ -46,7 +46,7 @@ function setupControls(setup) {
       el("label", { className: "group-row inline" }, el("span", {}, "Feedback Cycles"), cycles)],
   };
 }
-const setupExplanation = "With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet, or not used at all.";
+export const setupExplanation = "With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet, or not used at all.";
 
 /// Districts whose name, county, or number match what was typed (the app's TexasDistrict.search).
 function search(list, query) {

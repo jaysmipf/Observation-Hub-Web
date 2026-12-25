@@ -6,12 +6,31 @@
 // changes are kept in localStorage until they reset the sample. Nothing leaves the browser.
 
 import { storage } from "./storage.js";
-import { cyclePayload } from "./remote.js";
+import { cyclePayload, makesCycles, uploadsCycles } from "./remote.js";
 import { displayName } from "./names.js";
 
 const changesKey = "observationHubSampleChanges";
 const meKey = "observationHubSampleMe";
-export const sampleDistrict = { id: "sample", name: "Sample District", tea_number: null, esc_region: null };
+/// The sample's district row. Its setup is what the visitor is trying (everything on to start).
+export const sampleDistrict = {
+  id: "sample", name: "Sample District", tea_number: null, esc_region: null,
+  get observation_entry() { return changes.setup?.observation_entry ?? true; },
+  get cycle_source() { return changes.setup?.cycle_source ?? "observations"; },
+};
+
+/// Tries another setup in this browser. Back to cycles made from observations, any entered in the
+/// meantime get theirs, without messages (like the database, 0050).
+export function setSampleSetup(setup) {
+  const made = makesCycles(sampleDistrict);
+  changes.setup = setup;
+  if (!made && makesCycles(sampleDistrict)) {
+    const started = new Set(rows("feedback_cycles").map((c) => c.observation_id));
+    const messages = { ...changes.messages };
+    for (const row of Object.values(changes.observations ?? {})) if (!started.has(row.id)) afterObservation(row, null);
+    changes.messages = messages;
+  }
+  saveChanges();
+}
 
 /// A sample observer ("Last, First") as a person.
 export const personOf = (name) => (name ? `sample:${displayName(name).toLowerCase()}` : "sample:you");
@@ -135,7 +154,32 @@ export function seedSample(zone, lookups = null) {
     }
     base.feedback_cycles[cycle.id] = cycle;
   }
+  if (uploadsCycles(sampleDistrict)) seedTrackerSheet();
   seedMessages();
+}
+
+/// A made-up tracker sheet, for the sample set up to upload its feedback cycles (the app's
+/// SampleDataLoader.trackerSheet): the made cycles as a sheet would have them. One teacher is
+/// written by last name only, as real sheets do, so Data Quality has a name to match; some rows
+/// have notes, for admins only.
+function seedTrackerSheet() {
+  const sheet = Object.values(base.feedback_cycles).map((cycle) => {
+    const { cycle: _, id, ...payload } = cyclePayload(cycle, { observations: base.observations, cycleNotes: [] });
+    return { cycle, payload };
+  });
+  const place = ({ payload }) => `${payload.campus}|${payload.teacher}`;
+  const shortened = sheet.map(place).sort()[0];
+  sheet.forEach((entry, index) => {
+    const { cycle, payload } = entry;
+    const isShort = place(entry) === shortened;
+    const id = `sheet:${cycle.id}`;
+    base.feedback_cycles[id] = {
+      id, district_id: "sample", external_id: id, observed_on: cycle.observed_on, deleted_at: null,
+      teacher_employee_id: isShort ? null : cycle.teacher_employee_id,
+      payload: { ...payload, classPeriod: "", progress: "", teacher: isShort ? payload.teacher.split(",")[0] : payload.teacher,
+        notes: index % 9 === 0 ? "Sample note: bring an example to the next visit." : "" },
+    };
+  });
 }
 
 /// The date in a Document Status ("Viewed on 08/24/2026", "Viewable on 8/4/26"), as the database
@@ -166,9 +210,9 @@ function seedMessages() {
   const now = Date.now();
   base.messages["msg:welcome"] = message({
     id: "msg:welcome", recipient_id: mine, sender_name: null, kind: "welcome", subject: "Welcome to the Sample District",
-    body: "Try it out: enter an observation in My Observations, give its follow-up to another observer, release it, and work on your feedback cycles under Feedback Cycles › Action Required. Messages like these arrive when someone assigns you a follow-up. Everything stays in this browser; Reset Sample Data starts over.",
-    created_at: new Date(now).toISOString(),
+    body: welcomeText(), created_at: new Date(now).toISOString(),
   });
+  if (!makesCycles(sampleDistrict)) return;
   const open = Object.values(base.feedback_cycles)
     .filter((c) => !c.follow_up_on && c.observer_person_id !== mine)
     .sort((a, b) => (b.observed_on ?? "").localeCompare(a.observed_on ?? "")).slice(0, 3);
@@ -210,6 +254,20 @@ function seedMessages() {
     });
 }
 
+/// What there is to try, by the sample's setup.
+function welcomeText() {
+  const ending = "Everything stays in this browser; Reset Sample Data starts over.";
+  const { observation_entry: entry, cycle_source: source } = sampleDistrict;
+  if (entry && source === "observations") {
+    return `Try it out: enter an observation in Observations, give its follow-up to another observer, release it, and work on your feedback cycles under Feedback Cycles › Action Required. Messages like these arrive when someone assigns you a follow-up. ${ending}`;
+  }
+  return [entry ? "Try it out: enter an observation in Observations and release it."
+    : "This sample is set up for a district that uploads its observations, so none are entered here.",
+  source === "observations" ? "Work on your feedback cycles under Feedback Cycles › Action Required."
+    : source === "uploads" ? "Its feedback cycles come from a made-up tracker sheet: look at them in Feedback Cycles." : "Feedback cycles are off.",
+  "Change the setup in District Settings.", ending].join(" ");
+}
+
 const displayFirstLast = (name) => { const [last, first] = name.split(",").map((p) => p.trim()); return first ? `${first} ${last}` : name; };
 const longDay = (text) => (text ? new Date(`${text}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" }) : "");
 function message(fields) {
@@ -225,13 +283,13 @@ function afterObservation(row, previous) {
   const existing = rows("feedback_cycles").find((c) => c.observation_id === row.id);
   const chosen = row.payload?.entry?.followUpPersonID?.toLowerCase() ?? null;
   const oldChosen = previous?.payload?.entry?.followUpPersonID?.toLowerCase() ?? null;
-  if (active && step) {
+  if (active && step && makesCycles(sampleDistrict)) {
     const assigned = existing && chosen === oldChosen ? existing.assigned_to : chosen ?? row.observer_person_id;
     const cycle = { ...(existing ?? { id: `cycle:${row.external_id}`, district_id: "sample", follow_up_observation_id: null, feedback_on: null, follow_up_on: null }),
       observation_id: row.id, teacher_employee_id: row.teacher_employee_id, observed_on: row.observed_on,
       observer_person_id: row.observer_person_id, action_step: step, deleted_at: null, assigned_to: assigned };
     writeCycle(cycle, existing);
-  } else if (existing && !existing.deleted_at && (!active || (!existing.feedback_on && !existing.follow_up_on))) {
+  } else if (existing && !existing.deleted_at && (!active || (!step && !existing.feedback_on && !existing.follow_up_on))) {
     write("feedback_cycles", { ...existing, deleted_at: new Date().toISOString() });
   }
   const linked = row.payload?.entry?.followUpCycleID;
@@ -286,8 +344,9 @@ class Query {
   then(resolve, reject) { try { resolve(this.run()); } catch (error) { (reject ?? resolve)({ data: null, error }); } }
 
   run() {
-    // Only your own messages (the database's rule).
-    const visible = (r) => this.table !== "messages" || r.recipient_id === personOf(me);
+    // Only your own messages (the database's rule), without ones about cycles the setup doesn't make.
+    const visible = (r) => this.table !== "messages"
+      || (r.recipient_id === personOf(me) && (makesCycles(sampleDistrict) || !["follow_up_assigned", "feedback_delayed", "follow_up_delayed"].includes(r.kind)));
     const matching = () => rows(this.table).filter((r) => visible(r) && this.filters.every((f) => f(r)));
     if (this.op === "select") {
       let list = matching();
@@ -341,6 +400,13 @@ export const sampleClient = {
     if (name === "merge_ttess_upload") return mergeTTESS(params);
     if (name === "finish_ttess_upload") return finishTTESS(params);
     if (name === "start_upload") return startUpload(params);
+    if (name === "upload_merge" && params.p_kind === "cycles") return countUpload(params.p_upload, mergeCycles(params));
+    if (name === "upload_finish" && params.p_kind === "cycles") {
+      return countUpload(params.p_upload, finishCycles({ ...params, p_dates: params.p_forms, p_dry_run: false }));
+    }
+    if (name === "finish_cycle_upload") return finishCycles(params);
+    if (name === "delete_uploaded_cycles") return deleteCycles();
+    if (name === "rematch_uploaded_cycles") return rematchCycles(params);
     if (name === "upload_merge") return countUpload(params.p_upload, params.p_kind === "ttess" ? mergeTTESS(params) : mergeObservations(params));
     if (name === "upload_finish") {
       return countUpload(params.p_upload, params.p_kind === "ttess" ? finishTTESS({ ...params, p_dry_run: false }) : finishObservations({ ...params, p_dry_run: false }));
@@ -504,6 +570,70 @@ function finishTTESS({ p_ids = [], p_dry_run = true }) {
   return { data: { active: active.length, missing: missing.length, refused, removed }, error: null };
 }
 
+// MARK: Uploaded feedback cycles in the sample (0051, 0053)
+
+const uploadedCycles = () => rows("feedback_cycles").filter((c) => c.external_id && !c.deleted_at);
+
+/// merge_cycle_upload: add, update, or restore each of the sheet's cycles; unchanged ones aren't written.
+function mergeCycles({ p_rows = [] }) {
+  const counts = { added: 0, updated: 0, restored: 0 };
+  const existing = new Map(rows("feedback_cycles").filter((c) => c.external_id).map((c) => [c.external_id, c]));
+  for (const { notes, observer, campus_id, ...incoming } of p_rows) {
+    const old = existing.get(incoming.external_id);
+    const next = { ...incoming, id: old?.id ?? incoming.id, district_id: "sample", deleted_at: null, payload: { ...incoming.payload, notes: notes ?? "" } };
+    if (old && !old.deleted_at && JSON.stringify([old.payload, old.teacher_employee_id]) === JSON.stringify([next.payload, next.teacher_employee_id])) continue;
+    if (!old) counts.added += 1; else if (old.deleted_at) counts.restored += 1; else counts.updated += 1;
+    write("feedback_cycles", next);
+  }
+  saveChanges();
+  return { data: counts, error: null };
+}
+
+/// finish_cycle_upload: cycles from the sheet's own school years (or without a date) that it no
+/// longer has are removed, unless that's many and nobody confirmed.
+function finishCycles({ p_ids = [], p_dates = [], p_dry_run = true, p_confirm = false }) {
+  const ids = new Set(p_ids);
+  // July starts the next school year.
+  const year = (text) => Number(text.slice(0, 4)) + (Number(text.slice(5, 7)) >= 7 ? 1 : 0);
+  const dated = p_dates.filter(Boolean).map(year);
+  const years = new Set(dated.filter((y) => dated.filter((other) => other === y).length >= 0.05 * dated.length));
+  const active = uploadedCycles().filter((c) => !c.observed_on || years.has(year(c.observed_on)));
+  const missing = active.filter((c) => !ids.has(c.external_id));
+  const needsReview = missing.length > 25 || (missing.length >= 5 && missing.length > 0.05 * active.length);
+  let removed = 0;
+  if (!p_dry_run && (!needsReview || p_confirm)) {
+    for (const c of missing) write("feedback_cycles", { ...c, deleted_at: new Date().toISOString() });
+    removed = missing.length;
+    saveChanges();
+  }
+  return { data: { active: active.length, missing: missing.length, needsReview, removed }, error: null };
+}
+
+function deleteCycles() {
+  const all = uploadedCycles();
+  for (const c of all) write("feedback_cycles", { ...c, deleted_at: new Date().toISOString() });
+  saveChanges();
+  return { data: all.length, error: null };
+}
+
+/// rematch_uploaded_cycles: campuses and teachers as Data Quality has them now.
+function rematchCycles({ p_rows = [] }) {
+  let count = 0;
+  for (const r of p_rows) {
+    const cycle = find("feedback_cycles", r.id);
+    if (!cycle?.external_id || cycle.deleted_at) continue;
+    const { campusWrittenAs, ...payload } = cycle.payload;
+    const next = { ...cycle, teacher_employee_id: r.teacher_employee_id ?? null,
+      payload: { ...payload, campus: r.campus, ...(r.campus_written_as ? { campusWrittenAs: r.campus_written_as } : {}) } };
+    if (next.teacher_employee_id === (cycle.teacher_employee_id ?? null) && next.payload.campus === cycle.payload.campus
+      && (next.payload.campusWrittenAs ?? null) === (campusWrittenAs ?? null)) continue;
+    write("feedback_cycles", next);
+    count += 1;
+  }
+  saveChanges();
+  return { data: count, error: null };
+}
+
 // MARK: Upload history in the sample (0032)
 
 /// start_upload: the visitor's uploads are kept in this browser, newest first, like the database's
@@ -553,7 +683,9 @@ export function sampleZone(zone) {
     records[`obs-${r.external_id}`] = { payload: { ...r.payload, notes: r.feedback_to_teacher ?? "" }, rowID: r.id, districtID: "sample" };
   }
   const notes = rows("private_notes").filter((n) => !n.deleted_at && n.target_kind === "feedback_cycle");
-  for (const cycle of rows("feedback_cycles").filter((c) => !c.deleted_at)) {
+  // Only the kind of cycles the setup uses, as the database shows them.
+  const shown = (c) => !c.deleted_at && (c.external_id ? uploadsCycles(sampleDistrict) : makesCycles(sampleDistrict));
+  for (const cycle of rows("feedback_cycles").filter(shown)) {
     const payload = cyclePayload(cycle, { observations, cycleNotes: notes });
     if (payload) records[`til-${cycle.id}`] = { payload };
   }

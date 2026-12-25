@@ -12,6 +12,7 @@ import { storage } from "./storage.js";
 import { entersObservations, usesCycles, cycleSourceTitle } from "./remote.js";
 import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
+import { setupControls, setupExplanation } from "./districts.js";
 import { campusDirectory } from "./campusdirectory.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
@@ -46,7 +47,7 @@ function footer(text) {
 }
 
 /// `sample`: the public sample, whose changes stay in this browser.
-export function districtSettingsPage({ supabase, district, data, changed, sample = false }) {
+export function districtSettingsPage({ supabase, district, data, changed, sample = false, changeSetup = null }) {
   const page = el("div", { className: "district-settings" });
   const status = el("p", { className: "muted", role: "status" });
   // School days allowed only matter where the district uses feedback cycles.
@@ -94,7 +95,7 @@ export function districtSettingsPage({ supabase, district, data, changed, sample
     }
     status.textContent = "";
     const raw = data.settings.copies?.[0] ?? {};
-    if (pane === "district") host.replaceChildren(districtPane({ district, raw, update }));
+    if (pane === "district") host.replaceChildren(districtPane({ district, raw, update, changeSetup }));
     else if (pane === "campuses") host.replaceChildren(campusesPane({ supabase, district, data, raw, update }));
     else if (pane === "actionSteps") host.replaceChildren(actionStepsPane({ data, raw, update }));
     else if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
@@ -450,7 +451,17 @@ function feedbackCyclesPane({ raw, update }) {
 
 // MARK: District
 
-function districtPane({ district, raw, update }) {
+/// The sample's setup, to try each choice in this browser (the app's SampleSetupSection).
+function sampleSetupCard(district, changeSetup) {
+  const controls = setupControls({ observation_entry: district.observation_entry, cycle_source: district.cycle_source });
+  for (const control of [controls.entry, controls.cycles]) control.addEventListener("change", () => changeSetup(controls.value()));
+  return el("section", { className: "card" }, el("h3", {}, "Setup"),
+    row("Entering Observations", controls.entry), row("Feedback Cycles", controls.cycles),
+    footer(`${setupExplanation} In your district, only super admins choose these. Try them here: Uploaded shows a made-up tracker sheet's cycles.`));
+}
+
+/// `changeSetup`: in the sample, saves another setup to try.
+function districtPane({ district, raw, update, changeSetup }) {
   const wrap = el("div");
   const nameInput = el("input", { type: "text", value: raw.districtName ?? district.name ?? "", placeholder: "e.g. Sample ISD", "aria-label": "District Name" });
   const saveName = el("button", { type: "button", className: "secondary", onClick: async () => {
@@ -490,7 +501,7 @@ function districtPane({ district, raw, update }) {
       row("District Name", el("span", { className: "settings-inline" }, nameInput, saveName)),
       row("District Number", el("span", { className: "muted" }, number || "Not Set")),
       footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
-    el("section", { className: "card" }, el("h3", {}, "Setup"),
+    changeSetup ? sampleSetupCard(district, changeSetup) : el("section", { className: "card" }, el("h3", {}, "Setup"),
       row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
       row("Feedback Cycles", el("span", { className: "muted" }, cycleSourceTitle(district))),
       footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet (to look at, not change), or not used at all. Only Observation Hub's super admins can change these, in Observation Hub Admin › Districts.")),
