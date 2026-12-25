@@ -24,12 +24,17 @@ export function roleAccess(assignments, teaNumber, region) {
   const teacherEmployeeIDs = [...new Set(here.filter((a) => a.role === "teacher" && a.employee_id).map((a) => a.employee_id))];
   // A regional user without Teacher Data, and nothing more: observations without teachers, for totals.
   const seesTotalsOnly = has("regional_user") && !seesWholeDistrict && !seesCampuses && !isObserver && !teacherEmployeeIDs.length;
+  // The pages with a switch of their own: any role here that covers teachers by name and has it on.
+  const readers = here.filter((a) => ["district_user", "campus_user", "instructional_coach"].includes(a.role) || (a.role === "regional_user" && a.teacher_data === true));
+  const opens = (key) => isAdmin || readers.some((a) => allows(a, key));
   // Every campus's Leader Board numbers (admins always); otherwise only their own campuses'.
   const seesLeaderBoardNumbers = isAdmin || here.some((a) => ["district_user", "campus_user", "instructional_coach"].includes(a.role)
+    && allows(a, "leader_board")
     && (a.leader_board_numbers ?? leaderBoardNumbersByDefault.has(a.role)));
   const ownCampuses = [...new Set(here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role) && a.campuses?.name).map((a) => a.campuses.name))];
   return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
-    teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses });
+    teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses,
+    seesLeaderBoard: opens("leader_board"), seesTeacherGrowth: opens("teacher_growth"), seesObserverCalibration: opens("observer_calibration") });
 }
 
 /// The values worked out from the others.
@@ -38,7 +43,7 @@ function finish(access) {
   access.isTeacherOnly = access.hasRole && !access.seesWholeDistrict && !access.seesCampuses && !access.isObserver && !access.seesTotalsOnly;
   access.seesTeachers = access.hasRole && !access.seesTotalsOnly;
   // Campus users and coaches rank every campus from the database's leader counts.
-  access.usesLeaderBoardCounts = access.seesCampuses && !access.seesWholeDistrict;
+  access.usesLeaderBoardCounts = access.seesLeaderBoard && access.seesCampuses && !access.seesWholeDistrict;
   // Observers who can't open everyone's profile get their own (My Profile).
   access.seesOnlyOwnObserverProfile = access.isObserver && !access.seesObserverProfiles;
   return access;
@@ -55,7 +60,8 @@ export function combinedAccess(accesses) {
   const every = (key) => accesses.length > 0 && accesses.every((access) => access[key]);
   const result = { isSuperAdmin: any("isSuperAdmin"), isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
     isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole"),
-    seesTotalsOnly: every("seesTotalsOnly"), seesLeaderBoardNumbers: every("seesLeaderBoardNumbers") };
+    seesTotalsOnly: every("seesTotalsOnly"), seesLeaderBoardNumbers: every("seesLeaderBoardNumbers"),
+    seesLeaderBoard: any("seesLeaderBoard"), seesTeacherGrowth: any("seesTeacherGrowth"), seesObserverCalibration: any("seesObserverCalibration") };
   result.teacherEmployeeIDs = [...new Set(accesses.flatMap((access) => access.teacherEmployeeIDs ?? []))];
   result.ownCampuses = [...new Set(accesses.flatMap((access) => access.ownCampuses ?? []))];
   return finish(result);
@@ -84,9 +90,11 @@ export function pageAllowed(key, access) {
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
   // `usesCycles`: false where the district has feedback cycles off (app.js `currentAccess`).
   if (key === "feedbackCycles") return access.usesCycles !== false && access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
-  // Teacher Growth and Observer Calibration: whole-district roles (the app's RoleAccess).
-  if (key === "teacherGrowth" || key === "observerCalibration") return access.seesWholeDistrict && !access.seesTotalsOnly;
-  if (["campusProfile", "leaderBoard", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;
+  // Each has its own role switch (the app's RoleAccess).
+  if (key === "teacherGrowth") return access.seesTeacherGrowth;
+  if (key === "observerCalibration") return access.seesObserverCalibration;
+  if (key === "leaderBoard") return access.seesLeaderBoard;
+  if (["campusProfile", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;
   if (dashboards.has(key)) return access.hasRole && !access.isTeacherOnly;
   return false;
 }
@@ -97,11 +105,15 @@ const titles = {
   super_admin: "Super Admin", regional_user: "Regional User", district_admin: "District Admin", district_user: "District User",
   campus_user: "Campus User", observer: "Observer", instructional_coach: "Instructional Coach", teacher: "Teacher",
 };
-const switchTitles = { ttess: "T-TESS", feedback_cycles: "Feedback Cycles", leader_board_numbers: "Leader Board Numbers", all_observer_profiles: "All Observer Profiles" };
+const switchTitles = { ttess: "T-TESS", feedback_cycles: "Feedback Cycles", leader_board_numbers: "Leader Board Numbers", all_observer_profiles: "All Observer Profiles",
+  leader_board: "Leader Board", teacher_growth: "Teacher Growth", observer_calibration: "Observer Calibration" };
 
 /// A switch's default for a role (the app's RoleSwitch.defaultValue).
 function switchDefaultFor(key, role) {
   if (["ttess", "leader_board_numbers", "all_observer_profiles"].includes(key)) return ["district_admin", "district_user", "campus_user"].includes(role);
+  if (key === "leader_board") return ["district_admin", "district_user", "campus_user", "instructional_coach", "regional_user"].includes(role);
+  // About individual people, so only admins have them without being given them.
+  if (key === "teacher_growth" || key === "observer_calibration") return role === "district_admin";
   if (key === "feedback_cycles") return role !== "regional_user";
   return false;
 }
@@ -109,9 +121,11 @@ function switchDefaultFor(key, role) {
 /// Whether a switch means anything for a role (the app's RoleSwitch.applicable).
 function hasSwitch(role, key) {
   if (role === "super_admin") return false;
-  if (role === "regional_user") return ["teacher_data", "ttess", "feedback_cycles"].includes(key);
+  if (role === "regional_user") return ["teacher_data", "ttess", "feedback_cycles", "leader_board", "teacher_growth", "observer_calibration"].includes(key);
   if (role === "teacher") return ["ttess", "feedback_cycles"].includes(key);
-  return ["ttess", "feedback_cycles", "leader_board_numbers", "all_observer_profiles"].includes(key);
+  if (["ttess", "feedback_cycles", "leader_board_numbers", "all_observer_profiles"].includes(key)) return true;
+  // Admins always have the Leader Board, Teacher Growth, and Observer Calibration.
+  return ["leader_board", "teacher_growth", "observer_calibration"].includes(key) && !["district_admin", "observer"].includes(role);
 }
 
 const allows = (r, key) => r[key] ?? switchDefaultFor(key, r.role);
@@ -170,7 +184,14 @@ export function effectiveAccess(roles) {
       source: isAdmin ? named(adminRoles) : on.length ? named(on) : null, note: overrideNote(key, relevant, on, isAdmin) });
   }
 
-  const boardRoles = roles.filter((r) => ["district_user", "campus_user", "instructional_coach"].includes(r.role));
+  // The Leader Board, unless it's off on every role that would open it.
+  const boardOn = readers.filter((r) => allows(r, "leader_board"));
+  const seesBoard = isAdmin || boardOn.length > 0;
+  if (readers.length) lines.push({ title: switchTitles.leader_board, value: seesBoard ? "Shown" : "Hidden",
+    source: named(isAdmin ? adminRoles : seesBoard ? boardOn : readers),
+    note: overrideNote("leader_board", readers.filter((r) => hasSwitch(r.role, "leader_board")), boardOn, isAdmin) });
+
+  const boardRoles = roles.filter((r) => ["district_user", "campus_user", "instructional_coach"].includes(r.role) && allows(r, "leader_board"));
   const numbersOn = boardRoles.filter((r) => allows(r, "leader_board_numbers"));
   const campusRoles = roles.filter((r) => ["campus_user", "instructional_coach"].includes(r.role));
   const ownCampuses = unique(campusRoles.map((r) => r.campuses?.name).filter(Boolean)).sort();
@@ -191,6 +212,15 @@ export function effectiveAccess(roles) {
       value: every.length ? "Every Observer" : isObserver ? "Their Own (My Profile)" : "None",
       source: every.length ? named(every) : isObserver ? named(observerRoles) : null,
       note: whole.length ? null : overrideNote("all_observer_profiles", campusRoles, profilesOn, false) });
+  }
+
+  // Teacher Growth and Observer Calibration: the pages show everything the person's roles read.
+  for (const key of readers.length ? ["teacher_growth", "observer_calibration"] : []) {
+    const relevant = readers.filter((r) => hasSwitch(r.role, key));
+    const on = relevant.filter((r) => allows(r, key));
+    const open = isAdmin || on.length > 0;
+    lines.push({ title: switchTitles[key], value: open ? joinList(scopes(readers)) : "None",
+      source: isAdmin ? named(adminRoles) : open ? named(on) : null, note: overrideNote(key, relevant, on, isAdmin) });
   }
 
   if (isObserver) {

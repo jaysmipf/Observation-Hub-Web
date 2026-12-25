@@ -9,9 +9,10 @@ import { el, table, csvField } from "./ui.js";
 import { displayName } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
   fileRows, previewUserList, templateCSV } from "./userlist.js";
+import { campusDirectory, campusBand } from "./campusdirectory.js";
 import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
 
-export const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, districts(name), campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
+export const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, leader_board, teacher_growth, observer_calibration, districts(name), campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
 const pendingSelection = "id, role, district_id, campus_id, employee_id, campuses(name, tea_number), people!pending_roles_person_id_fkey(id, name, email, user_id)";
 
 /// The role sections, most access first.
@@ -467,6 +468,7 @@ function openRolesGuide() {
       `Switches: ${applicableSwitches(role).map((s) => `${s.title} ${switchDefault(s.key, role) ? "On" : "Off"}`).join(", ")}`) : null));
   const pages = [["At a Glance, Trends, Look-Fors, Data Table", "trends"], ["T-TESS Pages (with the T-TESS switch)", "ttessTrends"],
     ["Leader Board, Campus Profile, Coverage", "leaderBoard"], ["Teacher Profile", "teacherProfile"], ["Observer Profile", "observerProfile"],
+    ["Teacher Growth, Observer Calibration (with their switches)", "teacherGrowth"],
     ["Feedback Cycles", "feedbackCycles"], ["Observations", "myObservations"], ["Evaluations (with the T-TESS switch)", "evaluations"], ["Inbox", "inbox"], ["People", "people"]];
   const roles = ["district_admin", "district_user", "campus_user", "instructional_coach", "observer", "teacher"];
   const accessFor = (role) => roleAccess([{ role, districts: { tea_number: "000000" }, campuses: sample(role).campuses, employee_id: sample(role).employee_id }], "000000", null);
@@ -602,9 +604,11 @@ function openUpload(context) {
     status.textContent = "Reading…";
     try {
       const rows = await fileRows(file);
+      const directory = await campusDirectory();
       preview = previewUserList(rows, {
         district: context.district, campuses: context.campuses, members: activeMembers,
         campusMatches: Object.assign({}, ...(context.settings.copies ?? []).map((c) => c.campusMatches ?? {})),
+        bandOf: (campus) => campusBand(campus, context.settings, directory),
       });
     } catch (error) {
       status.textContent = `Couldn't read the file: ${error.message}`;
@@ -612,11 +616,12 @@ function openUpload(context) {
     }
     status.textContent = "";
     const changes = preview.newRoles.length + preview.switchChanges.length;
-    result.replaceChildren(
+    // Lists with nothing in them are left out (`replaceChildren` would write a null as text).
+    result.replaceChildren(...[
       el("p", {}, changes ? `${changes.toLocaleString()} ${changes === 1 ? "change" : "changes"} to save; ${preview.unchanged.toLocaleString()} unchanged.` : "Nothing to change."),
       list("New People", preview.newPeople), list("New Roles", preview.newRoles), list("Switch Changes", preview.switchChanges),
       list("Rows That Couldn't Be Read", preview.problems.map((p) => `Row ${p.row}: ${p.text}`)),
-      list("Not in the File (keep their roles)", preview.notInFile.map((m) => `${displayName(m.name)} · ${m.email}`)));
+      list("Not in the File (keep their roles)", preview.notInFile.map((m) => `${displayName(m.name)} · ${m.email}`))].filter(Boolean));
     save.disabled = changes === 0;
   });
   const template = () => {
@@ -625,7 +630,7 @@ function openUpload(context) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
   const { close } = dialog("Upload User List",
-    el("p", { className: "muted" }, "A CSV or Excel file with one row per person per role: Name (Last, First), Email, Role, Campus (TEA numbers or names; separate several with semicolons), Employee ID for teachers, Teacher IDs to cover particular teachers, and Yes, No, or Default for each switch (a blank keeps what's set now)."),
+    el("p", { className: "muted" }, "A CSV or Excel file with one row per person per role: Name (Last, First), Email, Role, Campus (TEA numbers or names; separate several with semicolons; All Elementary, All Middle, All High, or All also work), Employee ID for teachers, Teacher IDs to cover particular teachers, and Yes, No, or Default for each switch (a blank keeps what's set now)."),
     el("p", { className: "muted" }, "Saving adds and updates only: people not in the file keep their roles until you remove them. A row for someone waiting for an email gives them that email and starts their roles."),
     el("div", { className: "entry-top" }, input, el("span", { className: "spacer" }), el("button", { type: "button", className: "link", onClick: template }, "Download Template…")),
     result, status,

@@ -16,20 +16,30 @@ const roleOrder = Object.keys(roleTitles);
 export const roleSwitches = [
   { key: "ttess", title: "T-TESS", explanation: "See T-TESS evaluations for the teachers this role covers." },
   { key: "feedback_cycles", title: "Feedback Cycles", explanation: "See feedback cycles for the teachers this role covers." },
+  { key: "leader_board", title: "Leader Board", explanation: "See the Leader Board, where campuses are ranked by their leaders' observations." },
   { key: "leader_board_numbers", title: "Leader Board Numbers", explanation: "See each campus's numbers on the Leader Board, not only its rank." },
   { key: "all_observer_profiles", title: "All Observer Profiles", explanation: "See every observer's profile, not only their own." },
+  { key: "teacher_growth", title: "Teacher Growth", explanation: "Open Teacher Growth: how each teacher's scores have changed." },
+  { key: "observer_calibration", title: "Observer Calibration", explanation: "Open Observer Calibration: how each observer's scores compare with everyone's." },
   { key: "teacher_data", title: "Teacher Data", explanation: "See teachers' names and individual records, not only campus and district totals." },
 ];
 
 export function applicableSwitches(role) {
   if (role === "super_admin") return [];
-  if (role === "regional_user") return roleSwitches.filter((s) => ["teacher_data", "ttess", "feedback_cycles"].includes(s.key));
+  // For a regional user, the pages by name need Teacher Data on too.
+  if (role === "regional_user") return roleSwitches.filter((s) => ["teacher_data", "ttess", "feedback_cycles", "leader_board", "teacher_growth", "observer_calibration"].includes(s.key))
+    .map((s) => (["leader_board", "teacher_growth", "observer_calibration"].includes(s.key) ? { ...s, explanation: `${s.explanation} Needs Teacher Data.` } : s));
   if (role === "teacher") return roleSwitches.filter((s) => ["ttess", "feedback_cycles"].includes(s.key));
-  return roleSwitches.filter((s) => ["ttess", "feedback_cycles", "leader_board_numbers", "all_observer_profiles"].includes(s.key));
+  // Admins always have the Leader Board, Teacher Growth, and Observer Calibration.
+  if (role === "district_admin" || role === "observer") return roleSwitches.filter((s) => ["ttess", "feedback_cycles", "leader_board_numbers", "all_observer_profiles"].includes(s.key));
+  return roleSwitches.filter((s) => s.key !== "teacher_data");
 }
 
 export function switchDefault(key, role) {
   if (["ttess", "leader_board_numbers", "all_observer_profiles"].includes(key)) return ["district_admin", "district_user", "campus_user"].includes(role);
+  if (key === "leader_board") return ["district_admin", "district_user", "campus_user", "instructional_coach", "regional_user"].includes(role);
+  // About individual people, so only admins have them without being given them.
+  if (key === "teacher_growth" || key === "observer_calibration") return role === "district_admin";
   if (key === "feedback_cycles") return role !== "regional_user";
   return false;
 }
@@ -150,8 +160,8 @@ const fields = {
   district: ["districtid", "districtids", "district", "districtnumber", "cdn", "districtcdn"],
   campus: ["campus", "campuses", "campusid", "campusids", "campusname", "campusnames", "campusnumber", "school"],
   employeeID: ["employeeid", "employeenumber", "staffid", "employee"], teacherIDs: ["teacherids", "teacherid", "teachers", "teacheremployeeids"],
-  ttess: ["ttess"], feedback_cycles: ["feedbackcycles", "feedbackcycle"], leader_board_numbers: ["leaderboardnumbers", "leaderboard"],
-  all_observer_profiles: ["allobserverprofiles", "observerprofiles"],
+  ttess: ["ttess"], feedback_cycles: ["feedbackcycles", "feedbackcycle"], leader_board: ["leaderboard"], leader_board_numbers: ["leaderboardnumbers"],
+  all_observer_profiles: ["allobserverprofiles", "observerprofiles"], teacher_growth: ["teachergrowth"], observer_calibration: ["observercalibration"],
 };
 
 function headerRow(rows) {
@@ -222,10 +232,22 @@ export function campusResolver(campuses, campusMatches) {
   };
 }
 
+/// A group of campuses written in the Campus column (the app's CampusGroup): "all", a Grade Band
+/// ("All Elementary", "All Middle Schools"), or null when it isn't one.
+export function campusGroup(text) {
+  const words = String(text ?? "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+  if (words.shift() !== "all") return null;
+  if (["school", "schools", "campus", "campuses"].includes(words.at(-1))) words.pop();
+  return { "": "all", elementary: "Elementary School", elementaries: "Elementary School", intermediate: "Intermediate School",
+    intermediates: "Intermediate School", middle: "Middle School", "junior high": "Junior High School", "jr high": "Junior High School",
+    high: "High School" }[words.join(" ")] ?? null;
+}
+
 const keyOf = (email, role, campusID, employeeID) => `${email}|${role}|${campusID ?? ""}|${employeeID ?? ""}`;
 
-/// What saving the rows would do for the district (the app's UserListFile.preview).
-export function previewUserList(rows, { district, campuses, campusMatches, members }) {
+/// What saving the rows would do for the district (the app's UserListFile.preview). `bandOf` gives a
+/// campus's Grade Band, for groups like All Elementary.
+export function previewUserList(rows, { district, campuses, campusMatches, members, bandOf }) {
   const preview = { entries: [], newPeople: [], newRoles: [], switchChanges: [], unchanged: 0, problems: [], notInFile: [] };
   const header = headerRow(rows);
   if (header == null) {
@@ -261,12 +283,24 @@ export function previewUserList(rows, { district, campuses, campusMatches, membe
     if (["super_admin", "regional_user"].includes(role)) return problem(`${email}: ${roleTitles[role]}s are set up by a super admin.`);
     const districtCell = cell("district").replace(/\D/g, "");
     if (districtCell && districtCell !== district.tea_number) return problem(`${email}: for district ${districtCell}, not this one.`);
-    const campusIDs = [], unknown = [];
+    const campusIDs = [], unknown = [], emptyGroups = [];
+    let wholeDistrict = false;
     for (const written of split(cell("campus"))) {
+      // A campus really named like a group is the campus.
+      const group = campuses.some((c) => c.name.toLowerCase() === written.toLowerCase()) ? null : campusGroup(written);
+      if (group) {
+        if (role === "teacher") { unknown.push(written); continue; }
+        if (group === "all") { wholeDistrict = true; continue; }
+        const members = campuses.filter((c) => c.included && bandOf(c) === group);
+        if (!members.length) emptyGroups.push(written);
+        campusIDs.push(...members.map((c) => c.id));
+        continue;
+      }
       const campus = resolve(written);
       if (campus) campusIDs.push(campus.id); else unknown.push(written);
     }
     if (unknown.length) return problem(`${email}: campus not found: ${unknown.join("; ")}.`);
+    if (emptyGroups.length) return problem(`${email}: no campuses in ${emptyGroups.join("; ")}. Set Campus Grade Bands in Data Quality, or list the campuses.`);
     const teacherIDs = split(cell("teacherIDs").replaceAll(",", ";"));
     const employeeID = cell("employeeID");
     const base = { email, name, role, district_id: district.id };
@@ -280,8 +314,9 @@ export function previewUserList(rows, { district, campuses, campusMatches, membe
       if (!employeeID) return problem(`${email}: a teacher needs their Employee ID.`);
       entries = [{ ...base, employee_id: employeeID, ...(campusIDs[0] ? { campus_id: campusIDs[0] } : {}) }];
     } else if (["campus_user", "observer", "instructional_coach"].includes(role)) {
-      entries = [...campusIDs.map((id) => ({ ...base, campus_id: id })), ...teacherIDs.map((id) => ({ ...base, employee_id: id }))];
-      if (!entries.length) entries = [base];
+      // All is the whole district, so it covers campuses added later too.
+      entries = [...(wholeDistrict ? [] : campusIDs).map((id) => ({ ...base, campus_id: id })), ...teacherIDs.map((id) => ({ ...base, employee_id: id }))];
+      if (!entries.length || wholeDistrict) entries.unshift(base);
     } else {
       entries = [base];
     }
@@ -313,10 +348,10 @@ export function previewUserList(rows, { district, campuses, campusMatches, membe
 /// A CSV with the headings and made-up examples.
 export function templateCSV() {
   const rows = [
-    ["Name", "Email", "Role", "Campus", "Employee ID", "Teacher IDs", "T-TESS", "Feedback Cycles", "Leader Board Numbers", "All Observer Profiles"],
-    ["Sample, Pat", "pat.sample@example.org", "District Admin", "", "", "", "", "", "", ""],
-    ["Example, Lee", "lee.example@example.org", "Campus User", "Sample High School", "", "", "Yes", "", "No", ""],
-    ["Teacher, Robin", "robin.teacher@example.org", "Teacher", "Sample Elementary", "100234", "", "", "", "", ""],
+    ["Name", "Email", "Role", "Campus", "Employee ID", "Teacher IDs", "T-TESS", "Feedback Cycles", "Leader Board", "Leader Board Numbers", "All Observer Profiles", "Teacher Growth", "Observer Calibration"],
+    ["Sample, Pat", "pat.sample@example.org", "District Admin", "", "", "", "", "", "", "", "", "", ""],
+    ["Example, Lee", "lee.example@example.org", "Campus User", "Sample High School", "", "", "Yes", "", "", "No", "", "", ""],
+    ["Teacher, Robin", "robin.teacher@example.org", "Teacher", "Sample Elementary", "100234", "", "", "", "", "", "", "", ""],
   ];
   return rows.map((row) => row.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)).join(",")).join("\r\n") + "\r\n";
 }

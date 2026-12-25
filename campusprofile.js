@@ -205,8 +205,9 @@ function actionStepCounts(observations) {
   return [...steps].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/// "Number 2 of 8 on the Leader Board, Week of Nov 16", when the Leader Board was shared.
+/// "Number 2 of 8 on the Leader Board, Week of Nov 16", when the person sees the Leader Board.
 function boardStanding(data, view, campus) {
+  if (data.boardAccess?.seesLeaderBoard === false) return null;
   const rankBy = view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader";
   const board = data.ranking?.boards?.find((b) => b.grain === grainNames[view.grain] && b.ranking === rankBy && b.counts === "walkthroughs");
   const entry = board?.campuses.find((c) => c.campus === campus);

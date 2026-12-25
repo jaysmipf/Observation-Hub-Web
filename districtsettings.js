@@ -12,6 +12,7 @@ import { storage } from "./storage.js";
 import { entersObservations, usesCycles, cycleSourceTitle } from "./remote.js";
 import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
+import { campusDirectory } from "./campusdirectory.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
 
@@ -507,16 +508,13 @@ function gradeLabel(text) {
 }
 const kindNames = { R: "Regular", A: "Alternative", D: "DAEP", J: "JJAEP" };
 const statusNames = { A: "Active", U: "Under Construction", C: "Closed" };
-let directory = null;
 
 function campusesPane({ supabase, district, data, raw, update }) {
   const wrap = el("div", {}, el("p", { className: "muted" }, "Loading the district's campuses…"));
   const choices = raw.campusChoices ?? {};
   Promise.all([
     supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id).order("name"),
-    // Next to this script (with its version, so a new directory isn't read from the browser's cache).
-    directory ?? fetch(new URL(`./campusdirectory.json${new URL(import.meta.url).search}`, import.meta.url))
-      .then((r) => { if (!r.ok) throw new Error(`the campus directory (${r.status})`); return r.json(); }).then((d) => (directory = d)),
+    campusDirectory(),
   ]).catch((error) => {
     wrap.replaceChildren(el("p", { className: "error" }, `Couldn't load the campuses: ${error.message ?? error}`));
     return null;
