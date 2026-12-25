@@ -41,6 +41,7 @@ import { districtSettingsPage } from "./districtsettings.js";
 import { dataImportsPage } from "./teacherfiles.js";
 import { dataQualityPage } from "./dataquality.js";
 import { districtsPage } from "./districts.js";
+import { regionalUsersPage, superAdminsPage } from "./hubadmin.js";
 import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGoal } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
 import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
@@ -513,6 +514,9 @@ function shownDistrict() {
   return shown.length === 1 ? shown[0] : null;
 }
 
+/// The one district that's open, by name (null in All Districts).
+function shownDistrictName() { return isSample ? "Sample District" : shownDistrict()?.name ?? null; }
+
 /// What the person's roles open in the shown district (or any of them, for All Districts).
 function currentAccess() {
   const access = (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region);
@@ -580,28 +584,34 @@ const pages = [
     render: () => dataImportsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
-  // Super admins: set up, add, and delete districts (the app's Add District… and Delete District…).
-  { key: "districts", title: "Districts", section: "Manage", usesFilters: false, hasData: () => true,
-    shown: () => supabaseMode && roleAssignments.some((a) => a.role === "super_admin"),
-    render: () => districtsPage({ supabase, changed: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Quality checks and fixing tools.
   { key: "dataQuality", title: "Data Quality", section: "Manage", usesFilters: false, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => dataQualityPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
-  // District admins and super admins: the app's Settings › Campus Leaders, School Calendar, and Data Rules.
+  // District admins and super admins: the app's District Settings.
   { key: "districtSettings", title: "District Settings", section: "Manage", usesFilters: false, hasData: () => true,
     // The sample has it too, with changes kept in this browser.
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => districtSettingsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true }
       : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
-  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(), saveGoal }) },
+  // Observation Hub Admin (super admins): the same whichever district is open.
+  { key: "districts", title: "Districts", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
+    shown: isHubAdmin, render: () => districtsPage({ supabase, changed: () => refreshSupabase() }) },
+  { key: "regionalUsers", title: "Regional Users", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
+    shown: isHubAdmin, render: () => regionalUsersPage({ supabase, rolesChanged: () => refreshSupabase() }) },
+  { key: "superAdmins", title: "Super Admins", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
+    shown: isHubAdmin, render: () => superAdminsPage({ supabase }) },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, districtName: shownDistrictName(), rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(shownDistrictName()), saveGoal }) },
   { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
 ];
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
+/// Super admins, signed in (not in the public sample).
+function isHubAdmin() { return supabaseMode && roleAssignments.some((a) => a.role === "super_admin"); }
+
 function visiblePages() {
   return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
 }
@@ -622,7 +632,8 @@ function render() {
   if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
-  $("page-title").textContent = page.title;
+  // District Settings carries the open district's name.
+  $("page-title").textContent = page.key === "districtSettings" && shownDistrictName() ? `${shownDistrictName()} Settings` : page.title;
   // Every dashboard prints (or saves as a PDF), like the app's Export PDF; not Settings, Help, People, or lists.
   $("print-button").hidden = !isExportable(page);
   $("filter-bar").hidden = !page.usesFilters;
@@ -746,7 +757,7 @@ const pageIcons = {
   campusProfile: "school", observerProfile: "clipboard-pen-line", teacherProfile: "id-card", trends: "chart-spline",
   lookFors: "chart-column", dataTable: "table", documentStatus: "file-search", actionSteps: "footprints",
   feedbackCycles: "feedback-cycle", coverage: "user-search", teacherGrowth: "trending-up", observerCalibration: "scale", ttessTrends: "chart-spline", ttessDimensions: "chart-column",
-  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districts: "building-2", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
+  ttessDataTable: "table", ttessDocumentStatus: "file-search", people: "users", dataImports: "upload", dataQuality: "list-checks", districts: "building-2", regionalUsers: "map", superAdmins: "key-round", districtSettings: "sliders-horizontal", settings: "settings", help: "circle-help",
 };
 
 /// The sidebar shrinks to its icons on wide screens (remembered in this browser); phones keep the drawer.

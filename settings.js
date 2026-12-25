@@ -63,7 +63,7 @@ export function effectiveGoal(data) {
 
 // MARK: Settings page
 
-export function settingsPage({ data, rerender, roles = null, profileReports = null, inbox = null, saveGoal = null }) {
+export function settingsPage({ data, districtName = null, rerender, roles = null, profileReports = null, inbox = null, saveGoal = null }) {
   const { settings } = data;
   const me = you();
   const update = () => { saveFilters(); rerender(); };
@@ -104,7 +104,7 @@ export function settingsPage({ data, rerender, roles = null, profileReports = nu
   const goal = effectiveGoal(data);
   const who = identity(data);
   const youCard = el("section", { className: "card" },
-    el("h3", {}, "Your Name and Goal"),
+    el("h3", {}, districtName ? `Your Name and Goal in ${districtName}` : "Your Name and Goal"),
     who.byPerson
       // Signed in: your observations are the ones linked to you, however an export spells your name.
       ? el("div", { className: "setting" },

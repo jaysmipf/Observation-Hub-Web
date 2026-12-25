@@ -1,4 +1,4 @@
-// Manage › Districts (super admins): the app's Add District… and Delete District…, on the website.
+// Observation Hub Admin › Districts (super admins): the app's Add District… and Delete District…, on the website.
 // A Texas district is set up from TEA's list with its campuses (texasdistricts.json, written by
 // the app's WebsiteDirectoryExportTests so the names and which campuses start on match the app);
 // one not on the list is added by name. Deleting runs `delete_district`, which (0043) schedules it:

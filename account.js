@@ -275,10 +275,11 @@ async function loadRoles(userID) {
   return { name: displayName(person.name), rawName: person.name, personID: person.id, assignments: assignments ?? [] };
 }
 
-/// "Sample ISD · Sample High School", "Region 7", "Every District".
+/// "Sample ISD · Sample High School", "Region 7", "All Regions", "Every District".
 export function place(role) {
   if (role.role === "super_admin") return "Every District";
   if (role.esc_region) return `Region ${role.esc_region}`;
+  if (role.role === "regional_user" && !role.district_id) return "All Regions";
   const parts = [role.districts?.name ?? "District"];
   if (role.campuses?.name) parts.push(role.campuses.name);
   if (role.employee_id && role.role !== "teacher") parts.push(`Teacher ${role.employee_id}`);

@@ -1,4 +1,4 @@
-// District Settings (district admins and super admins): the app's Settings › Campus Leaders,
+// District Settings (district admins and super admins): the app's Campus Leaders,
 // School Calendar, and Data Rules. Every change reads the setting fresh from Observation Hub,
 // changes it, and saves only that setting through `save_district_settings` (migration 0021), so
 // a change made in the app at the same time isn't overwritten. Values are written exactly as the
@@ -16,7 +16,7 @@ import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
 
 const panes = [
-  { key: "district", title: "District" },
+  { key: "district", title: "Name and Colors" },
   { key: "campuses", title: "Campuses" },
   { key: "leaders", title: "Campus Leaders" },
   { key: "calendar", title: "School Calendar" },
@@ -484,14 +484,14 @@ function districtPane({ district, raw, update }) {
   presets.map((p) => el("option", { value: p.name, selected: match?.name === p.name }, p.name)));
 
   wrap.append(
-    el("section", { className: "card" }, el("h3", {}, "District"),
+    el("section", { className: "card" }, el("h3", {}, "Name"),
       row("District Name", el("span", { className: "settings-inline" }, nameInput, saveName)),
       row("District Number", el("span", { className: "muted" }, number || "Not Set")),
       footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
     el("section", { className: "card" }, el("h3", {}, "Setup"),
       row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
       row("Feedback Cycles", el("span", { className: "muted" }, cycleSourceTitle(district))),
-      footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet (to look at, not change), or not used at all. Only Observation Hub's super admins can change these, on Districts.")),
+      footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet (to look at, not change), or not used at all. Only Observation Hub's super admins can change these, in Observation Hub Admin › Districts.")),
     el("section", { className: "card" }, el("h3", {}, "Colors"),
       row("District Colors", colorSelect), preview,
       footer("Everyone in the district sees these colors in the app and on the website. Every choice keeps white text readable on buttons. Custom colors and the logo are set in the app.")));

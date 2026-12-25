@@ -206,7 +206,7 @@ export async function adoptGoal(rerender) {
 const isSampleDistrict = () => observationContext().district?.()?.id === "sample";
 
 /// Settings › Inbox: the two reminders (switches), and the messages that always arrive.
-export function inboxSettingsCard() {
+export function inboxSettingsCard(districtName = null) {
   const access = observationContext().access() ?? {};
   const sample = isSampleDistrict();
   const card = el("section", { className: "card" });
@@ -220,7 +220,7 @@ export function inboxSettingsCard() {
     el("p", { className: "muted small" }, access.makesCycles === false ? "These can't be turned off." : "These keep feedback cycles moving and your district's data safe, so they can't be turned off."));
   const draw = (settings, note = null) => {
     const reminders = access.isTeacherOnly && !sample ? null : el("div", { className: "setting" },
-      el("h4", {}, "Reminders"),
+      el("h4", {}, districtName ? `Reminders in ${districtName}` : "Reminders"),
       el("ul", { className: "role-list" },
         [["weekly_goal", "weekly_goal_reminder"], ["unreleased_observations", "unreleased_reminder"]].map(([kind, key]) => row(kind,
           el("input", { type: "checkbox", checked: settings?.[key] ?? true, disabled: !settings || sample, onChange: async (e) => {

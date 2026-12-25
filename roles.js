@@ -8,7 +8,9 @@ const leaderBoardNumbersByDefault = observerProfilesByDefault;
 /// Access in one district (`teaNumber`, `region`) from the person's roles in every district.
 export function roleAccess(assignments, teaNumber, region) {
   const isSuper = assignments.some((a) => a.role === "super_admin");
-  const here = assignments.filter((a) => (a.districts?.tea_number ? a.districts.tea_number === teaNumber : a.esc_region != null && a.esc_region === region));
+  const here = assignments.filter((a) => (a.districts?.tea_number ? a.districts.tea_number === teaNumber : a.esc_region != null ? a.esc_region === region
+    // A regional user of all regions (0054).
+    : a.role === "regional_user" && !a.district_id));
   const has = (role) => here.some((a) => a.role === role);
   const isAdmin = isSuper || has("district_admin");
   const seesWholeDistrict = isAdmin || has("district_user") || here.some((a) => a.role === "regional_user" && a.teacher_data === true);
@@ -77,7 +79,7 @@ export function pageAllowed(key, access) {
   if (key === "districtSettings") return access.isAdmin;
   if (key === "dataImports") return access.isAdmin;
   if (key === "dataQuality") return access.isAdmin;
-  if (key === "districts") return !!access.isSuperAdmin;
+  if (["districts", "regionalUsers", "superAdmins"].includes(key)) return !!access.isSuperAdmin;
   if (key === "teacherProfile") return access.seesTeachers;
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
   // `usesCycles`: false where the district has feedback cycles off (app.js `currentAccess`).
