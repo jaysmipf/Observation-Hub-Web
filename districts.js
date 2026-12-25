@@ -6,6 +6,7 @@
 // Deletions lists what's waiting, with Cancel Deletion (`cancel_district_deletion`).
 
 import { el, info, table } from "./ui.js";
+import { entersObservations, usesCycles } from "./remote.js";
 
 let directory = null;
 /// TEA's list of open Texas districts, each with its campuses as the app names them.
@@ -15,6 +16,21 @@ function texasDistricts() {
     .catch(() => ({ districts: [] }));
   return directory;
 }
+
+/// How a district uses Observation Hub (0050, the app's DistrictSetup), as two controls.
+function setupControls(setup) {
+  const entry = el("input", { type: "checkbox", checked: setup.observation_entry });
+  const cycles = el("select", { "aria-label": "Feedback Cycles" },
+    [["observations", "Made from Observations"], ["off", "Off"]].map(([value, title]) => el("option", { value, selected: value === setup.cycle_source }, title)));
+  return {
+    entry, cycles,
+    value: () => ({ observation_entry: entry.checked, cycle_source: cycles.value }),
+    rows: () => [
+      el("label", { className: "group-row inline" }, el("span", {}, "Entering Observations"), entry),
+      el("label", { className: "group-row inline" }, el("span", {}, "Feedback Cycles"), cycles)],
+  };
+}
+const setupExplanation = "With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, or not used at all.";
 
 /// Districts whose name, county, or number match what was typed (the app's TexasDistrict.search).
 function search(list, query) {
@@ -30,15 +46,19 @@ export function districtsPage({ supabase, changed }) {
   const status = el("p", { className: "muted small", role: "status" });
 
   async function load() {
-    const { data, error } = await supabase.from("districts").select("id, name, tea_number, esc_region, campuses(count)")
+    const { data, error } = await supabase.from("districts").select("id, name, tea_number, esc_region, observation_entry, cycle_source, campuses(count)")
       .is("deletion_requested_at", null).order("name");
     if (error) { listCard.replaceChildren(el("p", { className: "error" }, `Couldn't load districts: ${error.message}`)); return []; }
     listCard.replaceChildren(
       el("div", { className: "card-title" }, el("h3", {}, "Districts in Observation Hub"),
         info("Every district set up in Observation Hub. People get roles in a district on its People page.")),
-      table([{ title: "District" }, { title: "TEA Number" }, { title: "Region", numeric: true }, { title: "Campuses", numeric: true }, { title: "" }],
+      table([{ title: "District" }, { title: "TEA Number" }, { title: "Region", numeric: true }, { title: "Campuses", numeric: true },
+        { title: "Entering Observations" }, { title: "Feedback Cycles" }, { title: "" }],
         data.map((d) => ({ cells: [d.name, d.tea_number ?? "Not Set", d.esc_region ?? "Not Set", (d.campuses?.[0]?.count ?? 0).toLocaleString(),
-          el("button", { type: "button", className: "link destructive", onClick: () => confirmDelete(d) }, "Delete…")] })),
+          entersObservations(d) ? "On" : "Off", usesCycles(d) ? "Made from Observations" : "Off",
+          el("span", { className: "inbox-actions" },
+            el("button", { type: "button", className: "link", "aria-label": `Setup for ${d.name}`, onClick: () => changeSetup(d) }, "Setup…"),
+            el("button", { type: "button", className: "link destructive", "aria-label": `Delete ${d.name}`, onClick: () => confirmDelete(d) }, "Delete…"))] })),
         { limit: 25, csv: false }));
     return data;
   }
@@ -47,6 +67,8 @@ export function districtsPage({ supabase, changed }) {
   const query = el("input", { type: "search", placeholder: "District, county, or number", "aria-label": "Find a Texas district" });
   const results = el("div");
   let existing = new Set();
+  // The setup a district added here starts with.
+  const newSetup = setupControls({ observation_entry: true, cycle_source: "observations" });
   async function showResults() {
     const { districts } = await texasDistricts();
     const found = search(districts, query.value).slice(0, 20);
@@ -68,7 +90,7 @@ export function districtsPage({ supabase, changed }) {
     status.textContent = `Setting up ${d.name}…`;
     try {
       const { data: district, error } = await supabase.from("districts")
-        .insert({ name: d.name, tea_number: d.number, esc_region: Number(d.region) || null }).select("id").single();
+        .insert({ name: d.name, tea_number: d.number, esc_region: Number(d.region) || null, ...newSetup.value() }).select("id").single();
       if (error) throw error;
       const campuses = d.campuses.map((c) => ({ district_id: district.id, name: c.name, tea_number: c.number, included: c.included }));
       if (campuses.length) {
@@ -90,7 +112,7 @@ export function districtsPage({ supabase, changed }) {
     if (!name) return;
     if (!confirm(`Add ${name} to Observation Hub? It starts with no campuses; it's for a district that isn't on the Texas list.`)) return;
     addOther.disabled = true;
-    const { error } = await supabase.from("districts").insert({ name });
+    const { error } = await supabase.from("districts").insert({ name, ...newSetup.value() });
     addOther.disabled = false;
     if (error) { status.textContent = `Couldn't add it: ${error.message}`; return; }
     otherName.value = "";
@@ -98,6 +120,56 @@ export function districtsPage({ supabase, changed }) {
     await refresh();
     await changed();
   } }, "Add");
+
+  /// Setup…: turns entering observations and feedback cycles on or off, saying what each change does.
+  function changeSetup(d) {
+    const old = { observation_entry: entersObservations(d), cycle_source: usesCycles(d) ? "observations" : "off" };
+    const controls = setupControls(old);
+    const effects = el("div", { role: "status" });
+    const note = el("p", { className: "error small", role: "status" });
+    const dialog = el("dialog", { className: "observation-sheet grouped", "aria-label": `Setup for ${d.name}` });
+    const close = () => { dialog.close(); dialog.remove(); };
+    let drafts = null;
+    const draftText = () => drafts == null ? "Any drafts are put away, and come back if you turn this on again."
+      : drafts === 0 ? "Nobody has a draft right now."
+      : `${drafts.toLocaleString()} ${drafts === 1 ? "draft is" : "drafts are"} put away, and ${drafts === 1 ? "comes" : "come"} back if you turn this on again.`;
+    const show = () => {
+      const next = controls.value();
+      const lines = [];
+      if (next.observation_entry !== old.observation_entry) lines.push(next.observation_entry
+        ? "Observers can enter observations again, and any drafts they had come back."
+        : `Nobody in the district can start an observation here; observations come from uploads. Ones already submitted stay, still count, and can still be released. ${draftText()}`);
+      if (next.cycle_source !== old.cycle_source) lines.push(next.cycle_source !== "off"
+        ? "The district's earlier feedback cycles come back, and any observation with an action step since then gets one. No Inbox messages are sent about the time they were off."
+        : "Feedback Cycles, Follow-Up By, and their Inbox messages are hidden for everyone in the district, and no new cycles are made. The cycles already there are kept, and come back if you turn this on again.");
+      effects.replaceChildren(...lines.map((text) => el("p", {}, text)));
+      save.disabled = !lines.length;
+    };
+    const save = el("button", { type: "button", disabled: true, onClick: async () => {
+      const next = controls.value();
+      save.disabled = true;
+      note.textContent = "";
+      const { error } = await supabase.rpc("save_district_setup", { p_district: d.id, p_observation_entry: next.observation_entry, p_cycle_source: next.cycle_source });
+      if (error) { note.textContent = `Couldn't save it: ${error.message}`; save.disabled = false; return; }
+      close();
+      status.textContent = `${d.name}'s setup is saved. The app picks it up at its next sync.`;
+      await refresh();
+      await changed();
+    } }, "Save");
+    controls.entry.addEventListener("change", show);
+    controls.cycles.addEventListener("change", show);
+    dialog.append(
+      el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, `Setup for ${d.name}`), save),
+      el("div", { className: "observation-body" },
+        el("div", { className: "group" }, controls.rows()),
+        el("p", { className: "muted small" }, `${setupExplanation} Changes apply to everyone in the district.`),
+        effects, note));
+    dialog.addEventListener("cancel", close);
+    document.body.append(dialog);
+    dialog.showModal();
+    supabase.from("observations").select("id", { head: true, count: "exact" }).eq("district_id", d.id).eq("entry_status", "draft").is("deleted_at", null)
+      .then(({ count, error }) => { if (!error) { drafts = count ?? 0; show(); } });
+  }
 
   function confirmDelete(d) {
     const typed = el("input", { type: "text", autocomplete: "off", "aria-label": "Type the district's name to confirm" });
@@ -165,6 +237,10 @@ export function districtsPage({ supabase, changed }) {
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Add District"),
         info("Find the district by name, county, or district number. It's set up in Observation Hub with its TEA campuses (regular, open campuses on); then give people roles on People.")),
+      el("h4", {}, "Setup"),
+      el("div", { className: "settings-add" }, newSetup.rows()),
+      el("p", { className: "muted small" }, `${setupExplanation} Change them later with Setup… beside the district.`),
+      el("h4", {}, "Texas Districts"),
       el("div", { className: "settings-add" }, query), results,
       el("h4", {}, "A District Not on the List"),
       el("p", { className: "muted small" }, "Only when the district isn't on TEA's list, such as outside Texas. It starts with no campuses."),

@@ -9,6 +9,7 @@ import { el, card, info } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays, readCycleTiming, schoolDaysLabel } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
+import { entersObservations, usesCycles } from "./remote.js";
 import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
@@ -47,7 +48,9 @@ function footer(text) {
 export function districtSettingsPage({ supabase, district, data, changed, sample = false }) {
   const page = el("div", { className: "district-settings" });
   const status = el("p", { className: "muted", role: "status" });
-  let pane = panes.some((p) => p.key === storage.getItem(paneKey)) ? storage.getItem(paneKey) : "district";
+  // School days allowed only matter where the district uses feedback cycles.
+  const shownPanes = panes.filter((p) => p.key !== "feedbackCycles" || usesCycles(district));
+  let pane = shownPanes.some((p) => p.key === storage.getItem(paneKey)) ? storage.getItem(paneKey) : "district";
   const host = el("div");
 
   if (!district) {
@@ -77,7 +80,7 @@ export function districtSettingsPage({ supabase, district, data, changed, sample
   }
 
   const switcher = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Settings" },
-    panes.map((p) => el("button", {
+    shownPanes.map((p) => el("button", {
       type: "button", role: "radio", "aria-checked": p.key === pane ? "true" : "false", className: p.key === pane ? "selected" : null,
       onClick: () => { pane = p.key; storage.setItem(paneKey, pane); show(); },
     }, p.title)));
@@ -485,6 +488,10 @@ function districtPane({ district, raw, update }) {
       row("District Name", el("span", { className: "settings-inline" }, nameInput, saveName)),
       row("District Number", el("span", { className: "muted" }, number || "Not Set")),
       footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
+    el("section", { className: "card" }, el("h3", {}, "Setup"),
+      row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
+      row("Feedback Cycles", el("span", { className: "muted" }, usesCycles(district) ? "Made from Observations" : "Off")),
+      footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, or not used at all. Only Observation Hub's super admins can change these, on Districts.")),
     el("section", { className: "card" }, el("h3", {}, "Colors"),
       row("District Colors", colorSelect), preview,
       footer("Everyone in the district sees these colors in the app and on the website. Every choice keeps white text readable on buttons. Custom colors and the logo are set in the app.")));

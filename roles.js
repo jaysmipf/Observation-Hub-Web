@@ -64,7 +64,7 @@ const dashboards = new Set(["glance", "trends", "lookFors", "dataTable", "docume
 
 /// Whether a website page is open to this person (the app's RoleAccess.allows).
 export function pageAllowed(key, access) {
-  if (["settings", "help", "plan"].includes(key)) return true;
+  if (["settings", "help"].includes(key)) return true;
   // Observers enter observations; teachers see their own classroom's once released.
   // Everyone with a role finds the observations (and T-TESS evaluations) they can see; regional
   // users without teacher data see totals only.
@@ -80,7 +80,8 @@ export function pageAllowed(key, access) {
   if (key === "districts") return !!access.isSuperAdmin;
   if (key === "teacherProfile") return access.seesTeachers;
   if (key === "observerProfile") return access.seesObserverProfiles || access.isObserver;
-  if (key === "feedbackCycles") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
+  // `usesCycles`: false where the district has feedback cycles off (app.js `currentAccess`).
+  if (key === "feedbackCycles") return access.usesCycles !== false && access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
   // Teacher Growth and Observer Calibration: whole-district roles (the app's RoleAccess).
   if (key === "teacherGrowth" || key === "observerCalibration") return access.seesWholeDistrict && !access.seesTotalsOnly;
   if (["campusProfile", "leaderBoard", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;

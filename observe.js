@@ -67,13 +67,18 @@ const evaluationScopes = {
   classroom: ["Your Classroom", "Evaluations of your classroom, once released."],
 };
 
+/// Whether people enter observations in this district, and whether it uses feedback cycles (its
+/// setup, 0050; everything is on in the sample).
+const entryOn = (access) => access.entersObservations !== false;
+const cyclesOn = (access) => access.usesCycles !== false;
+
 function availableScopes(access, evaluations = false) {
   if (access.isTeacherOnly) return ["classroom"];
   const scopes = ["all"];
   const campusOnly = access.seesCampuses && !access.seesWholeDistrict && (access.ownCampuses ?? []).length > 0;
   if (campusOnly) scopes.push("myCampus");
   if (access.isObserver) scopes.push("mine");
-  scopes.push(...(evaluations ? ["notReleased"] : ["followUps", "notReleased", "delayed"]));
+  scopes.push(...(evaluations ? ["notReleased"] : !cyclesOn(access) ? ["notReleased"] : ["followUps", "notReleased", "delayed"]));
   if (access.isTeacher) scopes.push("classroom");
   return scopes;
 }
@@ -111,8 +116,10 @@ export function observationsPage({ data, rerender }) {
   const me = context.personID();
   const page = el("div");
   const district = context.district?.();
-  const canEnter = access.isObserver && district != null && me != null;
-  if (editing && canEnter) {
+  // Where entering is off, the observer's submitted ones still open in the form; nothing new starts.
+  const canEdit = access.isObserver && district != null && me != null;
+  const canEnter = canEdit && entryOn(access);
+  if (editing && (editing.record ? canEdit : canEnter)) {
     showEntryForm(page, {
       data, supabase: context.supabase, district, personID: me, observer: context.personName?.() ?? "",
       existing: editing.record, privateNotes: editing.privateNotes, teacher: editing.teacher ?? null,
@@ -126,7 +133,7 @@ export function observationsPage({ data, rerender }) {
   editing = null;
   /// Opens an observation: the observer's own unreleased entry in the form, else its details.
   const open = async (o) => {
-    if (!canEnter || !o.entry || o.entry.status === "released" || !sameID(o.entry.observerPersonID, me)) return openObservation(o);
+    if (!canEdit || !o.entry || o.entry.status === "released" || !sameID(o.entry.observerPersonID, me)) return openObservation(o);
     const { data: notes } = o.rowID
       ? await context.supabase.from("private_notes").select("body").eq("target_kind", "observation").eq("target_id", o.rowID).is("deleted_at", null)
       : { data: [] };
@@ -180,18 +187,18 @@ export function observationsPage({ data, rerender }) {
     count.textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? "Observation" : "Observations"}`;
     host.replaceChildren(rows.length
       ? table([{ title: "Date" }, { title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Average", numeric: true },
-        { title: "Next Action Step" }, { title: "Released" }, { title: "Feedback Cycle" }, { title: "Assigned To" }],
+        { title: "Next Action Step" }, { title: "Released" }, ...(cyclesOn(access) ? [{ title: "Feedback Cycle" }, { title: "Assigned To" }] : [])],
         rows.map(({ o, cycle, step, assignee }) => {
           const average = observationMetrics([o]).average;
           return {
             cells: [day(o.date), o.teacher || "–", o.school, o.observer, format.score(average), step || "–",
-              isReleasedToTeacher(o) ? badge("Released", "up") : badge("Not Released"), cycleBadge(cycle?.status), assignee || "–"],
-            sort: [o.date?.getTime() ?? 0, o.teacher, o.school, o.observer, average ?? -1, step, isReleasedToTeacher(o) ? 1 : 0, cycle?.status ?? "", assignee],
+              isReleasedToTeacher(o) ? badge("Released", "up") : badge("Not Released"), ...(cyclesOn(access) ? [cycleBadge(cycle?.status), assignee || "–"] : [])],
+            sort: [o.date?.getTime() ?? 0, o.teacher, o.school, o.observer, average ?? -1, step, isReleasedToTeacher(o) ? 1 : 0, ...(cyclesOn(access) ? [cycle?.status ?? "", assignee] : [])],
             onSelect: () => open(o), hint: "Opens the observation",
           };
         }), { limit: 50 })
       : el("p", { className: "muted" }, observationSearch ? `No observations match “${observationSearch}”.` : {
-        mine: "Observations you do are listed here. Drafts are saved as you go, and teachers see an observation only after you release it.",
+        mine: !canEnter ? "Observations you do are listed here once they're uploaded." : "Observations you do are listed here. Drafts are saved as you go, and teachers see an observation only after you release it.",
         followUps: "No open feedback cycles are assigned to you.", notReleased: "Every observation in these filters has been released.",
         delayed: "Nothing is late.", classroom: "Observations of your classroom appear here after your observer releases them.",
       }[scope] ?? "No observations in these filters."));
@@ -204,7 +211,7 @@ export function observationsPage({ data, rerender }) {
       el("button", { type: "button", onClick: () => { editing = { record: null, privateNotes: "" }; rerender(); } }, "+ New Observation")));
   }
   // Drafts sit at the top of Mine.
-  const drafts = scope === "mine" ? data.drafts.filter((o) => o.entry && sameID(o.entry.observerPersonID, me)) : [];
+  const drafts = scope === "mine" && canEnter ? data.drafts.filter((o) => o.entry && sameID(o.entry.observerPersonID, me)) : [];
   if (drafts.length) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Drafts"),
       el("p", { className: "muted" }, "Only you and your district's admins see drafts, and they count nowhere until submitted."),
@@ -214,7 +221,7 @@ export function observationsPage({ data, rerender }) {
       })), { csv: false })));
   }
   page.append(el("section", { className: "card" },
-    el("div", { className: "card-title" }, scopeMenu, el("span", { className: "muted small" }, observationScopes[scope][1]), el("span", { className: "spacer" }), count),
+    el("div", { className: "card-title" }, scopeMenu, el("span", { className: "muted small" }, scope === "mine" && !canEnter ? "Observations you did." : observationScopes[scope][1]), el("span", { className: "spacer" }), count),
     el("div", { className: "page-actions" }, searchBox),
     host));
   return page;
@@ -479,7 +486,7 @@ export function openObservation(o) {
       }
       close();
       // With an action step there's a feedback cycle: ask whether the feedback was given.
-      if (o.actionSteps.length || o.nextActionStep) await askFeedbackGiven(o);
+      if (cyclesOn(context.access()) && (o.actionSteps.length || o.nextActionStep)) await askFeedbackGiven(o);
       await context.changed();
     } }, "Release to Teacher…");
     buttons.append(release);

@@ -30,7 +30,7 @@ import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
-import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey } from "./remote.js";
+import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
@@ -518,7 +518,8 @@ function currentAccess() {
   const access = (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region);
   const shown = state.data.isAllDistricts || !state.data.districtChoice
     ? remoteDistricts : remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice);
-  return combinedAccess(shown.map(access));
+  // The district's setup (0050) goes along, so every page knows what's turned off.
+  return { ...combinedAccess(shown.map(access)), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles) };
 }
 
 // MARK: Loading
@@ -991,6 +992,8 @@ configureObservations({
   personID: () => (isSample ? personOf(sampleMe()) : personID),
   personName: () => (isSample ? sampleMe() : personName),
   district: () => (isSample ? sampleDistrict : shownDistrict()),
+  /// TEA numbers of the person's districts with feedback cycles off (their cycles' messages are hidden).
+  withoutCycles: () => new Set(remoteDistricts.filter((d) => !usesCycles(d) && d.tea_number).map((d) => d.tea_number)),
   access: () => (isSample ? (samplePreview ? sampleRoleAccess(samplePreview) : sampleAccess) : supabaseMode ? currentAccess() : {}),
   changed: () => (isSample ? refreshSample() : refreshSupabase()),
   data: () => state.data,

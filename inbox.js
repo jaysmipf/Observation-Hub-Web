@@ -15,6 +15,13 @@ const columns = "id, kind, subject, body, sender_name, observation_external_id, 
 let messages = [];
 let loadedFor = null;
 
+/// Messages about feedback cycles, hidden for districts with cycles off (they come back with them).
+const cycleKinds = new Set(["follow_up_assigned", "feedback_delayed", "follow_up_delayed"]);
+function shownMessages() {
+  const without = observationContext().withoutCycles?.() ?? new Set();
+  return without.size ? messages.filter((m) => !(cycleKinds.has(m.kind) && without.has(m.districts?.tea_number))) : messages;
+}
+
 /// Downloads the newest messages; `onChange` re-renders (the sidebar's unread count).
 export async function loadInbox(onChange) {
   const { supabase, personID } = observationContext();
@@ -29,7 +36,7 @@ export async function loadInbox(onChange) {
 }
 
 export function unreadCount() {
-  return messages.filter((m) => !m.read_at).length;
+  return shownMessages().filter((m) => !m.read_at).length;
 }
 
 async function setRead(message, read) {
@@ -67,18 +74,19 @@ export function inboxPage({ data, rerender, header = null, openPage = null }) {
   page.append(el("div", { className: "page-actions" },
     el("button", { type: "button", className: "secondary", onClick: () => loadInbox(rerender) }, "Refresh"),
     el("button", { type: "button", className: "secondary", disabled: unreadCount() === 0, onClick: async () => {
-      const unread = messages.filter((m) => !m.read_at);
+      const unread = shownMessages().filter((m) => !m.read_at);
       const now = new Date().toISOString();
       for (const m of unread) m.read_at = now;
       await observationContext().supabase.from("messages").update({ read_at: now }).in("id", unread.map((m) => m.id));
       rerender();
     } }, "Mark All as Read")));
-  if (!messages.length) {
+  const shown = shownMessages();
+  if (!shown.length) {
     page.append(el("section", { className: "card" }, el("h3", {}, "No Messages"),
       el("p", { className: "muted" }, "New messages arrive here, such as when an observation of you is released, someone assigns you a follow-up, or a reminder is due.")));
     return page;
   }
-  page.append(el("section", { className: "card inbox" }, el("ul", { className: "inbox-list" }, messages.map((m) => {
+  page.append(el("section", { className: "card inbox" }, el("ul", { className: "inbox-list" }, shown.map((m) => {
     const date = new Date(m.created_at);
     return el("li", { className: m.read_at ? "read" : "unread" },
       el("button", { type: "button", className: "row-button inbox-row", onClick: () => openMessage(m, { data, rerender }) },
@@ -153,7 +161,7 @@ const kinds = {
 function coreKinds(access, showsAll) {
   const list = [];
   if (access.isTeacher || showsAll) list.push("observation_released");
-  if (!access.isTeacherOnly || showsAll) list.push("follow_up_assigned", "feedback_delayed", "follow_up_delayed");
+  if (access.usesCycles !== false && (!access.isTeacherOnly || showsAll)) list.push("follow_up_assigned", "feedback_delayed", "follow_up_delayed");
   if (access.isAdmin || showsAll) list.push("bulk_change");
   return list;
 }
@@ -209,7 +217,7 @@ export function inboxSettingsCard() {
   const always = el("div", { className: "setting" },
     el("h4", {}, "Always in Your Inbox"),
     el("ul", { className: "role-list" }, coreKinds(access, sample).map((kind) => row(kind))),
-    el("p", { className: "muted small" }, "These keep feedback cycles moving and your district's data safe, so they can't be turned off."));
+    el("p", { className: "muted small" }, access.usesCycles === false ? "These can't be turned off." : "These keep feedback cycles moving and your district's data safe, so they can't be turned off."));
   const draw = (settings, note = null) => {
     const reminders = access.isTeacherOnly && !sample ? null : el("div", { className: "setting" },
       el("h4", {}, "Reminders"),

@@ -169,7 +169,9 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
 
   // The person's own work.
   const mineEntry = (o) => o.entry && sameID(o.entry.observerPersonID, me);
-  const drafts = data.drafts.filter(mineEntry);
+  // The district's setup (0050): entering observations or feedback cycles can be off.
+  const entryOn = access.entersObservations !== false;
+  const drafts = entryOn ? data.drafts.filter(mineEntry) : [];
   const waiting = data.observations.filter((o) => mineEntry(o) && o.entry.status === "submitted");
   const cycles = data.cycles.map((raw) => { const r = cycleRecord(raw, data.settings); r.status = cycleStatus(r, holidays); return r; });
   const openFollowUps = cycles.filter((r) => r.cycle && r.status !== "Complete" && isMine(r.cycle, me)).length;
@@ -184,12 +186,12 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   const overdue = shown.filter((v) => v.status === "Overdue").length;
   page.append(el("div", { className: "tiles" },
     tile("Visits Due", due ? needed.length.toLocaleString() : "–", { caption: overdue ? `${overdue.toLocaleString()} overdue` : "Through Sunday" }),
-    tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
+    access.usesCycles === false ? null : tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
     tile("Not Released", waiting.length.toLocaleString(), { caption: "Your submitted observations" }),
     tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" })));
 
   // Visits Due
-  const canObserve = access.isObserver && district != null && me != null && !data.isAllDistricts;
+  const canObserve = entryOn && access.isObserver && district != null && me != null && !data.isAllDistricts;
   const campusSelect = campuses.length > 1 ? el("label", { className: "check" }, "Campus",
     el("select", { "aria-label": "Campus", onChange: (e) => { storage.setItem(campusKey, e.target.value); rerender(); } },
       el("option", { value: "", selected: !campus }, "All Campuses"),
@@ -226,13 +228,14 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
     canObserve && rows.length ? el("p", { className: "muted small" }, "Click a teacher to start an observation of them.") : null,
     body));
 
-  const required = actionRequiredCard(cycles, { data, changed: context.changed });
+  const required = access.usesCycles === false ? null : actionRequiredCard(cycles, { data, changed: context.changed });
   if (required) page.append(required);
 
   if (drafts.length || waiting.length) {
     page.append(el("section", { className: "card" },
-      el("div", { className: "card-title" }, el("h3", {}, "Drafts and Not Released"),
-        info("Your drafts to finish, and observations you've submitted that the teacher can't see yet. Open one from Observations › Mine to finish it or release it.")),
+      el("div", { className: "card-title" }, el("h3", {}, entryOn ? "Drafts and Not Released" : "Not Released"),
+        info(entryOn ? "Your drafts to finish, and observations you've submitted that the teacher can't see yet. Open one from Observations › Mine to finish it or release it."
+          : "Observations you've submitted that the teacher can't see yet. Open one from Observations › Mine to release it.")),
       table([{ title: "Teacher" }, { title: "Campus" }, { title: "Date" }, { title: "Status" }],
         [...drafts, ...waiting].map((o) => ({
           cells: [o.teacher || "No Teacher Chosen", o.school, o.date ? shortDay(o.date) : "Not Set", o.entry.status === "draft" ? "Draft" : "Not Released"],

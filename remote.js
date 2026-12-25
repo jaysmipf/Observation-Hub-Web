@@ -55,6 +55,12 @@ export function districtKey(district) {
   return district.tea_number ? `tx-${district.tea_number}` : `db-${district.id}`;
 }
 
+/// A district's setup, chosen by super admins (0050, the app's DistrictSetup): whether people enter
+/// observations in Observation Hub, and whether it uses feedback cycles. A copy saved before the
+/// setup existed has everything on; a cycle choice this version doesn't know reads as off.
+export const entersObservations = (district) => district?.observation_entry !== false;
+export const usesCycles = (district) => (district?.cycle_source ?? "observations") === "observations";
+
 /// A fingerprint of the person's roles: each role, what it covers, and its switches (not the
 /// places' names). Matches the app's `SupabaseSync.accessKey` in purpose, not in value.
 export function accessKey(assignments) {
@@ -96,7 +102,7 @@ export function lastChanged(districts) {
 export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly = () => false, isAdmin = () => false, access = "") {
   const previous = (await cachedZones(cacheKey))?.remote?.districts ?? {};
   // Districts waiting to be erased (0043) are left out; super admins see them on Districts.
-  const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region")
+  const { data: list, error } = await supabase.from("districts").select("id, name, tea_number, esc_region, observation_entry, cycle_source")
     .is("deletion_requested_at", null).order("name");
   if (error) throw error;
   const districts = {};
@@ -182,7 +188,8 @@ function zonesFor(list, districts) {
     for (const row of Object.values(tables.ttess)) {
       if (row.payload) records[`ttess-${row.id}`] = { payload: row.payload, ownerID: row.observer_person_id ?? null, rowID: row.id, districtID: district.id };
     }
-    for (const row of Object.values(tables.cycles)) {
+    // With cycles off they stay in this browser's copy, hidden, for when they're on again.
+    for (const row of usesCycles(district) ? Object.values(tables.cycles) : []) {
       const payload = cyclePayload(row, tables);
       if (payload) records[`til-${row.id}`] = { payload };
     }

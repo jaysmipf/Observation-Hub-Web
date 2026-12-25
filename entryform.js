@@ -13,6 +13,7 @@ import { firstLast, displayName } from "./names.js";
 import { storage } from "./storage.js";
 import { isMine } from "./cycledetail.js";
 import { assigneeName } from "./cycles.js";
+import { observationContext } from "./observe.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
 const idPrefix = "APP-";
@@ -546,6 +547,8 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     edited();
   });
   syncFollowUpNote();
+  // Not where the district has feedback cycles off (its setup, 0050).
+  const cyclesOn = observationContext().access().usesCycles !== false;
   const followUpCard = el("section", { className: "card" }, el("h3", {}, "Follow-Up"),
     el("label", { className: "entry-field" }, el("span", {}, "Follow-Up By"), followUpBy), followUpNote);
 
@@ -585,7 +588,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   } }, "Discard Draft") : null;
   // A submitted (not released) observation can still be deleted by the observer who entered it.
   const remove = !isDraft() ? el("button", { type: "button", className: "secondary destructive", onClick: async () => {
-    if (!confirm("Delete this observation? It's deleted from Observation Hub, with its feedback cycle and private notes. This can't be undone.")) return;
+    if (!confirm("Delete this observation? It's deleted from Observation Hub, with its " + (cyclesOn ? "feedback cycle and " : "") + "private notes. This can't be undone.")) return;
     clearTimeout(saveTimer);
     const id = await rowID("observation", district.id, record.id);
     const now = new Date().toISOString();
@@ -606,7 +609,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   loadPreviousSteps();
   host.replaceChildren(el("div", { className: "entry-form" },
     el("div", { className: "entry-top" }, back.cloneNode(true), el("span", { className: "spacer" }), guideToggle),
-    header, previous, lookForHost, stepHost, followUpCard, feedback, notes, actions));
+    header, previous, lookForHost, stepHost, ...(cyclesOn ? [followUpCard] : []), feedback, notes, actions));
   // The top "Observations" button is a copy; give it the same action.
   host.querySelector(".entry-top button").addEventListener("click", leave);
   // This Week's Observe: choose the teacher as if picked from the list.
