@@ -70,7 +70,7 @@ const evaluationScopes = {
 /// Whether people enter observations in this district, and whether it uses feedback cycles (its
 /// setup, 0050; everything is on in the sample).
 const entryOn = (access) => access.entersObservations !== false;
-const cyclesOn = (access) => access.usesCycles !== false;
+const cyclesOn = (access) => access.makesCycles !== false;
 
 function availableScopes(access, evaluations = false) {
   if (access.isTeacherOnly) return ["classroom"];

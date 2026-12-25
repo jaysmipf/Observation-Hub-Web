@@ -20,6 +20,28 @@ export function isMine(cycle, personID) {
   return !!cycle && (sameID(cycle.assignedTo, personID) || sameID(cycle.observerPersonID, personID));
 }
 
+/// A cycle from the district's tracker sheet, as the sheet has it (the app's UploadedCycleView).
+/// It's only looked at here: changes are made in the sheet, which an admin uploads again.
+export function openUploadedCycle(record) {
+  const { dialog, header } = sheet(firstLast(record.teacher) || "Feedback Cycle", "uploaded-cycle-title");
+  const facts = (rows) => factRows(rows.filter(([, value]) => value != null).map(([title, value]) => [title, value || "Not Set"]));
+  const statusClass = record.status === "Complete" ? "done" : /Delayed/.test(record.status ?? "") ? "late" : "open";
+  dialog.append(header, el("div", { className: "observation-body" },
+    el("div", { className: "cycle-summary" },
+      el("div", { className: "cycle-summary-top" },
+        el("span", { className: "cycle-step" }, record.actionStep || "No Action Step"),
+        record.status ? el("span", { className: `status-badge ${statusClass}` }, record.status) : null),
+      record.category ? el("div", { className: "muted small" }, record.category) : null),
+    facts([["Teacher", record.teacher], ["Campus", record.campus], ["Observer", record.observer], ["Observed", day(record.observationDate)],
+      ["Grade", record.grade || null], ["Subject", record.subject || null], ["Class Period", record.classPeriod || null],
+      ["Feedback", day(record.feedbackDate)], ["Follow-Up", day(record.followUpDate)], ["Progress in the Sheet", record.progress || null]]),
+    el("p", { className: "group-footer" }, "From the district's tracker sheet. To change it, change the sheet and upload it again."),
+    ...(record.notes ? [sectionTitle("Notes in the Sheet"), group(el("div", { className: "group-row prewrap" }, record.notes)),
+      el("p", { className: "group-footer" }, "Only the district's admins see these.")] : [])));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 /// The person's open cycles, oldest first, as a card (nothing when there are none).
 export function actionRequiredCard(records, { data, changed }) {
   const me = observationContext().personID();

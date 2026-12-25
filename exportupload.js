@@ -362,7 +362,7 @@ export function uploadHistoryCard({ supabase, district, changed, sample = false 
   supabase.rpc("upload_history", { p_district: district.id }).then(({ data, error }) => {
     if (error) throw error;
     if (!data?.length) {
-      host.replaceChildren(el("p", { className: "muted" }, "No uploads yet. Uploads of observation and T-TESS exports appear here, from the app and the website."));
+      host.replaceChildren(el("p", { className: "muted" }, "No uploads yet. Uploads of observation and T-TESS exports and feedback cycle sheets appear here, from the app and the website."));
       return;
     }
     host.replaceChildren(table(
@@ -382,7 +382,7 @@ export function uploadHistoryCard({ supabase, district, changed, sample = false 
 
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Upload History"),
-      info("Every upload of observation and T-TESS exports, newest first, from the app and the website. Undo Upload puts things back as they were before it: observations and evaluations it added are deleted, ones it changed go back to how they were, and ones it removed come back. Anything changed since by someone else is left as it is. Uploads are kept for 400 days.")),
+      info("Every upload of observation and T-TESS exports and feedback cycle sheets, newest first, from the app and the website. Undo Upload puts things back as they were before it: what it added is deleted, what it changed goes back to how it was, and what it removed comes back. Anything changed since by someone else is left as it is. Uploads are kept for 400 days.")),
     host, status);
 }
 

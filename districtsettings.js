@@ -9,7 +9,7 @@ import { el, card, info } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays, readCycleTiming, schoolDaysLabel } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
-import { entersObservations, usesCycles } from "./remote.js";
+import { entersObservations, usesCycles, cycleSourceTitle } from "./remote.js";
 import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
@@ -490,8 +490,8 @@ function districtPane({ district, raw, update }) {
       footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
     el("section", { className: "card" }, el("h3", {}, "Setup"),
       row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
-      row("Feedback Cycles", el("span", { className: "muted" }, usesCycles(district) ? "Made from Observations" : "Off")),
-      footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, or not used at all. Only Observation Hub's super admins can change these, on Districts.")),
+      row("Feedback Cycles", el("span", { className: "muted" }, cycleSourceTitle(district))),
+      footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet (to look at, not change), or not used at all. Only Observation Hub's super admins can change these, on Districts.")),
     el("section", { className: "card" }, el("h3", {}, "Colors"),
       row("District Colors", colorSelect), preview,
       footer("Everyone in the district sees these colors in the app and on the website. Every choice keeps white text readable on buttons. Custom colors and the logo are set in the app.")));

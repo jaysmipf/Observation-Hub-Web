@@ -7,7 +7,7 @@ import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, 
 import { displayName } from "./names.js";
 import { filters, dateBounds, toggleValue } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
-import { actionRequiredCard, openCycle } from "./cycledetail.js";
+import { actionRequiredCard, openCycle, openUploadedCycle } from "./cycledetail.js";
 
 /// Who a cycle is assigned to, by name: "Not Assigned", or "Someone Else" when this browser
 /// doesn't have their name. The sample's people are its observers.
@@ -82,6 +82,11 @@ export function cycleRecord(raw, settings) {
     feedbackMethod: raw.cycle?.feedbackMethod ?? null,
     // Cycles from Observation Hub (assignee, observer, links, notes); none for tracker records.
     cycle: raw.cycle ?? null,
+    // From a tracker sheet: the rest of the row, and the teacher when the upload was certain.
+    classPeriod: raw.classPeriod ?? "",
+    progress: raw.progress ?? "",
+    notes: raw.cycle ? "" : raw.notes ?? "",
+    teacherEmployeeID: raw.cycle?.teacherEmployeeID ?? raw.teacherEmployeeID ?? null,
   };
 }
 
@@ -184,7 +189,7 @@ function donut(label, slices, onSelect) {
   });
 }
 
-export function cyclesPage({ data, view, setView, changed = async () => {}, openTeacher = null }) {
+export function cyclesPage({ data, view, setView, changed = async () => {}, openTeacher = null, makesCycles = true }) {
   const { settings } = data;
   const holidays = holidayDays(settings);
   const today = new Date();
@@ -195,7 +200,9 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   });
   if (!all.length) {
     return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Yet"),
-      el("p", { className: "muted" }, "Every observation with a next action step starts a feedback cycle. They appear here once observations are entered or imported."));
+      el("p", { className: "muted" }, makesCycles
+        ? "Every observation with a next action step starts a feedback cycle. They appear here once observations are entered or imported."
+        : "They appear here once the district's admins upload the tracker sheet on Data Imports."));
   }
   const choices = pageFilters(routinePeriods(settings));
   const records = filteredRecords(all, settings, view, choices);
@@ -233,7 +240,8 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       info("The Campus, Grade, and Day of Week filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
 
   // The person's own open cycles first (all of them, whatever this page's filters say).
-  const required = actionRequiredCard(all, { data, changed });
+  const open = (r) => (r.cycle ? openCycle(r, { data, changed }) : openUploadedCycle(r));
+  const required = makesCycles ? actionRequiredCard(all, { data, changed }) : null;
   if (required) page.append(required);
   // Admins: open cycles assigned to someone who can't sign in yet (waiting for an email or activation).
   const waitingIDs = new Set((data.waitingPeople ?? []).map((p) => String(p.personID).toLowerCase()));
@@ -315,7 +323,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         waiting.map(({ r, waited }) => ({
           cells: [r.teacher, r.campus, r.observer, r.status === "Feedback Delayed" ? "Feedback" : "Follow-Up", String(waited ?? "–")],
           sort: [r.teacher, r.campus, r.observer, r.status, waited ?? -1],
-          onSelect: r.cycle ? () => openCycle(r, { data, changed }) : null, hint: "Opens the feedback cycle",
+          onSelect: () => open(r), hint: "Opens the feedback cycle",
         })))
       : el("p", { className: "muted" }, "Nothing is delayed.")));
 
@@ -378,26 +386,28 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     const shown = sorted.filter((r) => (!openOnly || r.status !== "Complete")
       && (!query || [r.teacher, r.campus, r.observer, assignees.get(r), r.actionStep].some((v) => (v ?? "").toLowerCase().includes(query))));
     count.textContent = `${shown.length.toLocaleString()} of ${sorted.length.toLocaleString()}`;
-    listHost.replaceChildren(table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, { title: "Assigned To" }, { title: "Observed" }, { title: "Action Step" },
+    listHost.replaceChildren(table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, ...(makesCycles ? [{ title: "Assigned To" }] : []), { title: "Observed" }, { title: "Action Step" },
       { title: "Feedback" }, { title: "Follow-Up" }, { title: "Status" }],
       shown.map((r) => ({
         // The teacher's name opens their Teacher Profile (the row opens the cycle).
-        cells: [r.campus, openTeacher && r.cycle?.teacherEmployeeID
+        cells: [r.campus, openTeacher && r.teacherEmployeeID
           ? el("button", { type: "button", className: "link", title: "Open this teacher's Teacher Profile",
-            onClick: (e) => { e.stopPropagation(); openTeacher(r.cycle.teacherEmployeeID); } }, r.teacher)
-          : r.teacher, r.observer, assignees.get(r) || "–", shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
-        sort: [r.campus, r.teacher, r.observer, assignees.get(r), r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
-        tints: r.status.endsWith("Delayed") ? { 8: "late" } : {},
-        onSelect: r.cycle ? () => openCycle(r, { data, changed }) : null, hint: "Opens the feedback cycle",
+            onClick: (e) => { e.stopPropagation(); openTeacher(r.teacherEmployeeID); } }, r.teacher)
+          : r.teacher, r.observer, ...(makesCycles ? [assignees.get(r) || "–"] : []), shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
+        sort: [r.campus, r.teacher, r.observer, ...(makesCycles ? [assignees.get(r)] : []), r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
+        tints: r.status.endsWith("Delayed") ? { [makesCycles ? 8 : 7]: "late" } : {},
+        onSelect: () => open(r), hint: "Opens the feedback cycle",
       }))));
   };
-  const searchBox = el("input", { type: "search", placeholder: "Search Teacher, Campus, Observer, or Assigned To", "aria-label": "Search Feedback Cycles", value: listSearch });
+  const searchBox = el("input", { type: "search", placeholder: makesCycles ? "Search Teacher, Campus, Observer, or Assigned To" : "Search Teacher, Campus, Observer, or Action Step", "aria-label": "Search Feedback Cycles", value: listSearch });
   searchBox.addEventListener("input", () => { listSearch = searchBox.value; fillList(); });
   const openBox = el("input", { type: "checkbox", checked: openOnly, onChange: (e) => { openOnly = e.target.checked; fillList(); } });
   fillList();
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Feedback Cycles"),
-      info("Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it. The teacher's name opens their Teacher Profile.")),
+      info(makesCycles
+        ? "Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it. The teacher's name opens their Teacher Profile."
+        : "Every feedback cycle in the filters, newest first, from the district's tracker sheet. Click one to see all of it; changes are made in the sheet.")),
     el("div", { className: "page-actions" }, searchBox, el("label", { className: "check" }, openBox, "Open Cycles Only"), el("span", { className: "spacer" }), count),
     listHost));
   return page;

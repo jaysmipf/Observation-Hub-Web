@@ -6,7 +6,7 @@
 // Deletions lists what's waiting, with Cancel Deletion (`cancel_district_deletion`).
 
 import { el, info, table } from "./ui.js";
-import { entersObservations, usesCycles } from "./remote.js";
+import { entersObservations, makesCycles, uploadsCycles, cycleSourceTitle } from "./remote.js";
 
 let directory = null;
 /// TEA's list of open Texas districts, each with its campuses as the app names them.
@@ -17,11 +17,27 @@ function texasDistricts() {
   return directory;
 }
 
+/// What changing where feedback cycles come from does (the app's DistrictSetupSection.explanation).
+function cycleChange(from, to) {
+  if (to === "uploads") {
+    const uploaded = "Admins upload the district's tracker sheet on Data Imports, and its cycles are only looked at here.";
+    return from === "observations"
+      ? `${uploaded} Follow-Up By, Action Required, and feedback cycles' Inbox messages are hidden, and no new cycles are made. The ones already made are kept, and come back if you change this again.`
+      : `${uploaded} Any the district uploaded before come back.`;
+  }
+  if (to === "observations") {
+    return `The district's earlier feedback cycles come back, and any observation with an action step since then gets one. No Inbox messages are sent about the time in between.${from === "uploads" ? " The uploaded ones are hidden, and kept in case you change this again." : ""}`;
+  }
+  return from === "uploads"
+    ? "Feedback Cycles is hidden for everyone in the district. The cycles already uploaded are kept, and come back if you choose Uploaded again."
+    : "Feedback Cycles, Follow-Up By, and their Inbox messages are hidden for everyone in the district, and no new cycles are made. The cycles already there are kept, and come back if you turn this on again.";
+}
+
 /// How a district uses Observation Hub (0050, the app's DistrictSetup), as two controls.
 function setupControls(setup) {
   const entry = el("input", { type: "checkbox", checked: setup.observation_entry });
   const cycles = el("select", { "aria-label": "Feedback Cycles" },
-    [["observations", "Made from Observations"], ["off", "Off"]].map(([value, title]) => el("option", { value, selected: value === setup.cycle_source }, title)));
+    [["observations", "Made from Observations"], ["uploads", "Uploaded"], ["off", "Off"]].map(([value, title]) => el("option", { value, selected: value === setup.cycle_source }, title)));
   return {
     entry, cycles,
     value: () => ({ observation_entry: entry.checked, cycle_source: cycles.value }),
@@ -30,7 +46,7 @@ function setupControls(setup) {
       el("label", { className: "group-row inline" }, el("span", {}, "Feedback Cycles"), cycles)],
   };
 }
-const setupExplanation = "With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, or not used at all.";
+const setupExplanation = "With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet, or not used at all.";
 
 /// Districts whose name, county, or number match what was typed (the app's TexasDistrict.search).
 function search(list, query) {
@@ -55,7 +71,7 @@ export function districtsPage({ supabase, changed }) {
       table([{ title: "District" }, { title: "TEA Number" }, { title: "Region", numeric: true }, { title: "Campuses", numeric: true },
         { title: "Entering Observations" }, { title: "Feedback Cycles" }, { title: "" }],
         data.map((d) => ({ cells: [d.name, d.tea_number ?? "Not Set", d.esc_region ?? "Not Set", (d.campuses?.[0]?.count ?? 0).toLocaleString(),
-          entersObservations(d) ? "On" : "Off", usesCycles(d) ? "Made from Observations" : "Off",
+          entersObservations(d) ? "On" : "Off", cycleSourceTitle(d),
           el("span", { className: "inbox-actions" },
             el("button", { type: "button", className: "link", "aria-label": `Setup for ${d.name}`, onClick: () => changeSetup(d) }, "Setup…"),
             el("button", { type: "button", className: "link destructive", "aria-label": `Delete ${d.name}`, onClick: () => confirmDelete(d) }, "Delete…"))] })),
@@ -123,7 +139,7 @@ export function districtsPage({ supabase, changed }) {
 
   /// Setup…: turns entering observations and feedback cycles on or off, saying what each change does.
   function changeSetup(d) {
-    const old = { observation_entry: entersObservations(d), cycle_source: usesCycles(d) ? "observations" : "off" };
+    const old = { observation_entry: entersObservations(d), cycle_source: makesCycles(d) ? "observations" : uploadsCycles(d) ? "uploads" : "off" };
     const controls = setupControls(old);
     const effects = el("div", { role: "status" });
     const note = el("p", { className: "error small", role: "status" });
@@ -139,9 +155,7 @@ export function districtsPage({ supabase, changed }) {
       if (next.observation_entry !== old.observation_entry) lines.push(next.observation_entry
         ? "Observers can enter observations again, and any drafts they had come back."
         : `Nobody in the district can start an observation here; observations come from uploads. Ones already submitted stay, still count, and can still be released. ${draftText()}`);
-      if (next.cycle_source !== old.cycle_source) lines.push(next.cycle_source !== "off"
-        ? "The district's earlier feedback cycles come back, and any observation with an action step since then gets one. No Inbox messages are sent about the time they were off."
-        : "Feedback Cycles, Follow-Up By, and their Inbox messages are hidden for everyone in the district, and no new cycles are made. The cycles already there are kept, and come back if you turn this on again.");
+      if (next.cycle_source !== old.cycle_source) lines.push(cycleChange(old.cycle_source, next.cycle_source));
       effects.replaceChildren(...lines.map((text) => el("p", {}, text)));
       save.disabled = !lines.length;
     };

@@ -151,6 +151,7 @@ export function buildData(cache, districtChoice = "all") {
         unreadableRecords += 1;
         continue;
       }
+      if (name.startsWith("til-") && !wellFormedCycle(item)) { unreadableRecords += 1; continue; }
       if (name.startsWith("obs-")) {
         if (item.removedOn != null) continue;
         if (item.entry?.status === "draft") {
@@ -419,6 +420,13 @@ const textKeys = ["id", "form", "processName", "staffFirstName", "staffLastName"
 const numberKeys = ["date", "removedOn", "releasedInApp", "viewedInApp"];
 
 /// Whether a record has the app's ClassroomObservation shape where the pages read it.
+const cycleTextKeys = ["campus", "teacher", "gradeLevel", "classPeriod", "subject", "observer", "actionStepCategory", "actionStep", "progress", "notes"];
+/// Whether a feedback cycle record is the app's shape (CoachingRecord).
+function wellFormedCycle(item) {
+  return isPlainObject(item) && cycleTextKeys.every((key) => item[key] == null || typeof item[key] === "string")
+    && ["observationDate", "feedbackDate", "followUpDate"].every((key) => item[key] == null || Number.isFinite(item[key]));
+}
+
 function wellFormed(item) {
   if (!isPlainObject(item)) return false;
   if (!textKeys.every((key) => isText(item[key]))) return false;

@@ -56,10 +56,15 @@ export function districtKey(district) {
 }
 
 /// A district's setup, chosen by super admins (0050, the app's DistrictSetup): whether people enter
-/// observations in Observation Hub, and whether it uses feedback cycles. A copy saved before the
+/// observations in Observation Hub, and where its feedback cycles come from: made from observations,
+/// uploaded from a tracker sheet (0051, to look at only), or off. A copy saved before the
 /// setup existed has everything on; a cycle choice this version doesn't know reads as off.
 export const entersObservations = (district) => district?.observation_entry !== false;
-export const usesCycles = (district) => (district?.cycle_source ?? "observations") === "observations";
+export const makesCycles = (district) => (district?.cycle_source ?? "observations") === "observations";
+export const uploadsCycles = (district) => district?.cycle_source === "uploads";
+export const usesCycles = (district) => makesCycles(district) || uploadsCycles(district);
+/// The setup's choice in words, as the app's DistrictSetup.CycleSource.
+export const cycleSourceTitle = (district) => (makesCycles(district) ? "Made from Observations" : uploadsCycles(district) ? "Uploaded" : "Off");
 
 /// A fingerprint of the person's roles: each role, what it covers, and its switches (not the
 /// places' names). Matches the app's `SupabaseSync.accessKey` in purpose, not in value.
@@ -122,6 +127,12 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
       const { observations: _o, ttess: _t, ...cursor } = kept.cursor;
       kept = { ...kept, observations: {}, ttess: {}, cursor, owners: 1 };
     }
+    // The database shows only the kind of cycle the district uses, so a change of kind starts over.
+    const cycleKind = uploadsCycles(district) ? "uploads" : "made";
+    if ((kept.cycleKind ?? "made") !== cycleKind) {
+      const { cycles: _c, ...cursor } = kept.cursor;
+      kept = { ...kept, cycles: {}, cursor };
+    }
     const [observations, ttess, cycles, teachers, tiers, lists, settings, cycleNotes, waiting, people] = await Promise.all([
       regional ? fetchRegional(supabase, "regional_observations", district.id, kept.cursor.observations)
         : fetchRows(supabase, "observations", "id, external_id, feedback_to_teacher, deleted_at, updated_at, observer_person_id, payload", district.id, { since: kept.cursor.observations }),
@@ -148,7 +159,7 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;
     cursor.ttess = merge(kept.ttess, ttess) ?? cursor.ttess;
     cursor.cycles = merge(kept.cycles, cycles) ?? cursor.cycles;
-    districts[district.id] = { ...kept, regional, access, cursor, teachers, tiers, lists, settings, cycleNotes, waiting, people };
+    districts[district.id] = { ...kept, regional, access, cycleKind, cursor, teachers, tiers, lists, settings, cycleNotes, waiting, people };
   }
   const cache = { zones: zonesFor(list, districts), remote: { list, districts } };
   await writeCache(cacheKey, cache);
@@ -204,7 +215,13 @@ const stepCategory = new Map(guideSteps.map(([name, category]) => [name.toLowerC
 /// A feedback cycle as the pages read cycles (the tracker sheet's shape), filled in from its
 /// observation like the app's `record(for:)`, with the cycle's own fields beside it.
 export function cyclePayload(row, tables) {
-  if (!row.action_step) return row.payload && Object.keys(row.payload).length ? { ...row.payload, id: row.id } : null;
+  if (!row.action_step) {
+    // From a tracker sheet: the sheet's record is the whole of it. Its notes (written by nobody
+    // here) come apart, to admins only.
+    if (!row.payload || !Object.keys(row.payload).length) return null;
+    const note = (tables.cycleNotes ?? []).find((n) => n.target_id === row.id && !n.author_id);
+    return { ...row.payload, id: row.id, teacherEmployeeID: row.teacher_employee_id ?? null, notes: note?.body ?? row.payload.notes ?? "" };
+  }
   const observation = row.observation_id ? tables.observations[row.observation_id]?.payload : null;
   const followUp = row.follow_up_observation_id ? tables.observations[row.follow_up_observation_id]?.payload : null;
   const name = (last, first) => [last, first].filter(Boolean).join(", ");

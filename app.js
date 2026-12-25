@@ -30,7 +30,7 @@ import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
-import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles } from "./remote.js";
+import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles, makesCycles } from "./remote.js";
 import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
@@ -519,7 +519,8 @@ function currentAccess() {
   const shown = state.data.isAllDistricts || !state.data.districtChoice
     ? remoteDistricts : remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice);
   // The district's setup (0050) goes along, so every page knows what's turned off.
-  return { ...combinedAccess(shown.map(access)), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles) };
+  return { ...combinedAccess(shown.map(access)), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles),
+    makesCycles: !shown.length || shown.some(makesCycles) };
 }
 
 // MARK: Loading
@@ -556,7 +557,7 @@ const pages = [
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
   { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
-      openTeacher: allowedByShares("teacherProfile") ? openTeacher : null }) },
+      openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample || currentAccess().makesCycles }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
     shown: () => !state.data.isAllDistricts,
@@ -992,8 +993,8 @@ configureObservations({
   personID: () => (isSample ? personOf(sampleMe()) : personID),
   personName: () => (isSample ? sampleMe() : personName),
   district: () => (isSample ? sampleDistrict : shownDistrict()),
-  /// TEA numbers of the person's districts with feedback cycles off (their cycles' messages are hidden).
-  withoutCycles: () => new Set(remoteDistricts.filter((d) => !usesCycles(d) && d.tea_number).map((d) => d.tea_number)),
+  /// TEA numbers of the person's districts that don't make feedback cycles (earlier cycles' messages are hidden).
+  withoutCycles: () => new Set(remoteDistricts.filter((d) => !makesCycles(d) && d.tea_number).map((d) => d.tea_number)),
   access: () => (isSample ? (samplePreview ? sampleRoleAccess(samplePreview) : sampleAccess) : supabaseMode ? currentAccess() : {}),
   changed: () => (isSample ? refreshSample() : refreshSupabase()),
   data: () => state.data,

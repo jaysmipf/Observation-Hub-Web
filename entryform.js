@@ -547,8 +547,8 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     edited();
   });
   syncFollowUpNote();
-  // Not where the district has feedback cycles off (its setup, 0050).
-  const cyclesOn = observationContext().access().usesCycles !== false;
+  // Only where the district's feedback cycles are made from observations (its setup, 0050).
+  const cyclesOn = observationContext().access().makesCycles !== false;
   const followUpCard = el("section", { className: "card" }, el("h3", {}, "Follow-Up"),
     el("label", { className: "entry-field" }, el("span", {}, "Follow-Up By"), followUpBy), followUpNote);
 

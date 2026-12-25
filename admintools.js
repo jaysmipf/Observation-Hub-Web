@@ -8,6 +8,7 @@
 // T-TESS also stamps `clearedAt` in the settings, as the app does.
 
 import { el, info } from "./ui.js";
+import { uploadsCycles } from "./remote.js";
 
 const pageSize = 1000;
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
@@ -52,6 +53,8 @@ export function assembleBackup({ district, settings = null, adminSettings = null
       observer_person_id: row.observer_person_id ?? null, assigned_to: row.assigned_to ?? null, action_step: row.action_step ?? null,
       feedback_on: row.feedback_on ?? null, feedback_method: row.feedback_method ?? null, follow_up_on: row.follow_up_on ?? null,
       observation: linked(row.observation_id), follow_up: linked(row.follow_up_observation_id),
+      // One from a tracker sheet is all in its payload.
+      ...(row.action_step ? {} : { payload: row.payload ?? null }),
     })),
     cycleNotes: notes.filter((n) => n.target_kind === "feedback_cycle").map((n) => ({ target_id: n.target_id, body: n.body, author_id: n.author_id ?? null })),
     teachers: teachers.map((row) => ({ payload: row.payload ?? null })),
@@ -65,7 +68,7 @@ async function makeBackup(supabase, district, progress) {
   const steps = [
     ["observations", "observations", "id, external_id, feedback_to_teacher, updated_at, observer_person_id, payload"],
     ["ttess", "ttess_evaluations", "external_id, updated_at, observer_person_id, payload"],
-    ["cycles", "feedback_cycles", "id, updated_at, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, feedback_method, follow_up_on, observation_id, follow_up_observation_id"],
+    ["cycles", "feedback_cycles", "id, updated_at, teacher_employee_id, observed_on, observer_person_id, assigned_to, action_step, feedback_on, feedback_method, follow_up_on, observation_id, follow_up_observation_id, payload"],
     ["notes", "private_notes", "target_kind, target_id, body, author_id"],
     ["teachers", "teachers", "payload"],
     ["tiers", "teacher_tiers", "employee_id, effective_on, tier"],
@@ -120,6 +123,9 @@ const deletions = [
     message: "Every observation, including Removed Observations and drafts, is deleted for everyone, with their feedback cycles and notes. Devices delete theirs at their next sync. Lookups and the calendar are kept." },
   { key: "ttess", button: "Delete All T-TESS Evaluations…", question: "Delete all T-TESS evaluations?",
     message: "Every T-TESS evaluation is deleted for everyone. Observations are kept." },
+  // Only where the district uploads them; ones made from observations go with their observations.
+  { key: "cycles", button: "Delete All Feedback Cycles…", question: "Delete all feedback cycles?", onlyFor: uploadsCycles,
+    message: "Every uploaded feedback cycle, from every school year, is deleted for everyone. Observations are kept. Upload the sheet again to bring its cycles back, or use Put Back All in Activity." },
   { key: "tiers", button: "Delete All Teacher Tiers…", question: "Delete all teacher tiers?",
     message: "Every teacher's tier history is deleted. Teachers show as No Tier until you upload the tier file again." },
   { key: "newTeachers", button: "Delete New Teacher List…", question: "Delete the new teacher list?",
@@ -169,6 +175,7 @@ async function deleteData(supabase, district, key, { includingRoutines = false }
       check(await supabase.from("ttess_evaluations").update({ deleted_at: stamp }).eq("district_id", district.id).is("deleted_at", null));
       await cleared("ttess");
       break;
+    case "cycles": check(await supabase.rpc("delete_uploaded_cycles", { p_district: district.id })); break;
     case "tiers": await list("tiers"); break;
     case "roster": await list("roster"); break;
     case "newTeachers": await list("new_teacher", "newTeachers"); break;
@@ -185,6 +192,7 @@ export function deleteDataCard({ supabase, district, data, changed, sample = fal
   const isEmpty = {
     observations: () => !data.observations.length && !(data.drafts?.length),
     ttess: () => !data.ttess.length,
+    cycles: () => !data.cycles.length,
     tiers: () => !Object.keys(settings.tierHistory ?? {}).length,
     newTeachers: () => !settings.uploadedLists?.has?.("newTeachers"),
     tia: () => !settings.uploadedLists?.has?.("tia"),
@@ -225,7 +233,7 @@ export function deleteDataCard({ supabase, district, data, changed, sample = fal
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Delete Data"),
       info("Each deletes that data for everyone in the district: on the website, and in the app at each device's next sync. Upload the files again to bring it back.")),
-    el("div", { className: "delete-buttons" }, deletions.map((deletion) =>
+    el("div", { className: "delete-buttons" }, deletions.filter((d) => !d.onlyFor || d.onlyFor(district)).map((deletion) =>
       el("button", { type: "button", className: "secondary destructive", disabled: isEmpty[deletion.key](), onClick: () => ask(deletion) }, deletion.button))),
     status);
 }

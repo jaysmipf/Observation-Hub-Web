@@ -12,6 +12,8 @@ import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
 import { observationExportsCard, removedCard, uploadHistoryCard, recentlyDeletedCard, activityCard } from "./exportupload.js";
 import { backupCard, deleteDataCard } from "./admintools.js";
+import { cycleSheetCard } from "./cyclesheet.js";
+import { uploadsCycles } from "./remote.js";
 import { weekLabel } from "./thisweek.js";
 
 const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -273,6 +275,7 @@ export function dataImportsPage({ supabase, district, data, changed, sample = fa
   };
   // Observation exports first (the app's Data Imports order).
   page.append(observationExportsCard({ supabase, district, data, changed }));
+  if (uploadsCycles(district)) page.append(cycleSheetCard({ supabase, district, data, changed }));
   page.append(uploadHistoryCard({ supabase, district, changed, sample }));
   const saved = savedColumns(supabase, district).catch(() => ({}));
   for (const kind of Object.keys(kinds)) page.append(fileCard(kind, current[kind](), { supabase, district, data, changed, saved }));

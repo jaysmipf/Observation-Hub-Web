@@ -186,7 +186,7 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   const overdue = shown.filter((v) => v.status === "Overdue").length;
   page.append(el("div", { className: "tiles" },
     tile("Visits Due", due ? needed.length.toLocaleString() : "–", { caption: overdue ? `${overdue.toLocaleString()} overdue` : "Through Sunday" }),
-    access.usesCycles === false ? null : tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
+    access.makesCycles === false ? null : tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
     tile("Not Released", waiting.length.toLocaleString(), { caption: "Your submitted observations" }),
     tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" })));
 
@@ -228,7 +228,7 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
     canObserve && rows.length ? el("p", { className: "muted small" }, "Click a teacher to start an observation of them.") : null,
     body));
 
-  const required = access.usesCycles === false ? null : actionRequiredCard(cycles, { data, changed: context.changed });
+  const required = access.makesCycles === false ? null : actionRequiredCard(cycles, { data, changed: context.changed });
   if (required) page.append(required);
 
   if (drafts.length || waiting.length) {

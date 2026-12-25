@@ -161,7 +161,7 @@ const kinds = {
 function coreKinds(access, showsAll) {
   const list = [];
   if (access.isTeacher || showsAll) list.push("observation_released");
-  if (access.usesCycles !== false && (!access.isTeacherOnly || showsAll)) list.push("follow_up_assigned", "feedback_delayed", "follow_up_delayed");
+  if (access.makesCycles !== false && (!access.isTeacherOnly || showsAll)) list.push("follow_up_assigned", "feedback_delayed", "follow_up_delayed");
   if (access.isAdmin || showsAll) list.push("bulk_change");
   return list;
 }
@@ -217,7 +217,7 @@ export function inboxSettingsCard() {
   const always = el("div", { className: "setting" },
     el("h4", {}, "Always in Your Inbox"),
     el("ul", { className: "role-list" }, coreKinds(access, sample).map((kind) => row(kind))),
-    el("p", { className: "muted small" }, access.usesCycles === false ? "These can't be turned off." : "These keep feedback cycles moving and your district's data safe, so they can't be turned off."));
+    el("p", { className: "muted small" }, access.makesCycles === false ? "These can't be turned off." : "These keep feedback cycles moving and your district's data safe, so they can't be turned off."));
   const draw = (settings, note = null) => {
     const reminders = access.isTeacherOnly && !sample ? null : el("div", { className: "setting" },
       el("h4", {}, "Reminders"),
