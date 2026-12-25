@@ -47,7 +47,7 @@ function footer(text) {
 }
 
 /// `sample`: the public sample, whose changes stay in this browser.
-export function districtSettingsPage({ supabase, district, data, changed, sample = false, changeSetup = null }) {
+export function districtSettingsPage({ supabase, district, data, changed, sample = false, changeSetup = null, reviewAccess = null }) {
   const page = el("div", { className: "district-settings" });
   const status = el("p", { className: "muted", role: "status" });
   // School days allowed only matter where the district uses feedback cycles.
@@ -99,7 +99,7 @@ export function districtSettingsPage({ supabase, district, data, changed, sample
     else if (pane === "campuses") host.replaceChildren(campusesPane({ supabase, district, data, raw, update }));
     else if (pane === "actionSteps") host.replaceChildren(actionStepsPane({ data, raw, update }));
     else if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
-    else if (pane === "calendar") host.replaceChildren(calendarPane({ data, raw, update }));
+    else if (pane === "calendar") host.replaceChildren(calendarPane({ data, raw, update, reviewAccess }));
     else if (pane === "feedbackCycles") host.replaceChildren(feedbackCyclesPane({ raw, update }));
     else host.replaceChildren(dataRulesPane({ data, raw, update }));
   }
@@ -212,7 +212,7 @@ function leadersPane({ supabase, district, data, raw, update }) {
 
 // MARK: School Calendar
 
-function calendarPane({ data, raw, update }) {
+function calendarPane({ data, raw, update, reviewAccess }) {
   const wrap = el("div");
   const firstDay = fromSeconds(raw.schoolYearStart);
 
@@ -253,7 +253,11 @@ function calendarPane({ data, raw, update }) {
     if (kept) {
       await update("routines", (list = []) => list.filter((r) => r.endDate >= limit));
       await update("holidays", (list = []) => list.filter((h) => h.end >= limit));
-      await update("schoolYearStart", () => limit);
+      const done = await update("schoolYearStart", () => limit);
+      if (done && reviewAccess && confirm("The new school year is set. Some people may have left or changed jobs. Review who still needs access now? You can also do it later on People.")) {
+        reviewAccess();
+        return;
+      }
     }
     startYear.disabled = false;
   } }, "Start a New School Year…");

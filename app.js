@@ -31,12 +31,12 @@ import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
 import { loadRemoteCache, lastChanged, accessKey, districtKey as remoteDistrictKey, entersObservations, usesCycles, makesCycles, uploadsCycles } from "./remote.js";
-import { roleAccess, combinedAccess, pageAllowed } from "./roles.js";
+import { roleAccess, combinedAccess, pageAllowed, caseloadText } from "./roles.js";
 import { displayName, firstLast } from "./names.js";
 import { profileKinds, profileReportsCard, openProfileReportsDialog, profileSubjects, printableProfile, countText } from "./profilereports.js";
 import { supabase } from "./account.js";
 import { observationsPage, evaluationsPage, configureObservations } from "./observe.js";
-import { peoplePage } from "./people.js";
+import { peoplePage, requestAccessReview } from "./people.js";
 import { districtSettingsPage } from "./districtsettings.js";
 import { dataImportsPage } from "./teacherfiles.js";
 import { dataQualityPage } from "./dataquality.js";
@@ -45,6 +45,7 @@ import { regionalUsersPage, superAdminsPage } from "./hubadmin.js";
 import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGoal } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
 import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
+import { savedViewsButton } from "./savedviews.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample, setSampleSetup } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
@@ -334,7 +335,7 @@ function sampleBar() {
     seedSample(sampleFile.zones[sampleZoneKey()], sampleLookupsZone()?.records?.lookups?.payload);
     await refreshSample();
   } }, sampleObservers().map((name) => el("option", { value: name, selected: name === sampleMe() }, name)));
-  return el("section", { className: "card sample-bar" },
+  return el("section", { className: "card sample-bar print-hidden" },
     el("label", { className: "check" }, "You are:", select),
     el("p", { className: "muted" }, `${sampleHint()} Changes stay in this browser.`),
     el("button", { type: "button", className: "secondary destructive", onClick: async () => {
@@ -593,7 +594,7 @@ const pages = [
   // In the sample: its made-up people, with View As.
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => isSample ? samplePeoplePage({ people: state.data.samplePeopleList ?? [], viewing: samplePreview, viewAs: viewSampleAs }) : peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
-      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), rerender: render, rolesChanged: () => refreshSupabase() }) },
+      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), personID, rerender: render, rolesChanged: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Imports (teacher files so far).
   { key: "dataImports", title: "Data Imports", section: "Manage", usesFilters: false, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
@@ -612,7 +613,8 @@ const pages = [
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => districtSettingsPage(isSample
       ? { supabase: sampleClient, district: sampleDistrict, data: state.data, changed: () => refreshSample(), sample: true, changeSetup: changeSampleSetup }
-      : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase() }) },
+      : { supabase, district: shownDistrict(), data: state.data, changed: () => refreshSupabase(),
+        reviewAccess: () => { requestAccessReview(); openPage("people"); } }) },
   // Observation Hub Admin (super admins): the same whichever district is open.
   { key: "districts", title: "Districts", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
     shown: isHubAdmin, render: () => districtsPage({ supabase, changed: () => refreshSupabase() }) },
@@ -642,7 +644,7 @@ function allowedByShares(key) {
 }
 
 /// Dashboards with something to export; not Settings, Help, People, or lists.
-const isExportable = (page) => (page.usesFilters || page.key === "leaderBoard") && !["myObservations", "evaluations"].includes(page.key);
+const isExportable = (page) => (page.usesFilters || ["leaderBoard", "thisWeek"].includes(page.key)) && !["myObservations", "evaluations"].includes(page.key);
 
 function render() {
   if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
@@ -652,6 +654,7 @@ function render() {
   $("page-title").textContent = page.key === "districtSettings" && shownDistrictName() ? `${shownDistrictName()} Settings` : page.title;
   // Every dashboard prints (or saves as a PDF), like the app's Export PDF; not Settings, Help, People, or lists.
   $("print-button").hidden = !isExportable(page);
+  showSavedViews(page);
   $("filter-bar").hidden = !page.usesFilters;
   if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
@@ -663,6 +666,34 @@ function render() {
   $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : []), content);
   // Export CSV and Copy as Image on each dashboard card.
   if (isExportable(page)) addCardActions($("page"), page.title);
+}
+
+// MARK: Saved Views
+
+/// The Saved Views button beside the page title, on dashboard pages with filters.
+function showSavedViews(page) {
+  const place = $("saved-views");
+  const store = isSample ? { supabase: sampleClient, personID: "sample", districtID: sampleDistrict.id, sample: true }
+    : { supabase, personID, districtID: shownDistrict()?.id ?? null };
+  if (!page.usesFilters || !isExportable(page) || !(isSample || (supabaseMode && isSignedIn && personID))) return place.replaceChildren();
+  place.replaceChildren(savedViewsButton({
+    store, scope: `${store.personID}:${store.districtID ?? "all"}`,
+    current: () => ({ page: page.key, pageTitle: page.title,
+      filters: { selections: structuredClone(filters.selections), range: { ...filters.range } }, view: { ...state.view } }),
+    pageTitle: (key) => visiblePages().find((p) => p.key === key)?.title ?? null,
+    apply: openSavedView,
+  }));
+}
+
+/// Opens a saved view: its page, filters, dates, period, and grouping.
+function openSavedView(saved) {
+  filters.selections = structuredClone(saved.filters?.selections ?? {});
+  filters.range = { ...(saved.filters?.range ?? { kind: "all" }) };
+  save();
+  state.openFilter = null;
+  Object.assign(state.view, saved.view ?? {});
+  storage.setItem(viewKey, JSON.stringify(state.view));
+  openPage(saved.page);
 }
 
 // MARK: Printing (Export PDF)
@@ -720,6 +751,7 @@ async function printProfiles(kind, { range, grain, campus }) {
   const list = el("div", { className: "print-batch" });
   $("page-title").textContent = kind.title;
   $("print-button").hidden = true;
+  $("saved-views").replaceChildren();
   $("filter-bar").hidden = true;
   $("page").replaceChildren(el("div", { className: "batch-toolbar" }, status, printButton, done), list);
   document.body.classList.add("confidential");
@@ -930,7 +962,9 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
       render();
     } }, "Clear Filters"));
   }
-  $("filter-summary").textContent = summary(settings);
+  // Someone with only a caseload sees whose numbers these are.
+  const caseload = caseloadText(isSample ? currentSampleAccess() : currentAccess());
+  $("filter-summary").textContent = [caseload, summary(settings)].filter(Boolean).join(" · ");
 }
 
 /// The checklist for one filter: search (for long lists), Select All / None, and Done.

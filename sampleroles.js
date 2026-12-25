@@ -1,6 +1,6 @@
 // Viewing the public sample as one of its made-up people (the app's SampleRole and
 // SamplePeopleView): People lists a district admin, a district user, a campus user for each
-// campus, a coach, every sample observer, and every teacher, each with View As. The pages then
+// campus, a coach, a coach with a caseload, every sample observer, and every teacher, each with View As. The pages then
 // follow that role through the same rules as a real person's (`roles.js` `roleAccess`), and the
 // data narrows to what the database would give them. Kept in memory only; nothing is saved.
 
@@ -17,7 +17,8 @@ const titles = { district_admin: "District Admin", district_user: "District User
 const order = ["district_admin", "district_user", "campus_user", "instructional_coach", "observer", "teacher"];
 const campusUserNames = ["Ford, Jamie", "Shaw, Kerry", "Diaz, Robin", "Hale, Quinn", "Wells, Sydney", "Nash, Avery", "Moss, Rowan", "Cole, Emery"];
 
-export const roleTitle = (person) => [titles[person.role], person.campus].filter(Boolean).join(" · ");
+const caseloadTitle = (person) => `Caseload: ${person.caseload.length} ${person.caseload.length === 1 ? "teacher" : "teachers"}`;
+export const roleTitle = (person) => [titles[person.role], person.campus, person.caseload && caseloadTitle(person)].filter(Boolean).join(" · ");
 
 /// The sample's made-up people (the same names as the app's sample).
 export function samplePeople(observations, roster = []) {
@@ -28,6 +29,9 @@ export function samplePeople(observations, roster = []) {
     ...campuses.map((campus, i) => ({ role: "campus_user", name: campusUserNames[i % campusUserNames.length], campus, campuses: [campus] })),
     ...(campuses.length ? [{ role: "instructional_coach", name: "Reed, Alex", campus: campuses[0], campuses: [campuses[0]] }] : []),
   ];
+  // A coach with a caseload across campuses: the first eight teachers by employee ID (as in the app).
+  const caseload = [...new Set(observations.map((o) => o.employeeID).filter(Boolean))].sort().slice(0, 8);
+  if (caseload.length) people.push({ role: "instructional_coach", name: "Boyd, Sam", caseload });
   const byObserver = new Map();
   for (const o of observations) if (o.observer) {
     const name = o.observer;
@@ -44,10 +48,10 @@ export function samplePeople(observations, roster = []) {
 
 /// What a person's role opens, by the real rules, plus the campuses This Week covers.
 export function sampleRoleAccess(person) {
-  const assignment = { role: person.role, districts: { tea_number: teaNumber }, employee_id: person.role === "teacher" ? person.employeeID : null,
-    campuses: ["campus_user", "instructional_coach"].includes(person.role) ? { name: person.campus } : null };
-  const access = roleAccess([assignment], teaNumber, null);
-  if (["campus_user", "instructional_coach", "observer"].includes(person.role)) access.visitCampuses = person.campuses ?? [];
+  const assignment = (employeeID) => ({ role: person.role, districts: { tea_number: teaNumber }, employee_id: employeeID,
+    campuses: ["campus_user", "instructional_coach"].includes(person.role) && person.campus ? { name: person.campus } : null });
+  const access = roleAccess(person.caseload ? person.caseload.map(assignment) : [assignment(person.role === "teacher" ? person.employeeID : null)], teaNumber, null);
+  if (["campus_user", "instructional_coach", "observer"].includes(person.role) && !person.caseload) access.visitCampuses = person.campuses ?? [];
   return access;
 }
 
@@ -60,7 +64,10 @@ export function narrowForRole(data, person) {
   const access = sampleRoleAccess(person);
   data.myAccess = access.seesObserverProfiles ? { canSeeObserverProfiles: true }
     : access.isObserver ? { observer: person.observer } : null;
-  if (["campus_user", "instructional_coach"].includes(person.role)) {
+  if (person.caseload) {
+    data.observations = data.observations.filter((o) => person.caseload.includes(o.employeeID));
+    data.ttess = data.ttess.filter((t) => person.caseload.includes(t.employeeID));
+  } else if (["campus_user", "instructional_coach"].includes(person.role)) {
     data.observations = data.observations.filter((o) => o.school === person.campus);
     data.ttess = data.ttess.filter((t) => t.school === person.campus);
   } else if (person.role === "observer") {
@@ -75,6 +82,7 @@ export function narrowForRole(data, person) {
   // Uploaded cycles, like the database: a teacher or observer only where the sheet's name is
   // certain, and the sheet's notes only for admins.
   const uploaded = data.cycles.filter((c) => !c.cycle).filter((c) => {
+    if (person.caseload) return person.caseload.includes(c.teacherEmployeeID);
     if (["campus_user", "instructional_coach"].includes(person.role)) return c.campus === person.campus;
     if (person.role === "observer") return c.observer === person.observer;
     if (person.role === "teacher") return c.teacherEmployeeID === person.employeeID;
@@ -95,7 +103,7 @@ const summaries = {
   district_admin: () => "Everything: every campus, imports, People, and settings.",
   district_user: () => "Every campus and person, read only.",
   campus_user: () => "Their campus's observations, T-TESS, and feedback cycles, with tiers.",
-  instructional_coach: () => "Their campus, without All Observer Profiles or Leader Board numbers by default.",
+  instructional_coach: (p) => p.caseload ? `${caseloadTitle(p)}. Only them, without Campus Profile, Coverage, or the Leader Board.` : "Their campus, without All Observer Profiles or Leader Board numbers by default.",
   observer: (p) => `Their own observations and feedback cycles; This Week for ${p.campuses?.length === 1 ? p.campuses[0] : "the campuses they observe at"}.`,
   teacher: () => "Their own released observations and T-TESS evaluations, never their tier.",
 };

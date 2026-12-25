@@ -24,7 +24,9 @@ export const roleSwitches = [
   { key: "teacher_data", title: "Teacher Data", explanation: "See teachers' names and individual records, not only campus and district totals." },
 ];
 
-export function applicableSwitches(role) {
+/// A caseload doesn't open the Leader Board, so its switches are left out there.
+export function applicableSwitches(role, isCaseload = false) {
+  if (isCaseload) return applicableSwitches(role).filter((s) => !["leader_board", "leader_board_numbers"].includes(s.key));
   if (role === "super_admin") return [];
   // For a regional user, the pages by name need Teacher Data on too.
   if (role === "regional_user") return roleSwitches.filter((s) => ["teacher_data", "ttess", "feedback_cycles", "leader_board", "teacher_growth", "observer_calibration"].includes(s.key))
@@ -49,6 +51,21 @@ export function placeOf(role) {
   if (role.employee_id && role.role !== "teacher") return `Teacher ${role.employee_id}`;
   if (role.role === "teacher" && role.employee_id) return role.campuses?.name ? `${role.campuses.name} · Employee ${role.employee_id}` : `Employee ${role.employee_id}`;
   return role.campuses?.name ?? "Whole District";
+}
+
+/// Covers a chosen teacher (part of a caseload) instead of a campus or the district.
+export const isCaseload = (role) => !!role.employee_id && ["campus_user", "instructional_coach", "observer"].includes(role.role);
+
+/// Roles in order as People lists them, each caseload's together where its first role was (the
+/// app's RoleListing): `{ first, roles, isCaseload }`.
+export function roleListings(roles) {
+  const listings = [];
+  for (const role of roles) {
+    const same = isCaseload(role) && listings.find((l) => l.isCaseload && l.first.role === role.role && !!l.first.pending === !!role.pending
+      && l.first.district_id === role.district_id);
+    if (same) same.roles.push(role); else listings.push({ first: role, roles: [role], isCaseload: isCaseload(role) });
+  }
+  return listings;
 }
 
 export const sortRoles = (a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || placeOf(a).localeCompare(placeOf(b));
@@ -345,12 +362,53 @@ export function previewUserList(rows, { district, campuses, campusMatches, membe
   return preview;
 }
 
+/// The columns, also Export Access's.
+const listHeadings = ["Name", "Email", "Role", "Campus", "Employee ID", "Teacher IDs", "T-TESS", "Feedback Cycles", "Leader Board", "Leader Board Numbers", "All Observer Profiles", "Teacher Growth", "Observer Calibration"];
+export const accessHeadings = [...listHeadings, "Status", "Last Used"];
+export const listRoles = ["district_admin", "district_user", "campus_user", "observer", "instructional_coach", "teacher"];
+
+/// Export Access: everyone's roles as a user list, to edit and upload again (the app's AccessFile).
+/// Campuses with the same switches share a row, as do a caseload's teachers; people waiting for an
+/// email or activation come last. Regional users and super admins aren't the district's to give.
+export function accessRows(members, campuses, usedText = () => "") {
+  const columns = ["ttess", "feedback_cycles", "leader_board", "leader_board_numbers", "all_observer_profiles", "teacher_growth", "observer_calibration"];
+  const switches = (role) => columns.map((key) => (role.pending || !applicableSwitches(role.role, isCaseload(role)).some((s) => s.key === key) ? ""
+    : role[key] == null ? "Default" : role[key] ? "Yes" : "No"));
+  // Two campuses with one name are written by TEA number.
+  const campus = (role) => {
+    const name = role.campuses?.name ?? "";
+    const shared = campuses.filter((c) => c.name.toLowerCase() === name.toLowerCase()).length > 1;
+    return shared ? role.campuses.tea_number ?? name : name;
+  };
+  const ready = [], waiting = [];
+  for (const member of members) {
+    const groups = [];
+    for (const role of member.roles) {
+      if (["super_admin", "regional_user"].includes(role.role)) continue;
+      // A teacher's own role, and a whole-district role, each have a row.
+      const shares = isCaseload(role) || (role.role !== "teacher" && role.campus_id);
+      const same = shares && groups.find(([first]) => first.role === role.role && !!first.pending === !!role.pending && isCaseload(first) === isCaseload(role)
+        && (isCaseload(role) || first.campus_id) && switches(first).join() === switches(role).join());
+      if (same) same.push(role); else groups.push([role]);
+    }
+    for (const roles of groups) {
+      const [first] = roles;
+      const status = first.pending ? (member.email ? "Needs Activation" : "Waiting for Email") : member.signedIn ? "Active" : "Hasn't Signed In";
+      (first.pending ? waiting : ready).push([member.name, member.email, roleTitles[first.role],
+        isCaseload(first) ? "" : roles.map(campus).filter(Boolean).join("; "), first.role === "teacher" ? first.employee_id ?? "" : "",
+        isCaseload(first) ? roles.map((r) => r.employee_id).sort().join("; ") : "", ...switches(first), status, usedText(member)]);
+    }
+  }
+  return [...ready, ...waiting];
+}
+
 /// A CSV with the headings and made-up examples.
 export function templateCSV() {
   const rows = [
-    ["Name", "Email", "Role", "Campus", "Employee ID", "Teacher IDs", "T-TESS", "Feedback Cycles", "Leader Board", "Leader Board Numbers", "All Observer Profiles", "Teacher Growth", "Observer Calibration"],
+    listHeadings,
     ["Sample, Pat", "pat.sample@example.org", "District Admin", "", "", "", "", "", "", "", "", "", ""],
     ["Example, Lee", "lee.example@example.org", "Campus User", "Sample High School", "", "", "Yes", "", "", "No", "", "", ""],
+    ["Sample, Casey", "casey.sample@example.org", "Instructional Coach", "", "", "100234; 100241", "", "", "", "", "", "", ""],
     ["Teacher, Robin", "robin.teacher@example.org", "Teacher", "Sample Elementary", "100234", "", "", "", "", "", "", "", ""],
   ];
   return rows.map((row) => row.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)).join(",")).join("\r\n") + "\r\n";

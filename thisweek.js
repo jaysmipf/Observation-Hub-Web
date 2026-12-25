@@ -5,7 +5,7 @@
 // else asks Observation Hub (`visit_schedule`, migration 0029), since observers don't download
 // every observation or tier. It never returns a tier.
 
-import { el, info, table, tile } from "./ui.js";
+import { el, info, table, tile, displayDate } from "./ui.js";
 import { startOfDay, addDays, holidayDays, networkDays } from "./metrics.js";
 import { displayName } from "./names.js";
 import { observationContext, startObservationOf } from "./observe.js";
@@ -156,7 +156,8 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
     // Like the database's visit_schedule: every visit and tier (the whole sample while viewing it as
     // a role), for the campuses the role covers.
     teachers = localVisitTeachers(data.visitSource ?? data, { excluding: access.teacherEmployeeIDs ?? [] })
-      .filter((t) => !access.visitCampuses || access.visitCampuses.includes(t.campus));
+      .filter((t) => !access.visitCampuses || access.visitCampuses.includes(t.campus))
+      .filter((t) => !access.seesOnlyCaseload || access.caseloadTeacherIDs.includes(t.employeeID));
   }
   const holidays = holidayDays(data.settings);
   const due = teachers ? visitsDue(teachers, { yearStart: data.settings.schoolYearStart, holidays }) : null;
@@ -184,6 +185,9 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
 
   const needed = shown.filter((v) => v.status !== "On Schedule");
   const overdue = shown.filter((v) => v.status === "Overdue").length;
+  // On paper, what the campus menu shows and which week it is.
+  const place = campus || (access.seesOnlyCaseload ? "Your Caseload" : "All Campuses");
+  page.append(el("p", { className: "muted print-only" }, `${place} · Week of ${displayDate(weekStart)}`));
   page.append(el("div", { className: "tiles" },
     tile("Visits Due", due ? needed.length.toLocaleString() : "–", { caption: overdue ? `${overdue.toLocaleString()} overdue` : "Through Sunday" }),
     access.makesCycles === false ? null : tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
@@ -223,9 +227,9 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Visits Due"),
       info("Teachers at your campuses who are due a visit, from the district's visit targets (every N weeks for each tier, new teachers, and teachers without a tier; the most frequent applies). Any observation or T-TESS evaluation by anyone counts as a visit. A teacher not visited yet this school year is due that many weeks after the first day of school. Weeks are counted in school days, so holidays and breaks push the due date back.")),
-    el("div", { className: "table-toolbar" }, campusSelect, scheduleToggle,
+    el("div", { className: "table-toolbar print-hidden" }, campusSelect, scheduleToggle,
       usesDatabase ? el("button", { type: "button", className: "link", onClick: () => load(context.supabase, district, rerender, true) }, "Refresh") : null),
-    canObserve && rows.length ? el("p", { className: "muted small" }, "Click a teacher to start an observation of them.") : null,
+    canObserve && rows.length ? el("p", { className: "muted small print-hidden" }, "Click a teacher to start an observation of them.") : null,
     body));
 
   const required = access.makesCycles === false ? null : actionRequiredCard(cycles, { data, changed: context.changed });

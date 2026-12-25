@@ -153,6 +153,23 @@ select.chip { font: inherit; padding-right: 28px; }
 .popover .options { max-height: 300px; overflow: auto; }
 .popover label { display: flex; gap: 8px; align-items: center; padding: 4px 2px; font-size: 0.9rem; }
 .popover .actions { display: flex; justify-content: space-between; margin-top: 8px; gap: 8px; }
+.saved-views { position: relative; }
+.popover.saved-views-panel { left: auto; right: 0; width: 320px; }
+.saved-views-panel h4 { margin: 0 0 8px; font-size: 1rem; }
+.saved-views-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 300px; overflow: auto; }
+.saved-views-list li { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.saved-views-list li:hover { background: var(--page); }
+.saved-views-list input { flex: 1; min-width: 0; }
+button.saved-view-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: none; color: var(--text); padding: 6px 8px; text-align: left;
+}
+button.saved-view-open .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.saved-views-label { margin: 8px 0 4px; font-weight: 600; }
+.saved-views-save { display: flex; gap: 8px; }
+.saved-views-save input { flex: 1; min-width: 0; }
+.saved-views-save button { padding: 6px 14px; }
+#saved-views { align-self: center; }
 .check { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; }
 
 input, select, textarea {
@@ -372,6 +389,7 @@ a.button-link { display: inline-block; background: var(--button, var(--blue)); c
   .filter-bar > * { flex-shrink: 0; }
   .chip-wrap { position: static; }
   .popover { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; max-height: 70vh; overflow: auto; }
+  .popover.saved-views-panel { left: 12px; right: 12px; width: auto; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .tile { padding: 12px; }
   .tile .value { font-size: 1.5rem; }
@@ -453,6 +471,10 @@ button.destructive { color: var(--signal-down); }
 .effective-access dt { font-weight: 600; }
 .effective-access dd { margin: 0; }
 .add-emails { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.person-check { align-items: flex-start; }
+.person-check input { margin-top: 0.25em; }
+.person-check .muted { display: block; }
+.add-emails h4 { margin: 8px 0 0; }
 .card.attention .setting + .setting { border-top: 1px solid var(--line); padding-top: 12px; }
 dialog.observation-sheet details { margin: 8px 0; }
 dialog.observation-sheet summary { cursor: pointer; font-weight: 600; }
@@ -612,7 +634,7 @@ section.card[data-actions] .table-csv { display: none; }
 /* Export PDF: the page alone, as the browser prints it (choose Save as PDF). */
 .print-header { display: none; }
 /* Table rows behind a page's own "Show All": printed (and in Export CSV) even while collapsed. */
-tr.print-only, canvas.print-copy { display: none; }
+tr.print-only, p.print-only, canvas.print-copy { display: none; }
 /* Tighter while printing, so a wide Data Table shrinks less. */
 .printing .data-grid th, .printing .data-grid td { padding: 5px 4px; }
 .printing .data-grid thead th { min-width: 0; }
@@ -622,7 +644,7 @@ tr.print-only, canvas.print-copy { display: none; }
   :root { background: white; --text: #1d1d1f; --muted: #6e6e73; --card: #ffffff; --page: #ffffff; --line: #e5e5ea; --chip: #e8e8ed; color: var(--text); }
   body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .layout, .layout.sidebar-collapsed { display: block; }
-  .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, .filter-bar, .sample-banner, #error,
+  .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, #saved-views, .filter-bar, .sample-banner, #error,
   details.info, button.show-all, .table-footer, .card-actions { display: none !important; }
   main { padding: 0; }
   .print-header { display: block; margin: 0 0 4px; color: var(--muted); font-size: 0.85rem; }
@@ -652,6 +674,7 @@ tr.print-only, canvas.print-copy { display: none; }
   /* The Grand Total prints once, at the end, not at the foot of every page. */
   tfoot { display: table-row-group; }
   tr.print-only { display: table-row; }
+  p.print-only { display: block; margin: 0 0 8px; }
   .print-hidden { display: none !important; }
   .table-wrap { overflow: visible; }
   /* The Data Tables scroll on screen; on paper every row and column shows. */

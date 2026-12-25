@@ -5,10 +5,11 @@
 // for one person, give emails, activate, remove roles by hand, and upload a user list (CSV or
 // Excel). Nothing is removed by an upload.
 
-import { el, table, csvField } from "./ui.js";
+import { el, table, csvField, displayDate } from "./ui.js";
+import { downloadXLSX } from "./xlsxfile.js";
 import { displayName } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
-  fileRows, previewUserList, templateCSV } from "./userlist.js";
+  fileRows, previewUserList, templateCSV, isCaseload, roleListings, accessRows, accessHeadings, listRoles } from "./userlist.js";
 import { campusDirectory, campusBand } from "./campusdirectory.js";
 import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
 
@@ -33,6 +34,9 @@ export const isEmail = (text) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text);
 /// A regional user with neither a district nor a region covers all regions (0054).
 const placeText = (role) => (role.role === "super_admin" ? "Every District" : role.role === "regional_user" && !role.district_id
   ? (role.esc_region != null ? `Region ${role.esc_region}` : "All Regions") : placeOf(role));
+/// What a role, or a whole caseload, covers.
+const listingPlace = (listing) => (listing.isCaseload ? `Caseload: ${listing.roles.length.toLocaleString()} ${listing.roles.length === 1 ? "teacher" : "teachers"}` : placeText(listing.first));
+const listingTexts = (roles) => roleListings(roles).map((l) => `${roleTitles[l.first.role]} · ${listingPlace(l)}`).join("; ");
 /// What a regional user covers, by name: "Sample ISD", "Region 6", "All Regions".
 export const coverageOf = (role) => (role.district_id ? role.districts?.name ?? placeText(role) : placeText(role));
 
@@ -51,7 +55,7 @@ export function applyRegionalCover(entry, value) {
 }
 
 /// The loaded district: its campuses, members, and where each person observed.
-let loaded = { districtID: null, campuses: [], members: [], observed: new Map(), error: null, loading: false };
+let loaded = { districtID: null, campuses: [], members: [], observed: new Map(), lastUsed: new Map(), error: null, loading: false };
 let search = "";
 let filter = "everyone";
 
@@ -73,13 +77,15 @@ async function load(supabase, district) {
     // the district's region or all regions.
     const regions = `esc_region.is.null${district.esc_region != null ? `,esc_region.eq.${district.esc_region}` : ""}`;
     const wider = `role.eq.super_admin,and(role.eq.regional_user,district_id.is.null,or(${regions}))`;
-    const [campuses, roles, others, pending, observed] = await Promise.all([
+    const [campuses, roles, others, pending, observed, used] = await Promise.all([
       supabase.from("campuses").select("id, name, tea_number, included").eq("district_id", district.id).order("name")
         .then(({ data, error }) => { if (error) throw error; return data ?? []; }),
       everyPage(() => supabase.from("assignments").select(selection).eq("district_id", district.id).order("id")),
       everyPage(() => supabase.from("assignments").select(selection).or(wider).order("id")),
       everyPage(() => supabase.from("pending_roles").select(pendingSelection).eq("district_id", district.id).order("id")),
       everyPage(() => supabase.rpc("observed_campuses", { p_district: district.id }).order("person_id").order("campus_id")).catch(() => []),
+      // When each person last used Observation Hub (0056).
+      everyPage(() => supabase.rpc("people_last_used", { p_district: district.id }).order("person_id")).catch(() => []),
     ]);
     const byPerson = new Map();
     for (const role of [...roles, ...others, ...pending.map((r) => ({ ...r, pending: true }))]) {
@@ -96,7 +102,8 @@ async function load(supabase, district) {
       if (!observedMap.has(row.person_id)) observedMap.set(row.person_id, new Map());
       observedMap.get(row.person_id).set(row.campus_id, row.observations);
     }
-    loaded = { districtID: district.id, campuses, members, observed: observedMap, error: null, loading: false };
+    loaded = { districtID: district.id, campuses, members, observed: observedMap,
+      lastUsed: new Map(used.filter((row) => row.last_used).map((row) => [row.person_id, new Date(row.last_used)])), error: null, loading: false };
   } catch (error) {
     loaded = { ...loaded, loading: false, error: error.message };
   }
@@ -116,7 +123,7 @@ function observedText(personID) {
   return new Intl.ListFormat(undefined, { type: "conjunction" }).format(parts);
 }
 
-export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, rerender, rolesChanged = async () => {} }) {
+export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, personID = null, rerender, rolesChanged = async () => {} }) {
   const page = el("div");
   if (!district) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Choose a District"), el("p", { className: "muted" }, "Choose one district in the District menu to manage its people.")));
@@ -142,7 +149,8 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", onClick: reload }, "Try Again")));
     return page;
   }
-  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, reload };
+  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, reload };
+  if (reviewRequested) { reviewRequested = false; queueMicrotask(() => openReview(context)); }
   // Super admins aren't counted: they're not this district's people.
   const peopleCount = loaded.members.filter((m) => m.roles.some((r) => r.role !== "super_admin")).length;
   const searchBox = el("input", { type: "search", placeholder: "Search People", "aria-label": "Search People", value: search });
@@ -154,18 +162,18 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
     // Super admins aren't a district's people: they're listed in Observation Hub Admin.
     const sections = sectionOrder.filter((role) => role !== "super_admin").map((role) => {
       const rows = loaded.members.filter((m) => filter === "everyone" || statusOf(m) === filter).flatMap((m) =>
-        m.roles.filter((r) => r.role === role).map((r) => ({ member: m, role: r })))
-        .filter(({ member, role }) => !query || member.name.toLowerCase().includes(query) || member.email.includes(query)
-          || placeText(role).toLowerCase().includes(query));
+        roleListings(m.roles.filter((r) => r.role === role)).map((l) => ({ member: m, role: l.first, place: listingPlace(l) })))
+        .filter(({ member, place }) => !query || member.name.toLowerCase().includes(query) || member.email.includes(query)
+          || place.toLowerCase().includes(query));
       return { role, rows };
     }).filter((s) => s.rows.length);
     host.replaceChildren(...(sections.length ? sections.map(({ role, rows }) => el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, `${plurals[role]} · ${rows.length.toLocaleString()}`)),
       table([{ title: "Name" }, { title: "Covers" }, { title: "Email" }, { title: "Status" }],
-        rows.map(({ member, role: r }) => {
+        rows.map(({ member, role: r, place }) => {
           const status = rowStatus(member, r);
           return {
-            cells: [displayName(member.name), placeText(r), member.email || "–", status === "active" ? "Active" : statusTitles[status]],
+            cells: [displayName(member.name), place, member.email || "–", status === "active" ? "Active" : statusTitles[status]],
             onSelect: () => openPerson(member.id, context), hint: "Opens what they get and their roles",
           };
         }), { limit: query ? null : 10 })))
@@ -200,6 +208,8 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", className: "secondary", onClick: reload }, "Refresh"),
       el("button", { type: "button", className: "secondary", onClick: () => openRolesGuide() }, "Roles"),
       el("button", { type: "button", className: "secondary", onClick: () => openUpload(context) }, "Upload User List…"),
+      el("button", { type: "button", className: "secondary", onClick: () => downloadAccess(context) }, "Export Access…"),
+      el("button", { type: "button", className: "secondary", onClick: () => openReview(context) }, "Review Access…"),
       el("button", { type: "button", onClick: () => openRoleEditor(context, null) }, "+ Add Person")),
     attention,
     el("section", { className: "card" },
@@ -208,6 +218,171 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("p", { className: "muted" }, "People are listed under each role they hold, most access first. Each person sees only what their roles allow; open a person to see everything they get. Roles are never removed automatically.")),
     host);
   return page;
+}
+
+// MARK: Export Access and Review Access
+
+/// Opens Review Access when People next draws (after Start a New School Year).
+let reviewRequested = false;
+export function requestAccessReview() { reviewRequested = true; }
+
+const usedText = (member) => { const used = loaded.lastUsed.get(member.id); return used ? displayDate(used) : ""; };
+
+/// Everyone's roles as an Excel user list, to edit and upload again.
+function downloadAccess(context) {
+  const today = new Date();
+  const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  downloadXLSX(`Access - ${context.district.name} - ${day}`, {
+    name: "User List", rows: [accessHeadings, ...accessRows(context.members, context.campuses, usedText)],
+    widths: [24, 34, 22, 40, 14, 24, 10, 16, 14, 20, 20, 16, 20, 20, 16], textColumns: [4, 5],
+    validations: [{ range: "C2:C2000", choices: listRoles.map((r) => roleTitles[r]) }, { range: "G2:M2000", choices: ["Yes", "No", "Default"] }],
+  });
+}
+
+/// Review Access for a New School Year (the app's ReviewAccessSheet): everyone with access, checked,
+/// with their roles and when they last used Observation Hub. Unchecking someone and confirming takes
+/// away every role they have here; their observations and notes stay.
+function openReview(context) {
+  const districtRolesOf = (m) => m.roles.filter((r) => !r.pending && !["super_admin", "regional_user"].includes(r.role));
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - 6);
+  const people = context.members.filter((m) => districtRolesOf(m).length).map((m) => {
+    const roles = districtRolesOf(m);
+    const used = loaded.lastUsed.get(m.id);
+    return { member: m, isMe: m.id === context.personID, top: sectionOrder.find((r) => roles.some((x) => x.role === r)),
+      roles: listingTexts(roles), notLately: !used || used < cutoff,
+      used: used ? `Last used ${displayDate(used)}` : m.signedIn ? "Has signed in" : "Hasn't signed in" };
+  });
+  const leaving = new Set();
+  let saved = false, close = () => {};
+  const host = el("div", { className: "add-emails" });
+  const status = el("p", { className: "muted", role: "status" });
+  const searchBox = el("input", { type: "search", placeholder: "Search People", "aria-label": "Search People" });
+  const show = el("select", { "aria-label": "Show" }, [["everyone", "Everyone"], ["notLately", "Not Used in 6 Months"], ["leaving", "Losing Access"]]
+    .map(([value, title]) => el("option", { value }, title)));
+  const many = el("button", { type: "button", className: "link" });
+  const removeButton = el("button", { type: "button", className: "secondary destructive", onClick: async () => {
+    const count = `${leaving.size.toLocaleString()} ${leaving.size === 1 ? "person" : "people"}`;
+    if (!confirm(`Remove access for ${count}? They lose every role they have in this district right away. Their observations, feedback, and notes stay.${saved ? "" : " You haven't saved the access file, which is how to bring someone back."}`)) return;
+    removeButton.disabled = true;
+    status.textContent = "Removing…";
+    const { error } = await context.supabase.rpc("remove_district_access", { p_district: context.district.id, p_people: [...leaving] });
+    if (error) { status.textContent = `Couldn't remove access: ${error.message}`; removeButton.disabled = false; return; }
+    close();
+    await context.reload();
+  } });
+  const shown = () => {
+    const query = searchBox.value.trim().toLowerCase();
+    return people.filter((p) => (show.value === "everyone" || (show.value === "notLately" ? p.notLately : leaving.has(p.member.id)))
+      && (!query || p.member.name.toLowerCase().includes(query) || p.member.email.includes(query) || p.roles.toLowerCase().includes(query)));
+  };
+  const count = () => {
+    removeButton.textContent = leaving.size ? `Remove Access for ${leaving.size.toLocaleString()}…` : "Remove Access…";
+    removeButton.disabled = !leaving.size;
+    const ids = shown().filter((p) => !p.isMe).map((p) => p.member.id);
+    many.hidden = !ids.length || (show.value === "everyone" && !searchBox.value.trim());
+    const all = ids.every((id) => leaving.has(id));
+    many.textContent = `${all ? "Check" : "Uncheck"} These ${ids.length.toLocaleString()}`;
+    many.onclick = () => { for (const id of ids) if (all) leaving.delete(id); else leaving.add(id); fill(); };
+  };
+  const fill = () => {
+    const rows = shown();
+    host.replaceChildren(...sectionOrder.flatMap((role) => {
+      const list = rows.filter((p) => p.top === role);
+      return list.length ? [el("h4", {}, `${plurals[role]} · ${list.length.toLocaleString()}`), ...list.map((p) => el("label", { className: "check person-check" },
+        el("input", { type: "checkbox", checked: !leaving.has(p.member.id), disabled: p.isMe, onChange: (e) => {
+          if (e.target.checked) leaving.delete(p.member.id); else leaving.add(p.member.id);
+          count();
+        } }),
+        el("span", {}, `${displayName(p.member.name)}${p.isMe ? " (You)" : ""}`, el("span", { className: "muted small" }, `${p.roles} · ${p.used}`))))] : [];
+    }), ...(rows.length ? [] : [el("p", { className: "muted" }, "No matching people.")]));
+    count();
+  };
+  searchBox.addEventListener("input", fill);
+  show.addEventListener("change", fill);
+  fill();
+  ({ close } = dialog("Review Access for a New School Year",
+    el("p", {}, "Everyone checked keeps their access. Uncheck the people who should lose it, then choose Remove Access. Their observations, feedback, and notes stay."),
+    el("p", { className: "muted small" }, "Save the access file first: it lists everyone's roles as they are now. To bring someone back, upload it (or just their rows) with Upload User List…."),
+    el("div", { className: "page-actions" }, el("button", { type: "button", className: "secondary", onClick: () => { downloadAccess(context); saved = true; } }, "Save the Access File…"),
+      show, searchBox, many),
+    host, status,
+    el("div", { className: "dialog-buttons" }, el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"), removeButton)));
+}
+
+// MARK: Caseloads
+
+/// A searchable checklist of the district's teachers: `{ node, chosen }`.
+function teacherChecklist(context, start = []) {
+  const teachers = knownTeachers(context.data);
+  const known = new Set(teachers.map((t) => t.employeeID));
+  const chosen = new Set(start);
+  // Already in the caseload, or typed in, but not in the district's data.
+  const others = [...chosen].filter((id) => !known.has(id)).sort();
+  const searchBox = el("input", { type: "search", placeholder: "Name, campus, or employee ID", "aria-label": "Search Teachers" });
+  const only = el("input", { type: "checkbox" });
+  const total = el("strong", {});
+  const many = el("button", { type: "button", className: "link" });
+  const host = el("div", { className: "add-emails" });
+  const typed = el("input", { type: "text", placeholder: "Employee ID", "aria-label": "Employee ID" });
+  const fill = () => {
+    const query = searchBox.value.trim().toLowerCase();
+    const rows = [...others.map((id) => ({ employeeID: id, name: id, campus: "" })), ...teachers]
+      .filter((t) => (!only.checked || chosen.has(t.employeeID)) && (!query || `${t.name} ${displayName(t.name)} ${t.campus} ${t.employeeID}`.toLowerCase().includes(query)));
+    const count = () => { total.textContent = `${chosen.size.toLocaleString()} ${chosen.size === 1 ? "teacher" : "teachers"} chosen`; };
+    host.replaceChildren(...(rows.length ? rows.map((t) => el("label", { className: "check person-check" },
+      el("input", { type: "checkbox", checked: chosen.has(t.employeeID), onChange: (e) => { if (e.target.checked) chosen.add(t.employeeID); else chosen.delete(t.employeeID); count(); } }),
+      el("span", {}, displayName(t.name), el("span", { className: "muted small" }, t.campus ? `${t.campus} · ${t.employeeID}` : `Employee ${t.employeeID}`))))
+      : [el("p", { className: "muted" }, teachers.length ? "No matching teachers." : "Teachers appear here once your district's roster or observations are in Observation Hub.")]));
+    count();
+    const all = rows.length > 0 && rows.every((t) => chosen.has(t.employeeID));
+    many.hidden = !query || !rows.length;
+    many.textContent = `${all ? "Clear" : "Choose"} These ${rows.length.toLocaleString()}`;
+    many.onclick = () => { for (const t of rows) if (all) chosen.delete(t.employeeID); else chosen.add(t.employeeID); fill(); };
+  };
+  searchBox.addEventListener("input", fill);
+  only.addEventListener("change", fill);
+  fill();
+  const add = () => {
+    const id = typed.value.trim();
+    if (!id) return;
+    if (!known.has(id) && !others.includes(id)) others.unshift(id);
+    chosen.add(id);
+    typed.value = "";
+    fill();
+  };
+  return { chosen, node: el("div", {},
+    el("div", { className: "page-actions" }, searchBox, el("label", { className: "check" }, only, "Show Only Chosen"), many, el("span", { className: "spacer" }), total),
+    host,
+    el("div", { className: "page-actions" }, typed, el("button", { type: "button", className: "secondary", onClick: add }, "Add"),
+      el("span", { className: "muted small" }, "For a teacher who isn't in the district's data yet."))) };
+}
+
+/// Edit Caseload: these teachers and no others.
+function openCaseload(member, listing, context) {
+  const { chosen, node } = teacherChecklist(context, listing.roles.map((r) => r.employee_id));
+  const status = el("p", { className: "muted", role: "status" });
+  const { close } = dialog(`${roleTitles[listing.first.role]} Caseload · ${displayName(member.name)}`, node, status,
+    el("div", { className: "dialog-buttons" },
+      el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"),
+      el("button", { type: "button", onClick: async () => {
+        if (!chosen.size) { status.textContent = "Choose at least one teacher."; return; }
+        status.textContent = "Saving…";
+        const { error } = await context.supabase.rpc("save_caseload", { p_role: listing.first.id, p_teachers: [...chosen] });
+        if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+        close();
+        await context.reload();
+      } }, "Save")));
+}
+
+/// Removes a role, or a whole caseload (a hundred at a time, so the address isn't too long).
+async function removeRoles(context, listing) {
+  const ids = listing.roles.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await context.supabase.from(listing.first.pending ? "pending_roles" : "assignments").delete().in("id", ids.slice(i, i + 100));
+    if (error) return error;
+  }
+  return null;
 }
 
 // MARK: Dialogs
@@ -221,12 +396,14 @@ export function dialog(title, ...content) {
   return { node, close };
 }
 
-export function switchSelect(value, role, key, onChange) {
+/// `differs`: a caseload whose teachers were given different settings (from an uploaded list).
+export function switchSelect(value, role, key, onChange, differs = false) {
   const label = (on) => (on ? "On" : "Off");
-  const select = el("select", { "aria-label": roleSwitches.find((s) => s.key === key).title, onChange: () => onChange(select.value === "default" ? null : select.value === "on") },
-    el("option", { value: "default", selected: value == null }, `Role Default (${label(switchDefault(key, role))})`),
-    el("option", { value: "on", selected: value === true }, "On"),
-    el("option", { value: "off", selected: value === false }, "Off"));
+  const select = el("select", { "aria-label": roleSwitches.find((s) => s.key === key).title, onChange: () => select.value !== "differs" && onChange(select.value === "default" ? null : select.value === "on") },
+    differs ? el("option", { value: "differs", selected: true }, "Differs by Teacher") : null,
+    el("option", { value: "default", selected: value == null && !differs }, `Role Default (${label(switchDefault(key, role))})`),
+    el("option", { value: "on", selected: value === true && !differs }, "On"),
+    el("option", { value: "off", selected: value === false && !differs }, "Off"));
   return select;
 }
 
@@ -260,7 +437,7 @@ function openPerson(personID, context) {
   const observed = observedText(member.id);
   const emailPart = member.email
     ? el("div", {},
-      el("p", { className: "muted" }, `${member.email} · ${member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
+      el("p", { className: "muted" }, `${member.email} · ${usedText(member) ? `Last used ${usedText(member)}` : member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
       personStatus === "activate" ? el("div", {},
         el("p", { className: "muted small" }, "This email came from an export. Nothing opens for them until you activate them."),
         el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error) },
@@ -274,33 +451,43 @@ function openPerson(personID, context) {
         run(async () => (await context.supabase.rpc("merge_into_email", { p_person: member.id, p_email: email })).error);
       } }, "Save Email"));
 
-  const roleCard = (role) => {
+  const teacherNames = new Map(knownTeachers(context.data).map((t) => [t.employeeID, t.name]));
+  const caseloadNames = (listing) => {
+    const names = listing.roles.map((r) => (teacherNames.has(r.employee_id) ? displayName(teacherNames.get(r.employee_id)) : r.employee_id))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return names.length > 12 ? `${names.slice(0, 10).join("; ")}; and ${names.length - 10} more` : names.join("; ");
+  };
+  const roleCard = (listing) => {
+    const role = listing.first;
+    const place = listingPlace(listing);
     // Regional users are the super admins' to change; the district's admins see them.
     const locked = !context.isSuperAdmin && ["super_admin", "regional_user"].includes(role.role);
-    const switches = role.pending ? [] : locked ? applicableSwitches(role.role).map((s) => el("p", {}, `${s.title}: ${(role[s.key] ?? switchDefault(s.key, role.role)) ? "On" : "Off"}`)) : applicableSwitches(role.role).map((s) => el("label", { className: "entry-field" },
+    const switches = role.pending ? [] : locked ? applicableSwitches(role.role).map((s) => el("p", {}, `${s.title}: ${(role[s.key] ?? switchDefault(s.key, role.role)) ? "On" : "Off"}`)) : applicableSwitches(role.role, listing.isCaseload).map((s) => el("label", { className: "entry-field" },
       el("span", { title: s.explanation }, s.title),
       switchSelect(role[s.key], role.role, s.key, async (value) => {
         status.textContent = "Saving…";
-        const entry = { email: member.email, name: member.name, role: role.role,
+        const entries = listing.roles.map((role) => ({ email: member.email, name: member.name, role: role.role,
           ...(role.district_id ? { district_id: role.district_id } : role.esc_region != null ? { esc_region: role.esc_region } : { all_regions: true }),
-          ...(role.campus_id ? { campus_id: role.campus_id } : {}), ...(role.employee_id ? { employee_id: role.employee_id } : {}), [s.key]: value };
-        const { error } = await saveEntries(context.supabase, [entry]);
+          ...(role.campus_id ? { campus_id: role.campus_id } : {}), ...(role.employee_id ? { employee_id: role.employee_id } : {}), [s.key]: value }));
+        const { error } = await saveEntries(context.supabase, entries);
         status.textContent = error ? `Couldn't save: ${error.message}` : "Saved";
-        if (!error) role[s.key] = value;
-      })));
+        if (!error) for (const r of listing.roles) r[s.key] = value;
+      }, listing.roles.some((r) => (r[s.key] ?? null) !== (role[s.key] ?? null)))));
     return el("section", { className: "role-card" },
-      el("h4", {}, `${roleTitles[role.role]} · ${placeText(role)}${role.pending ? " (Waiting)" : ""}`),
+      el("h4", {}, `${roleTitles[role.role]} · ${place}${role.pending ? " (Waiting)" : ""}`),
       role.pending ? el("p", { className: "muted small" }, member.email
         ? "Starts when you activate them, with the role's default switches."
         : "Starts when they have an email, with the role's default switches.") : null,
+      listing.isCaseload ? el("p", {}, el("strong", {}, "Teachers: "), caseloadNames(listing)) : null,
       switches.length ? el("div", { className: "entry-grid" }, switches) : null,
+      listing.isCaseload && !role.pending ? el("button", { type: "button", className: "link", onClick: () => { close(); openCaseload(member, listing, context); } }, "Edit Caseload…") : null,
       coversCampuses(role) ? el("button", { type: "button", className: "link", onClick: () => { close(); openCovers(member, role, context); } }, "Change Covers…") : null,
       locked ? el("p", { className: "muted small" }, "Only Observation Hub's super admins change this role.") : null,
       role.role === "super_admin" || locked ? null : el("button", { type: "button", className: "link destructive", onClick: async () => {
         if (!confirm(role.pending
-          ? `Remove ${displayName(member.name)}'s waiting ${roleTitles[role.role]} role (${placeText(role)})?`
-          : `Remove ${displayName(member.name)}'s ${roleTitles[role.role]} role (${placeText(role)})? They lose what it gave them.`)) return;
-        run(async () => (await context.supabase.from(role.pending ? "pending_roles" : "assignments").delete().eq("id", role.id)).error);
+          ? `Remove ${displayName(member.name)}'s waiting ${roleTitles[role.role]} role (${place})?`
+          : `Remove ${displayName(member.name)}'s ${roleTitles[role.role]} role (${place})? They lose what it gave them.`)) return;
+        run(() => removeRoles(context, listing));
       } }, "Remove This Role…"));
   };
 
@@ -309,7 +496,7 @@ function openPerson(personID, context) {
     el("p", { className: "muted small" }, "Everything their roles give together. The role that gives more access wins, each switch within its own role's campus or teachers."),
     observed ? el("p", {}, el("strong", {}, "Observed At: "), observed) : null,
     emailPart,
-    ...active.map(roleCard), ...pending.map(roleCard), status,
+    ...roleListings(active).map(roleCard), ...roleListings(pending).map(roleCard), status,
     el("div", { className: "dialog-buttons" },
       member.email ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openRoleEditor(context, member); } }, "Add Role…") : null,
       el("button", { type: "button", className: "secondary", onClick: () => { close(); openSamePerson(member, context); } }, "Same Person As…"),
@@ -382,7 +569,7 @@ function openSamePerson(member, context) {
     const shown = others.filter((m) => !query || m.name.toLowerCase().includes(query) || m.email.includes(query));
     host.replaceChildren(shown.length
       ? table([{ title: "Name" }, { title: "Roles" }, { title: "Status" }], shown.map((m) => ({
-        cells: [displayName(m.name), m.roles.map((r) => `${roleTitles[r.role]} · ${placeText(r)}`).join("; "), statusTitles[statusOf(m)]],
+        cells: [displayName(m.name), listingTexts(m.roles), statusTitles[statusOf(m)]],
         onSelect: async () => {
           if (!confirm(`Merge ${displayName(member.name)} and ${displayName(m.name)}? Their roles, observations, feedback cycles, and messages become one person's, and future uploads with either spelling go to them. This can't be undone.`)) return;
           status.textContent = "Merging…";
@@ -451,9 +638,9 @@ const purposes = {
   regional_user: "An education service center: totals for chosen districts or a whole region, with teachers only when Teacher Data is on.",
   district_admin: "Runs the district: imports data, manages people, and changes every setting.",
   district_user: "Sees every campus's pages, read only.",
-  campus_user: "A principal or campus leader: their campus's pages and teachers (or one teacher's), and assigns follow-up.",
-  instructional_coach: "Their campus's (or one teacher's) observations and feedback cycles; takes follow-ups.",
-  observer: "Enters observations at their campus (or for one teacher) and sees their own.",
+  campus_user: "A principal or campus leader: their campus's pages and teachers (or a caseload of chosen teachers), and assigns follow-up.",
+  instructional_coach: "Their campus's (or their caseload's) observations and feedback cycles; takes follow-ups.",
+  observer: "Enters observations at their campus (or of chosen teachers) and sees their own.",
   teacher: "Their own released observations and feedback. Never their tier or private notes.",
 };
 
@@ -485,7 +672,7 @@ function openRolesGuide() {
 }
 
 /// Adds a person with a role, or another role for someone on the list: the role, what it
-/// covers (the whole district, a campus, or one teacher; for regional users this district or
+/// covers (the whole district, a campus, or a caseload of chosen teachers; for regional users this district or
 /// the whole region), and its switches. Teachers are chosen by name and campus.
 function openRoleEditor(context, member) {
   const email = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org" });
@@ -515,8 +702,13 @@ function openRoleEditor(context, member) {
   const coversField = el("label", { className: "entry-field" }, el("span", {}, "Covers"), covers);
   const regionalField = el("label", { className: "entry-field" }, el("span", {}, "Covers"), regionalCovers);
   const campusField = el("label", { className: "entry-field" }, el("span", {}, "Campus"), campus);
-  const employeeField = el("label", { className: "entry-field" }, el("span", {}, "Teacher"), employee, teacherList, chosenTeacher);
+  const employeeField = el("label", { className: "entry-field" }, el("span", {}, "Teacher (Their Employee ID)"), employee, teacherList, chosenTeacher);
   const status = el("p", { className: "muted", role: "status" });
+
+  // Chosen Teachers: one role for each, saved together.
+  const caseload = teacherChecklist(context);
+  const caseloadPart = el("div", { hidden: true }, el("h4", {}, "Teachers"), caseload.node,
+    el("p", { className: "muted small" }, "They see only these teachers. Pages about whole campuses (Campus Profile, Coverage, and the Leader Board) stay closed. Observers enter observations of them."));
 
   function refresh() {
     const r = role.value;
@@ -524,13 +716,14 @@ function openRoleEditor(context, member) {
       : ["campus_user", "observer", "instructional_coach"].includes(r) ? ["district", "campus", "teacher"] : ["district"];
     const current = covers.value;
     covers.replaceChildren(...choices.map((c) => el("option", { value: c, selected: c === current || (c === "campus" && !choices.includes(current)) },
-      { district: "Whole District", campus: "A Campus", teacher: "One Teacher" }[c])));
+      { district: "Whole District", campus: "A Campus", teacher: "Chosen Teachers" }[c])));
     coversField.hidden = choices.length <= 1;
     regionalField.hidden = r !== "regional_user";
     campusField.hidden = !(r === "teacher" || covers.value === "campus");
-    employeeField.hidden = !(r === "teacher" || covers.value === "teacher");
-    employeeField.querySelector("span").textContent = r === "teacher" ? "Teacher (Their Employee ID)" : "Teacher Covered";
-    switchHost.replaceChildren(...applicableSwitches(r).map((s) => el("label", { className: "entry-field" }, el("span", { title: s.explanation }, s.title),
+    employeeField.hidden = r !== "teacher";
+    const hasCaseload = !coversField.hidden && covers.value === "teacher";
+    caseloadPart.hidden = !hasCaseload;
+    switchHost.replaceChildren(...applicableSwitches(r, hasCaseload).map((s) => el("label", { className: "entry-field" }, el("span", { title: s.explanation }, s.title),
       switchSelect(settingsChosen[s.key], r, s.key, (value) => { settingsChosen[s.key] = value; }))));
   }
   role.addEventListener("change", refresh);
@@ -542,6 +735,7 @@ function openRoleEditor(context, member) {
     member ? null : el("div", { className: "entry-grid" }, field("Work Email", email), field("Name (Last, First)", name)),
     member ? null : el("p", { className: "muted" }, "They sign in with this email and a code. If someone else's district already uses this email, they keep their other roles."),
     el("div", { className: "entry-grid" }, field("Role", role), coversField, regionalField, campusField, employeeField),
+    caseloadPart,
     el("h4", {}, "Switches"), switchHost, status,
     el("div", { className: "dialog-buttons" },
       el("button", { type: "button", className: "secondary", onClick: () => close() }, "Cancel"),
@@ -554,14 +748,17 @@ function openRoleEditor(context, member) {
         if (!entry.name) { status.textContent = "Enter their name as Last, First."; return; }
         const r = role.value;
         if (r === "regional_user") applyRegionalCover(entry, regionalCovers.value);
-        if (r === "teacher" || covers.value === "teacher") {
+        const hasCaseload = !caseloadPart.hidden;
+        if (hasCaseload && !caseload.chosen.size) { status.textContent = "Choose at least one teacher."; return; }
+        if (r === "teacher") {
           if (!employee.value.trim()) { status.textContent = "Choose the teacher or enter the employee ID."; return; }
           entry.employee_id = employee.value.trim();
         }
         if ((r === "teacher" || covers.value === "campus") && campus.value) entry.campus_id = campus.value;
-        for (const s of applicableSwitches(r)) if (s.key in settingsChosen) entry[s.key] = settingsChosen[s.key];
+        for (const s of applicableSwitches(r, hasCaseload)) if (s.key in settingsChosen) entry[s.key] = settingsChosen[s.key];
         status.textContent = "Saving…";
-        const { error } = await saveEntries(context.supabase, [entry]);
+        const { error } = await saveEntries(context.supabase,
+          hasCaseload ? [...caseload.chosen].sort().map((id) => ({ ...entry, employee_id: id })) : [entry]);
         if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
         close();
         await context.reload();
@@ -630,7 +827,7 @@ function openUpload(context) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
   const { close } = dialog("Upload User List",
-    el("p", { className: "muted" }, "A CSV or Excel file with one row per person per role: Name (Last, First), Email, Role, Campus (TEA numbers or names; separate several with semicolons; All Elementary, All Middle, All High, or All also work), Employee ID for teachers, Teacher IDs to cover particular teachers, and Yes, No, or Default for each switch (a blank keeps what's set now)."),
+    el("p", { className: "muted" }, "A CSV or Excel file with one row per person per role: Name (Last, First), Email, Role, Campus (TEA numbers or names; separate several with semicolons; All Elementary, All Middle, All High, or All also work), Employee ID for teachers, Teacher IDs for a caseload of chosen teachers (separate several with semicolons), and Yes, No, or Default for each switch (a blank keeps what's set now)."),
     el("p", { className: "muted" }, "Saving adds and updates only: people not in the file keep their roles until you remove them. A row for someone waiting for an email gives them that email and starts their roles."),
     el("div", { className: "entry-top" }, input, el("span", { className: "spacer" }), el("button", { type: "button", className: "link", onClick: template }, "Download Template…")),
     result, status,

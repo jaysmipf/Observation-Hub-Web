@@ -27,14 +27,21 @@ export function roleAccess(assignments, teaNumber, region) {
   // The pages with a switch of their own: any role here that covers teachers by name and has it on.
   const readers = here.filter((a) => ["district_user", "campus_user", "instructional_coach"].includes(a.role) || (a.role === "regional_user" && a.teacher_data === true));
   const opens = (key) => isAdmin || readers.some((a) => allows(a, key));
+  // A caseload alone (chosen teachers) doesn't open the Leader Board, which ranks campuses.
+  const campusReaders = readers.filter((a) => !a.employee_id);
+  const campusRoles = here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role));
+  const caseloadTeacherIDs = [...new Set(campusRoles.map((a) => a.employee_id).filter(Boolean))];
+  // Teachers only through a caseload: pages about whole campuses stay closed.
+  const seesOnlyCaseload = !seesWholeDistrict && campusRoles.length > 0 && campusRoles.every((a) => a.employee_id);
   // Every campus's Leader Board numbers (admins always); otherwise only their own campuses'.
-  const seesLeaderBoardNumbers = isAdmin || here.some((a) => ["district_user", "campus_user", "instructional_coach"].includes(a.role)
+  const seesLeaderBoardNumbers = isAdmin || campusReaders.some((a) => a.role !== "regional_user"
     && allows(a, "leader_board")
     && (a.leader_board_numbers ?? leaderBoardNumbersByDefault.has(a.role)));
   const ownCampuses = [...new Set(here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role) && a.campuses?.name).map((a) => a.campuses.name))];
   return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
     teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses,
-    seesLeaderBoard: opens("leader_board"), seesTeacherGrowth: opens("teacher_growth"), seesObserverCalibration: opens("observer_calibration") });
+    caseloadTeacherIDs, seesOnlyCaseload,
+    seesLeaderBoard: isAdmin || campusReaders.some((a) => allows(a, "leader_board")), seesTeacherGrowth: opens("teacher_growth"), seesObserverCalibration: opens("observer_calibration") });
 }
 
 /// The values worked out from the others.
@@ -63,8 +70,19 @@ export function combinedAccess(accesses) {
     seesTotalsOnly: every("seesTotalsOnly"), seesLeaderBoardNumbers: every("seesLeaderBoardNumbers"),
     seesLeaderBoard: any("seesLeaderBoard"), seesTeacherGrowth: any("seesTeacherGrowth"), seesObserverCalibration: any("seesObserverCalibration") };
   result.teacherEmployeeIDs = [...new Set(accesses.flatMap((access) => access.teacherEmployeeIDs ?? []))];
+  result.caseloadTeacherIDs = [...new Set(accesses.flatMap((access) => access.caseloadTeacherIDs ?? []))];
+  result.seesOnlyCaseload = !result.seesWholeDistrict && accesses.some((access) => access.seesOnlyCaseload)
+    && accesses.every((access) => access.seesOnlyCaseload || !access.seesCampuses);
   result.ownCampuses = [...new Set(accesses.flatMap((access) => access.ownCampuses ?? []))];
   return finish(result);
+}
+
+/// "Your Caseload (8 Teachers)" for someone whose numbers are only their caseload's (the app's DataFreshnessLine).
+export function caseloadText(access) {
+  if (!access?.seesOnlyCaseload) return "";
+  const count = access.caseloadTeacherIDs.length;
+  const text = `Your Caseload (${count.toLocaleString()} ${count === 1 ? "Teacher" : "Teachers"})`;
+  return access.isObserver ? `${text} and Your Observations` : text;
 }
 
 const dashboards = new Set(["glance", "trends", "lookFors", "dataTable", "documentStatus", "actionSteps", "feedbackCycles",
@@ -94,7 +112,7 @@ export function pageAllowed(key, access) {
   if (key === "teacherGrowth") return access.seesTeacherGrowth;
   if (key === "observerCalibration") return access.seesObserverCalibration;
   if (key === "leaderBoard") return access.seesLeaderBoard;
-  if (["campusProfile", "coverage"].includes(key)) return access.seesWholeDistrict || access.seesCampuses;
+  if (["campusProfile", "coverage"].includes(key)) return access.seesWholeDistrict || (access.seesCampuses && !access.seesOnlyCaseload);
   if (dashboards.has(key)) return access.hasRole && !access.isTeacherOnly;
   return false;
 }
@@ -140,9 +158,18 @@ function readScope(r) {
   return null;
 }
 
+/// Covers chosen teachers instead of campuses.
+const isCaseload = (r) => r.role !== "teacher" && !!r.employee_id;
+/// "Teacher T7" for one teacher, else "Caseload (8 Teachers)".
+function caseload(roles) {
+  const teachers = unique(roles.filter(isCaseload).map((r) => `Teacher ${r.employee_id}`));
+  return teachers.length > 1 ? [`Caseload (${teachers.length.toLocaleString()} Teachers)`] : teachers;
+}
+
 function scopes(roles) {
-  const all = roles.map(readScope).filter(Boolean);
-  return all.includes("Whole District") ? ["Whole District"] : unique(all).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const reading = roles.filter((r) => readScope(r));
+  if (reading.some((r) => readScope(r) === "Whole District")) return ["Whole District"];
+  return unique(reading.filter((r) => !isCaseload(r)).map(readScope)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).concat(caseload(reading));
 }
 
 function overrideNote(key, relevant, on, isAdmin) {
@@ -185,13 +212,14 @@ export function effectiveAccess(roles) {
   }
 
   // The Leader Board, unless it's off on every role that would open it.
-  const boardOn = readers.filter((r) => allows(r, "leader_board"));
+  // A caseload doesn't open it.
+  const boardOn = readers.filter((r) => !isCaseload(r) && allows(r, "leader_board"));
   const seesBoard = isAdmin || boardOn.length > 0;
   if (readers.length) lines.push({ title: switchTitles.leader_board, value: seesBoard ? "Shown" : "Hidden",
     source: named(isAdmin ? adminRoles : seesBoard ? boardOn : readers),
-    note: overrideNote("leader_board", readers.filter((r) => hasSwitch(r.role, "leader_board")), boardOn, isAdmin) });
+    note: overrideNote("leader_board", readers.filter((r) => !isCaseload(r) && hasSwitch(r.role, "leader_board")), boardOn, isAdmin) });
 
-  const boardRoles = roles.filter((r) => ["district_user", "campus_user", "instructional_coach"].includes(r.role) && allows(r, "leader_board"));
+  const boardRoles = roles.filter((r) => ["district_user", "campus_user", "instructional_coach"].includes(r.role) && !isCaseload(r) && allows(r, "leader_board"));
   const numbersOn = boardRoles.filter((r) => allows(r, "leader_board_numbers"));
   const campusRoles = roles.filter((r) => ["campus_user", "instructional_coach"].includes(r.role));
   const ownCampuses = unique(campusRoles.map((r) => r.campuses?.name).filter(Boolean)).sort();
@@ -224,7 +252,7 @@ export function effectiveAccess(roles) {
   }
 
   if (isObserver) {
-    const places = observerRoles.map((r) => (r.employee_id ? `Teacher ${r.employee_id}` : r.campuses?.name ?? "Whole District"));
+    const places = observerRoles.filter((r) => !isCaseload(r)).map((r) => r.campuses?.name ?? "Whole District").concat(caseload(observerRoles));
     const value = roles.some((r) => r.role === "super_admin") || places.includes("Whole District") ? "Whole District" : joinList(places);
     lines.push({ title: "Enters Observations", value, source: named(roles.filter((r) => ["super_admin", "observer"].includes(r.role))) });
   }
