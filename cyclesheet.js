@@ -222,27 +222,176 @@ export function certainTeacherID(record, matched, known) {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
+/// Every teacher in the district's data, by last name. `campus` gives a campus its current name.
+function districtTeachers(data, campus = (name) => name) {
+  const person = (o) => ({ employeeID: o?.employeeID, last: o?.staffLastName, first: o?.staffFirstName, campus: campus(o?.school ?? "") });
+  return knownTeachers([
+    ...data.observations.map((o) => person(o.raw)), ...data.ttess.map((e) => person(e.rawEvaluation?.details)),
+    ...(data.settings.roster ?? []).map((entry) => { const [last, first] = nameParts(entry.name ?? ""); return { employeeID: entry.employeeID, last, first, campus: campus(entry.campus ?? "") }; }),
+  ]);
+}
+
+const aliasKey = (campus, teacher) => `${campus}|${text(teacher).trim().toLowerCase()}`;
+const shownObserver = (settings, name) => settings.observerAliases?.[text(name).trim().toLowerCase()] ?? displayName(name);
+
 /// The rows the database takes, the same as the app's (ExportUpload), and each one's date.
 export async function sheetRows(records, { district, data, campuses }) {
   const settings = data.settings;
   const campusIDs = new Map(campuses.map((c) => [c.name, c.id]));
-  const person = (o) => ({ employeeID: o?.employeeID, last: o?.staffLastName, first: o?.staffFirstName, campus: o?.school });
-  const known = knownTeachers([
-    ...data.observations.map((o) => person(o.raw)), ...data.ttess.map((e) => person(e.rawEvaluation?.details)),
-    ...(settings.roster ?? []).map((entry) => { const [last, first] = nameParts(entry.name ?? ""); return { employeeID: entry.employeeID, last, first, campus: entry.campus }; }),
-  ]);
+  const known = districtTeachers(data);
   const ids = await externalIDs(records);
   return Promise.all(records.map(async (record, index) => {
     const id = await rowID("cycle", district.id, ids[index]);
-    const matched = settings.teacherAliases?.[`${record.campus}|${record.teacher.trim().toLowerCase()}`];
+    const matched = settings.teacherAliases?.[aliasKey(record.campus, record.teacher)];
     return {
       id, external_id: ids[index], campus_id: campusIDs.get(record.campus) ?? null, teacher_employee_id: certainTeacherID(record, matched, known),
-      observer: settings.observerAliases?.[record.observer.trim().toLowerCase()] ?? displayName(record.observer),
+      observer: shownObserver(settings, record.observer),
       observed_on: day(record.observationDate) || null,
       // IDs in capitals, as the app writes them, so a row either one uploaded reads as unchanged.
       payload: { ...record, id: id.toUpperCase(), notes: "" }, notes: record.notes,
     };
   }));
+}
+
+// MARK: Data Quality (the app's DataQualityView, FeedbackTeacherMatching, FeedbackObserverMatching)
+
+const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+/// Each record missing a needed field: "Lee, Pat · Sample HS · Oct 2, 2026 — Missing action step".
+export function missingInformation(records, settings) {
+  return records.flatMap((r) => {
+    const missing = [[r.observationDate == null, "observation date"], [isBlank(r.observer), "observer"], [isBlank(r.teacher), "teacher"],
+      [isBlank(r.campus), "campus"], [isBlank(r.actionStep), "action step"]].filter(([is]) => is).map(([, name]) => name);
+    if (!missing.length) return [];
+    const matched = settings.teacherAliases?.[aliasKey(r.campus, r.teacher)];
+    const described = [isBlank(r.teacher) ? "No teacher" : displayName(matched ?? r.teacher), isBlank(r.campus) ? "No campus" : r.campus,
+      isBlank(r.observer) ? null : shownObserver(settings, r.observer), r.observationDate == null ? null : displayDate(new Date(r.observationDate * 1000))];
+    const list = missing.length < 3 ? missing.join(" and ") : `${missing.slice(0, -1).join(", ")}, and ${missing.at(-1)}`;
+    return [`${described.filter(Boolean).join(" · ")} — Missing ${list}`];
+  }).sort(byName);
+}
+
+/// Sheet teachers whose name doesn't clearly mean one teacher at the campus, and aren't matched:
+/// that teacher can't see those cycles.
+export function uncertainTeachers(records, data) {
+  const known = districtTeachers(data);
+  const found = new Map();
+  for (const r of records) {
+    const key = aliasKey(r.campus, r.teacher);
+    if (isBlank(r.teacher) || data.settings.teacherAliases?.[key] || certainTeacherID(r, null, known)) continue;
+    const item = found.get(key) ?? { key, campus: r.campus, name: r.teacher.trim(), count: 0 };
+    item.count += 1;
+    found.set(key, item);
+  }
+  return [...found.values()].sort((a, b) => byName(a.campus, b.campus) || byName(a.name, b.name));
+}
+
+/// Teachers' names as imported ("Last, First") by campus: observed, evaluated, and rostered.
+export function teachersByCampus(data) {
+  const names = new Map();
+  const add = (campus, name) => { if (!names.has(campus)) names.set(campus, new Set()); names.get(campus).add(name); };
+  for (const o of [...data.observations.map((x) => x.raw), ...data.ttess.map((e) => e.rawEvaluation?.details)]) {
+    if (o) add(o.school ?? "", [o.staffLastName, o.staffFirstName].filter(Boolean).join(", "));
+  }
+  for (const entry of data.settings.roster ?? []) if (entry.employeeID && (entry.name ?? "").includes(",")) add(entry.campus, entry.name);
+  return new Map([...names].map(([campus, set]) => [campus, [...set].filter(Boolean).sort(byName)]));
+}
+
+/// 1 − edit distance ÷ the longer length (the app's TextSimilarity.ratio).
+export function similarity(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let previous = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const current = [i];
+    for (let j = 1; j <= n; j++) current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    previous = current;
+  }
+  return 1 - previous[n] / Math.max(m, n);
+}
+
+/// The teacher whose name is closest to the sheet's, when it's close enough.
+export function suggestedTeacher(name, teachers) {
+  const plain = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  let last, first;
+  if (name.includes(",")) {
+    [last, first] = [name.slice(0, name.indexOf(",")), name.slice(name.indexOf(",") + 1)].map(plain);
+    first = first.split(" ").filter(Boolean)[0] ?? null;
+  } else {
+    const words = plain(name).split(" ").filter(Boolean);
+    last = words.at(-1) ?? "";
+    first = words.length > 1 ? words[0] : null;
+  }
+  let best = null;
+  for (const teacher of teachers) {
+    const [theirLast, theirFirst = ""] = teacher.split(",").map((part) => part.trim().toLowerCase());
+    let score = similarity(last, theirLast);
+    if (first) score = score * 0.7 + similarity(first, theirFirst.slice(0, first.length)) * 0.3;
+    if (!best || score >= best.score) best = { teacher, score };
+  }
+  return best && best.score >= 0.7 ? best.teacher : null;
+}
+
+/// Sheet observers who match no observer in the data, with where each appears.
+export function unmatchedObservers(records, data) {
+  const known = new Set(districtObservers(data).map((n) => n.toLowerCase()));
+  const found = new Map();
+  for (const r of records) {
+    const name = text(r.observer).trim();
+    if (!name || known.has(shownObserver(data.settings, name).toLowerCase())) continue;
+    const item = found.get(name) ?? { name, count: 0, campuses: new Map() };
+    item.count += 1;
+    if (r.campus) item.campuses.set(r.campus, (item.campuses.get(r.campus) ?? 0) + 1);
+    found.set(name, item);
+  }
+  return [...found.values()].map((item) => ({ ...item, campuses: [...item.campuses].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map(([campus]) => campus) }))
+    .sort((a, b) => byName(a.name, b.name));
+}
+export const districtObservers = (data) => [...new Set([...data.observations, ...data.ttess].map((o) => o.observer).filter(Boolean))].sort(byName);
+
+/// "Jordan Ellis" → "Ellis, Jordan", or a single last name (at the name's campuses first).
+export function suggestedObserver(name, observers, local = []) {
+  const parts = name.split(" ").filter(Boolean);
+  if (parts.length >= 2 && !name.includes(",")) {
+    const flipped = `${parts.at(-1)}, ${parts.slice(0, -1).join(" ")}`.toLowerCase();
+    const match = observers.find((o) => o.toLowerCase() === flipped);
+    if (match) return match;
+  }
+  const last = name.split(",")[0].trim().toLowerCase();
+  const byLast = observers.filter((o) => o.toLowerCase().startsWith(`${last},`));
+  if (byLast.length === 1) return byLast[0];
+  const near = byLast.filter((o) => local.includes(o));
+  return near.length === 1 ? near[0] : null;
+}
+
+/// Each uploaded cycle's campus, teacher, and observer as `settings` match them now (the app's
+/// CycleSheet.matches), for `rematch_uploaded_cycles`.
+export function cycleMatches(records, { data, settings, campuses, campus }) {
+  const campusIDs = new Map(campuses.map((c) => [c.name, c.id]));
+  const named = (name) => (name ? campus(name)?.name ?? name : "");
+  const known = districtTeachers(data, named);
+  return records.map((r) => {
+    const written = r.campusWrittenAs ?? r.campus;
+    const record = { ...r, campus: named(written) };
+    // A match made under the campus's earlier name still counts.
+    const matched = settings.teacherAliases?.[aliasKey(record.campus, r.teacher)] ?? settings.teacherAliases?.[aliasKey(r.campus, r.teacher)];
+    return { id: r.id, campus_id: campusIDs.get(record.campus) ?? null, campus: record.campus, campus_written_as: record.campus === written ? null : written,
+      teacher_employee_id: certainTeacherID(record, matched, known), observer: shownObserver(settings, r.observer) };
+  });
+}
+
+/// Sends the cycles' matches after one changed, so the right people see them at once. Returns an
+/// error, or null.
+export async function rematchCycles({ supabase, district, data, settings }) {
+  const { data: campuses, error } = await supabase.from("campuses").select("id, name, tea_number").eq("district_id", district.id);
+  if (error) return error;
+  const rows = cycleMatches(data.cycles, { data, settings, campuses: campuses ?? [], campus: campusMatcher(campuses ?? [], settings.campusMatches ?? {}) });
+  for (let start = 0; start < rows.length; start += batchSize) {
+    const { error: failed } = await supabase.rpc("rematch_uploaded_cycles", { p_district: district.id, p_rows: rows.slice(start, start + batchSize) });
+    if (failed) return failed;
+  }
+  return null;
 }
 
 // MARK: Saved matches
@@ -409,7 +558,7 @@ export function cycleSheetCard({ supabase, district, data, changed }) {
 
   return el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Feedback Cycles"),
-      info("The district's feedback cycle tracker sheet, as a CSV or Excel file. Match its columns the first time. Each upload adds new cycles, updates ones that changed, and removes ones no longer in the sheet (a large number waits for you to confirm). Cycles from school years the sheet doesn't have stay. The sheet's notes are seen only by the district's admins. After matching names or campuses in the app's Data Quality, upload the sheet again so those teachers and observers see their cycles.")),
+      info("The district's feedback cycle tracker sheet, as a CSV or Excel file. Match its columns the first time. Each upload adds new cycles, updates ones that changed, and removes ones no longer in the sheet (a large number waits for you to confirm). Cycles from school years the sheet doesn't have stay. The sheet's notes are seen only by the district's admins. For a name that isn't certain, match it on Data Quality, and that teacher or observer sees the cycles.")),
     el("p", { className: "muted" }, data.cycles.length ? plural(data.cycles.length, "feedback cycle") : "No feedback cycles uploaded yet"),
     el("div", { className: "settings-add" }, input, el("button", { type: "button", className: "secondary", onClick: () => { editing = false; input.click(); } }, "Upload Tracker Sheet…")),
     preview, saved);

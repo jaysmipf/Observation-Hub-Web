@@ -4,8 +4,9 @@
 // setting (save_district_settings) and then rewrites the affected observations and T-TESS
 // evaluations itself (merge_observation_upload / merge_ttess_upload, which leave unchanged rows
 // alone), so every page and every device shows the correction at once, not only after an admin's
-// app syncs. Feedback cycle tracker checks are left out (Observation Hub districts have no tracker
-// sheets).
+// app syncs. A district whose feedback cycles are Uploaded also gets the tracker sheet's checks:
+// missing information, and teachers and observers whose names aren't certain (`teacherAliases`,
+// `observerAliases`); matching one updates who sees its cycles (rematch_uploaded_cycles, 0053).
 
 import { el, displayDate, card, info } from "./ui.js";
 import { displayName } from "./names.js";
@@ -15,25 +16,15 @@ import { normalize } from "./actionsteps.js";
 import { correctObservation, campusMatcher } from "./exportreader.js";
 import { comparable } from "./userlist.js";
 import { hasNoScores } from "./data.js";
+import { uploadsCycles } from "./remote.js";
+import {
+  similarity, missingInformation, uncertainTeachers, teachersByCampus, suggestedTeacher, unmatchedObservers, districtObservers, suggestedObserver, rematchCycles,
+} from "./cyclesheet.js";
 
 const bands = ["Elementary School", "Intermediate School", "Middle School", "Junior High School", "High School", "Other"];
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 const guideKeys = new Map(guideSteps.map(([name, category]) => [normalize(name), { name, category }]));
 const dateText = (seconds) => (seconds ? displayDate(new Date(seconds * 1000)) : "No date");
-
-/// 1 − edit distance ÷ the longer length (the app's TextSimilarity.ratio).
-export function similarity(a, b) {
-  if (a === b) return 1;
-  const m = a.length, n = b.length;
-  if (!m || !n) return 0;
-  let previous = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const current = [i];
-    for (let j = 1; j <= n; j++) current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    previous = current;
-  }
-  return 1 - previous[n] / Math.max(m, n);
-}
 
 /// The guide step closest to a written one, when it's close enough to be a misspelling (≥ 0.75).
 export function suggestedStep(key) {
@@ -57,6 +48,7 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
   const raw = data.settings.copies?.[0] ?? {};
   const observations = data.observations.filter((o) => !o.entry || o.entry.status !== "draft");
   const evaluations = data.ttess;
+  const uploadedCycles = uploadsCycles(district) ? data.cycles : [];
 
   /// Saves one setting (fresh read, only that key), then rewrites what it changes.
   async function saveSetting(key, change, rewrite) {
@@ -67,10 +59,16 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
     const next = change(structuredClone(current[key] ?? null));
     const { error } = await supabase.rpc("save_district_settings", { p_district: district.id, p_set: { [key]: next }, p_remove: [] });
     if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
+    const settings = { ...current, [key]: next };
     if (rewrite) {
       status.textContent = "Updating the observations…";
-      const failure = await rewrite({ ...current, [key]: next });
+      const failure = await rewrite(settings);
       if (failure) { status.textContent = `Saved, but couldn't update every observation: ${failure.message ?? failure}`; return; }
+    }
+    if (uploadedCycles.length && ["campusMatches", "teacherAliases", "observerAliases"].includes(key)) {
+      status.textContent = "Updating the feedback cycles…";
+      const failure = await rematchCycles({ supabase, district, data, settings });
+      if (failure) { status.textContent = `Saved, but couldn't update every feedback cycle: ${failure.message ?? failure}. An admin's app finishes it at its next sync.`; return; }
     }
     status.textContent = sample ? "Saved in this browser." : "Saved. Every page and device shows the change.";
     await changed();
@@ -130,6 +128,21 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
   add("T-TESS", "T-TESS Evaluations With No Ratings", "No dimension is rated. They're left out of every page while Hide Unscored is on (Settings).",
     sorted(evaluations.filter((e) => !Object.values(e.ratings ?? {}).some((v) => v >= 1 && v <= 5)).map((e) => `${e.teacher} · ${e.observer}`)));
 
+  // The tracker sheet's names were typed by hand; cycles made from observations have the observation's own.
+  if (uploadedCycles.length) {
+    add("Feedback Cycles", "Feedback Cycle Records Missing Information", "These rows in the feedback cycle sheet are missing an observation date, observer, teacher, campus, or action step. Without them a record can't be matched, filtered, or given a status (no observation date shows as Observation Date Blank). Fill them in the sheet and upload it again.",
+      missingInformation(uploadedCycles, data.settings));
+    const teachers = uncertainTeachers(uploadedCycles, data);
+    add("Feedback Cycles", "Feedback Cycle Records Without a Teacher", "The teacher's name in the feedback cycle sheet doesn't clearly mean one teacher at that campus (a last name alone, a misspelling, or two teachers with the name), so that teacher can't see it. Match each name to a teacher, or fix it in the sheet (Last, First) and upload it again.",
+      teachers.map((t) => `${displayName(t.name)} · ${t.campus || "No campus"}`), teachers.length ? teacherTool(teachers) : null);
+    const observers = unmatchedObservers(uploadedCycles, data);
+    add("Feedback Cycles", "Feedback Cycle Observers Not Matched", "These observer names in the feedback cycle sheet don't match an observer in the observation data, so those observers may not see their cycles. Match them here.",
+      observers.map((o) => o.name), observers.length ? observerTool(observers) : null);
+    const matched = [...Object.entries(data.settings.teacherAliases ?? {}).map(([key, to]) => ["teacherAliases", key, to]),
+      ...Object.entries(data.settings.observerAliases ?? {}).map(([key, to]) => ["observerAliases", key, to])];
+    if (matched.length) checks.push({ group: "Feedback Cycles", title: "Names Already Matched", matched: true, items: [], advice: "", tool: matchedTool(matched) });
+  }
+
   // Campuses in the Other grade band.
   const campusNames = sorted([...observations, ...evaluations].map((o) => o.school).filter(Boolean));
   const otherBand = campusNames.filter((c) => gradeBand(c, data.settings) === "Other");
@@ -183,6 +196,55 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
     }));
   }
 
+  function cycleCount(n) { return `${n.toLocaleString()} feedback cycle${n === 1 ? "" : "s"}`; }
+  function options(names, chosen = null) { return names.map((name) => el("option", { value: name, selected: name === chosen }, displayName(name))); }
+
+  function teacherTool(list) {
+    const byCampus = teachersByCampus(data);
+    return el("div", { className: "dq-tool" }, list.map((t) => {
+      const local = byCampus.get(t.campus) ?? [];
+      const choices = local.length ? local : sorted([...byCampus.values()].flat());
+      const suggestion = suggestedTeacher(t.name, choices);
+      const select = el("select", { "aria-label": `Teacher for ${t.name}` }, el("option", { value: "" }, "Choose the teacher…"), options(choices, suggestion));
+      return el("div", { className: "dq-row" },
+        el("span", {}, el("strong", {}, displayName(t.name)), el("span", { className: "muted small block" }, `${t.campus || "No campus"} · ${cycleCount(t.count)}${suggestion ? " · suggested match selected" : ""}`)),
+        select,
+        el("button", { type: "button", className: "secondary", onClick: () => {
+          if (!select.value) { alert("Choose the teacher it means."); return; }
+          saveSetting("teacherAliases", (map) => ({ ...(map ?? {}), [t.key]: select.value }));
+        } }, "Match"));
+    }));
+  }
+
+  function observerTool(list) {
+    const all = districtObservers(data);
+    return el("div", { className: "dq-tool" }, list.map((o) => {
+      const local = sorted([...observations, ...evaluations].filter((x) => o.campuses.includes(x.school) && x.observer).map((x) => x.observer));
+      const suggestion = suggestedObserver(o.name, all, local);
+      const select = el("select", { "aria-label": `Observer for ${o.name}` }, el("option", { value: "" }, "Choose the observer…"),
+        local.length ? [el("optgroup", { label: "At These Campuses" }, options(local, suggestion)), el("optgroup", { label: "All Observers" }, options(all, local.includes(suggestion) ? null : suggestion))]
+          : options(all, suggestion));
+      return el("div", { className: "dq-row" },
+        el("span", {}, el("strong", {}, o.name), el("span", { className: "muted small block" }, `${o.campuses.join(", ") || "No campus"} · ${cycleCount(o.count)}${suggestion ? " · suggested match selected" : ""}`)),
+        select,
+        el("button", { type: "button", className: "secondary", onClick: () => {
+          if (!select.value) { alert("Choose the observer it means."); return; }
+          saveSetting("observerAliases", (map) => ({ ...(map ?? {}), [o.name.toLowerCase()]: select.value }));
+        } }, "Match"));
+    }));
+  }
+
+  function matchedTool(list) {
+    return el("div", { className: "dq-tool" }, list.map(([setting, key, to]) => {
+      const name = setting === "teacherAliases" ? key.slice(key.indexOf("|") + 1) : key;
+      const campus = setting === "teacherAliases" ? key.slice(0, key.indexOf("|")) : "Observer";
+      return el("div", { className: "dq-row" },
+        el("span", {}, el("strong", {}, displayName(name)), el("span", { className: "muted small block" }, campus || "No campus")), el("span", {}, displayName(to)),
+        el("button", { type: "button", className: "secondary", "aria-label": `Clear the match for ${displayName(name)}`, onClick: () =>
+          saveSetting(setting, (map) => { const { [key]: _, ...rest } = map ?? {}; return rest; }) }, "Clear"));
+    }));
+  }
+
   function bandTool(list) {
     return el("div", { className: "dq-tool" }, list.map((campus) => {
       const select = el("select", { "aria-label": `Grade band for ${campus}` },
@@ -212,6 +274,7 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
     for (const o of observations) note(o.school, o.raw?.schoolWrittenAs, o.id, false);
     for (const e of evaluations) note(e.school, null, e.id, true);
     for (const r of data.settings.roster) note(r.campus, r.campusWrittenAs, null, false);
+    for (const r of uploadedCycles) note(r.campus, r.campusWrittenAs, null, false);
     const names = [...counts.keys()].sort(byName);
     campusCheck.items = names.map((n) => `${n} · ${counts.get(n) === 1 ? "1 record" : `${counts.get(n)} records`}`);
     campusCheck.tool = names.length ? el("div", { className: "dq-tool" }, names.map((name) => {
@@ -232,6 +295,12 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
               const choices = { ...(settings.campusChoices ?? {}), [number]: true };
               await supabase.rpc("save_district_settings", { p_district: district.id, p_set: { campusChoices: choices }, p_remove: [] });
             }
+            // Teachers matched under the campus's written name follow it (the app's renameCampusSettings).
+            const aliases = settings.teacherAliases ?? {};
+            if (chosen && Object.keys(aliases).some((key) => key.startsWith(`${name}|`))) {
+              settings.teacherAliases = Object.fromEntries(Object.entries(aliases).map(([key, to]) => [key.startsWith(`${name}|`) ? `${chosen.name}${key.slice(name.length)}` : key, to]));
+              await supabase.rpc("save_district_settings", { p_district: district.id, p_set: { teacherAliases: settings.teacherAliases }, p_remove: [] });
+            }
             return rewriteRows(settings, (ids.get(name) ?? []).filter(Boolean), ttessIDs.get(name) ?? []);
           });
         } }, "Match"));
@@ -242,21 +311,21 @@ export function dataQualityPage({ supabase, district, data, changed, sample = fa
   // MARK: Drawing
 
   function draw() {
-    const groups = ["Observations", "T-TESS", "Campuses and People"];
+    const groups = ["Observations", "T-TESS", ...(uploadedCycles.length ? ["Feedback Cycles"] : []), "Campuses and People"];
     list.replaceChildren(...groups.map((group) => {
       const inGroup = checks.filter((c) => c.group === group && c.items != null);
       return el("section", { className: "card" }, el("h3", {}, group),
-        inGroup.map((c) => el("details", { className: "dq-check", open: c.items.length > 0 && c.items.length <= 10 },
+        inGroup.map((c) => (c.matched ? el("details", { className: "dq-check" }, el("summary", {}, el("span", {}, c.title)), c.tool) : el("details", { className: "dq-check", open: c.items.length > 0 && c.items.length <= 10 },
           el("summary", {}, el("span", {}, c.title), el("span", { className: c.items.length ? "dq-count warn" : "dq-count ok" }, c.items.length ? c.items.length.toLocaleString() : "✓")),
           c.items.length ? el("div", {}, el("p", { className: "muted" }, c.advice),
             c.tool ?? el("ul", { className: "dq-items" }, c.items.slice(0, 200).map((i) => el("li", {}, i)), c.items.length > 200 ? el("li", { className: "muted" }, `…and ${c.items.length - 200} more`) : null))
-            : el("p", { className: "muted" }, "Nothing to fix."))));
+            : el("p", { className: "muted" }, "Nothing to fix.")))));
     }));
   }
   const total = () => checks.reduce((n, c) => n + (c.items?.length ?? 0), 0);
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Data Quality"),
-      info("Checks on the district's data, each with what to do. Matching a misspelled action step or campus, or choosing a grade band, saves the district's setting and updates every observation it touches.")),
+      info("Checks on the district's data, each with what to do. Matching a misspelled action step, campus, or feedback cycle name, or choosing a grade band, saves the district's setting and updates every record it touches.")),
     el("p", { className: "muted" }, `Checks with something to look at are open. ${sample ? "In the sample, fixes stay in this browser." : ""}`)), status, list);
   draw();
   return page;

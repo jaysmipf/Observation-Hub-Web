@@ -451,7 +451,7 @@ export function activitySentence(group) {
   const what = settings ? (group.table_name === "district_admin_settings" ? "admin settings" : "settings")
     : `${group.entries.toLocaleString()} ${group.entries === 1 ? one : many}`;
   const reason = String(group.reason ?? "");
-  const why = reason.startsWith("upload:") ? "in an upload" : reason.startsWith("undo:") ? "undoing an upload"
+  const why = reason.startsWith("upload:") ? "in an upload" : reason.startsWith("undo:") ? "undoing an upload" : reason === "matching" ? "by matching names"
     : reason === "restore_deleted" ? "from Recently Deleted" : null;
   return [who, activityVerbs[group.action] ?? group.action, what, why].filter(Boolean).join(" ");
 }

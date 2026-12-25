@@ -27,7 +27,11 @@ const addedPageFilters = new Set();
 let listSearch = "";
 let openOnly = false;
 
-export const statuses = ["In Progress", "Feedback Delayed", "Assigned", "Follow-Up Delayed", "Complete"].map((key) => ({ key }));
+export const statuses = ["In Progress", "Feedback Delayed", "Assigned", "Follow-Up Delayed", "Complete", "Observation Date Blank"].map((key) => ({ key }));
+
+/// The statuses a chart or legend shows: Observation Date Blank only when a cycle has it (only a
+/// tracker sheet's rows usually can). The app's CoachingStatus.shown(in:).
+const shownStatuses = (counts) => statuses.filter((s) => s.key !== "Observation Date Blank" || counts[s.key]);
 
 /// What a status means, with the district's timing (the app's CoachingStatus.explanation). In All
 /// Districts whose districts differ, "the school days the district allows" stands in for the number.
@@ -39,6 +43,7 @@ export function statusHelp(key, timing = sharedCycleTiming()) {
     case "Feedback Delayed": return `No feedback ${feedback}`;
     case "Assigned": return `Feedback given; the follow-up is due ${followUp}`;
     case "Follow-Up Delayed": return `No follow-up ${followUp}`;
+    case "Observation Date Blank": return "No observation date, so nothing can be counted";
     default: return "Feedback given and followed up";
   }
 }
@@ -95,9 +100,9 @@ export function cycleRecord(raw, settings) {
 /// the same after the feedback; otherwise Assigned (feedback given) or In Progress.
 export function cycleStatus(record, allHolidays, today = new Date()) {
   const holidays = holidaysFor(record.campus, allHolidays);
+  // The sheet's formula looks at the date first: without one nothing else can be counted.
+  if (!record.observationDate) return "Observation Date Blank";
   if (record.followUpDate) return "Complete";
-  // Cycles are made from observations, so a date is always there; without one, no delay is counted.
-  if (!record.observationDate) return record.feedbackDate ? "Assigned" : "In Progress";
   const timing = cycleTimingFor(record.campus);
   if (!record.feedbackDate && networkDays(record.observationDate, today, holidays) - 1 >= timing.feedbackDays) return "Feedback Delayed";
   if (record.feedbackDate && networkDays(record.feedbackDate, today, holidays) - 1 >= timing.followUpDays) return "Follow-Up Delayed";
@@ -287,8 +292,8 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
-        info(statuses.map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" "))),
-      donut("Action Step Status", statuses.map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
+        info(shownStatuses(counts).map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" "))),
+      donut("Action Step Status", shownStatuses(counts).map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("Status by Month", chartBox({
       label: "Status by Month",
@@ -296,7 +301,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         type: "bar",
         data: {
           labels: monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" })),
-          datasets: statuses.map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
+          datasets: shownStatuses(counts).filter((s) => s.key !== "Observation Date Blank").map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
         },
         options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
       },
