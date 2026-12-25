@@ -157,7 +157,7 @@ export function coveragePage({ data, view, setView }) {
     notObserved.length
       ? table(columns, notObserved.map((t) => {
         // Calendar days, like the app (Visit Frequency below counts school days).
-        const since = t.last ? Math.round((startOfDay(today) - startOfDay(t.last)) / 86400000) : null;
+        const since = t.last ? calendarDaysSince(t.last, today) : null;
         const cells = [t.name, t.campus];
         const sort = [t.name, t.campus];
         if (showsTiers) {
@@ -183,19 +183,12 @@ export function coveragePage({ data, view, setView }) {
       timeOfDayGrid(timed, `${noun}s`)));
   }
 
-  // Visit frequency, over every date in the filters
-  const visitsInFilters = ttess ? filteredTTESS(data) : applyFilters(data.observations, settings);
-  const frequency = new Map();
-  for (const v of visitsInFilters) {
-    const key = v.employeeID || v.teacher;
-    if (!frequency.has(key)) frequency.set(key, []);
-    frequency.get(key).push(v);
-  }
-  const rows = [...frequency.values()].map((list) => visitFrequency(list, holidays, today)).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
+  // Visit frequency: every date, whatever the date filter or window says (VisitFrequency in the app).
+  const rows = [...byTeacher.values()].map((list) => visitFrequency(list, holidays, today)).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
   const gaps = rows.map((r) => r.gap).filter((g) => g != null);
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, ttess ? "Evaluation Frequency" : "Visit Frequency"),
-      info(`How often each teacher is ${verb}, over every date in the filters: how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
+      info(`How often each teacher is ${verb} (every filter except the dates, so this doesn't depend on the window): how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
     el("div", { className: "tiles" },
       tile(`${Verb} Only Once`, rows.filter((r) => r.count === 1).length.toLocaleString(), { caption: "Teachers" }),
       tile("Average Gap", gaps.length ? `${format.whole(gaps.reduce((a, b) => a + b, 0) / gaps.length)} days` : "–", { caption: `School days between ${noun}s` }),
@@ -208,6 +201,13 @@ export function coveragePage({ data, view, setView }) {
         tints: r.daysSince > 20 ? { 4: "late" } : {},
       })))));
   return page;
+}
+
+/// Whole days from a date to now, weekends included (the app's "Days Since"); 0 for tomorrow.
+function calendarDaysSince(date, now) {
+  if (date > now) return -calendarDaysSince(now, date) || 0;
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  return addDays(date, days) > now ? days - 1 : days;
 }
 
 function summarize(key, name, campus, list, inWindow) {

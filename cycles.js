@@ -5,7 +5,7 @@
 import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
 import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert, format, upTo, wholePercent } from "./metrics.js";
 import { displayName } from "./names.js";
-import { filters, dateBounds } from "./filters.js";
+import { filters, dateBounds, toggleValue } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
 import { actionRequiredCard, openCycle } from "./cycledetail.js";
 
@@ -127,14 +127,12 @@ const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "F
 const monthOf = (date) => (date ? date.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : notSet);
 
 /// This page's own filters, like the app's Feedback Cycles filters (CoachingDimension): each
-/// reads a record's value. Campus, Grade, and the dates are shared with the other pages.
+/// reads a record's value. Campus, Grade, Day of Week, and the dates are shared with the other pages.
 function pageFilters(routines) {
   const routineOf = (date) => (date ? routines.find((p) => date >= p.start && date < p.end)?.label ?? notSet : notSet);
   return [
     { key: "cycleObserver", title: "Observer", all: "All Observers", value: (r) => r.observer || notSet },
     { key: "cycleSubject", title: "Subject", all: "All Subjects", value: (r) => r.subject || notSet },
-    { key: "cycleWeekday", title: "Day of Week", all: "All Days", value: (r) => (r.observationDate ? weekdayNames[r.observationDate.getDay()] : notSet),
-      sort: (a, b) => ((weekdayNames.indexOf(a) + 6) % 7) - ((weekdayNames.indexOf(b) + 6) % 7) },
     { key: "cycleCategory", title: "Action Step Category", all: "All Categories", value: (r) => r.category || notSet },
     { key: "cycleStatus", title: "Status", all: "All Statuses", value: (r) => r.status,
       sort: (a, b) => statuses.findIndex((s) => s.key === a) - statuses.findIndex((s) => s.key === b) },
@@ -144,13 +142,14 @@ function pageFilters(routines) {
   ];
 }
 
-/// The records the shared filters keep (Campus, Grade, and the dates, by observation date) and
+/// The records the shared filters keep (Campus, Grade, Day of Week, and the dates, by observation date) and
 /// this page's own choices; `except` leaves one of the page's filters out, for its own list.
 export function filteredRecords(records, settings, view, choices, except = null) {
   const campuses = filters.selections.campus ? new Set(filters.selections.campus) : null;
   // All Districts: the District filter, shared with the other pages.
   const districts = filters.selections.district && settings.districtByCampus ? new Set(filters.selections.district) : null;
   const grades = filters.selections.grade ? new Set(filters.selections.grade) : null;
+  const weekdays = filters.selections.weekday ? new Set(filters.selections.weekday) : null;
   const bounds = dateBounds(settings);
   const hidden = new Set(filters.hiddenCampuses);
   return records.filter((r) => {
@@ -158,6 +157,7 @@ export function filteredRecords(records, settings, view, choices, except = null)
     if (campuses && !campuses.has(r.campus || notSet)) return false;
     if (districts && !districts.has(settings.districtByCampus[r.campus] || notSet)) return false;
     if (grades && !grades.has(r.grade || notSet)) return false;
+    if (weekdays && !weekdays.has(r.observationDate ? weekdayNames[r.observationDate.getDay()] : notSet)) return false;
     if (bounds && (!r.observationDate || r.observationDate < bounds.start || r.observationDate >= bounds.end)) return false;
     return choices.every((f) => f.key === except || !view[f.key] || f.value(r) === view[f.key]);
   });
@@ -230,7 +230,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   const page = el("div", {},
     el("div", { className: "table-toolbar cycle-filters" }, pickers.filter((_, i) => showsPicker(choices[i])), morePicker,
       chosen.length ? el("button", { type: "button", className: "link", onClick: () => { addedPageFilters.clear(); setView(Object.fromEntries(choices.map((f) => [f.key, ""]))); } }, "Clear These") : null,
-      info("The Campus and Grade filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
+      info("The Campus, Grade, and Day of Week filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
 
   // The person's own open cycles first (all of them, whatever this page's filters say).
   const required = actionRequiredCard(all, { data, changed });
@@ -300,7 +300,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       info(`${dayTimeExplanation("feedback cycles' observations", "began")} Click a day to filter to it.`)),
     dayTimeGrid(records.filter((r) => r.observationDate)
       .map((r) => ({ date: r.observationDate, hour: hourByObservation.get(r.cycle?.observationID) ?? null })), "feedback cycles",
-    (day) => setView({ cycleWeekday: view.cycleWeekday === day ? "" : day }))));
+    (day) => { toggleValue("weekday", day); setView({}); })));
 
   // Waiting on feedback or follow-up
   const days = (start, end) => (start && end ? Math.max(networkDays(start, end, holidays) - 1, 0) : null);

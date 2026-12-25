@@ -136,7 +136,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     documentStatus: () => documentGlance(released(applyFilters(data.observations, settings, null, { withUnreleased: true })), settings, "Viewed by teachers"),
     feedbackCycles: () => {
       const holidays = holidayDays(settings);
-      // The shared filters the Feedback Cycles page uses: Campus, Grade, dates, and hidden campuses.
+      // The shared filters the Feedback Cycles page uses: Campus, Grade, Day of Week, dates, and hidden campuses.
       const records = filteredRecords(data.cycles.map((raw) => cycleRecord(raw, settings)), settings, {}, [])
         .filter((r) => s.contains(r.observationDate));
       if (!records.length) return { value: "–", caption: "No feedback cycles for these filters" };
