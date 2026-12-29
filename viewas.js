@@ -85,12 +85,13 @@ export function viewRules(person) {
     withoutTeachers: (need) => scopes[need].totals && !scopes[need].whole,
     observation: (o) => record(scopes.observations, o),
     evaluation: (t) => record(scopes.ttess, t),
-    /// `raw.campus` is its observation's, or the tracker sheet's.
-    cycle: (raw) => {
+    /// `raw.campus` is its observation's, or the tracker sheet's. A teacher gets their own once the
+    /// observation is released (0060): `released` has those observations' row IDs.
+    cycle: (raw, released) => {
       const cycle = raw.cycle;
       if (!cycle) return covers(scopes.cycles, raw.campus, raw.teacherEmployeeID) || same(raw.observerPersonID) || scopes.cycles.own.has(raw.teacherEmployeeID);
       return covers(scopes.cycles, raw.campus, cycle.teacherEmployeeID) || same(cycle.assignedTo) || same(cycle.observerPersonID)
-        || scopes.cycles.own.has(cycle.teacherEmployeeID);
+        || (scopes.cycles.own.has(cycle.teacherEmployeeID) && released.has(String(cycle.observationRowID).toLowerCase()));
     },
     /// Everyone who observes or reads campuses gets the whole roster; a teacher only themselves.
     roster: (id) => scopes.observations.whole || scopes.observations.own.has(id)
@@ -159,7 +160,8 @@ export function narrowForPerson(data, person, now = new Date()) {
   const ttess = kept(data.ttess, rules.evaluation, "ttess");
   const visible = new Set(observations.map((o) => String(o.rowID ?? o.id).toLowerCase()));
   const sees = (rowID) => rowID != null && visible.has(String(rowID).toLowerCase());
-  const cycles = data.cycles.filter(rules.cycle).map((raw) => {
+  const released = new Set(data.observations.filter(isReleasedToTeacher).map((o) => String(o.rowID ?? o.id).toLowerCase()));
+  const cycles = data.cycles.filter((raw) => rules.cycle(raw, released)).map((raw) => {
     if (!raw.cycle) return { ...raw, notes: "" };
     const cycle = { ...raw.cycle, notes: [] };
     if (!sees(cycle.followUpRowID)) cycle.followUpObservationID = null;
