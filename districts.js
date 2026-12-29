@@ -5,7 +5,7 @@
 // everyone but super admins loses it at once, and in 30 days everything in it is erased. Scheduled
 // Deletions lists what's waiting, with Cancel Deletion (`cancel_district_deletion`).
 
-import { el, info, table } from "./ui.js";
+import { el, info, table, displayDate } from "./ui.js";
 import { entersObservations, makesCycles, uploadsCycles, cycleSourceTitle } from "./remote.js";
 
 let directory = null;
@@ -224,7 +224,7 @@ export function districtsPage({ supabase, changed }) {
       el("div", { className: "card-title" }, el("h3", {}, "Scheduled Deletions"),
         info("Districts waiting to be erased. No one but super admins can open them meanwhile. Cancel Deletion puts the district back for everyone, with everyone's roles.")),
       table([{ title: "District" }, { title: "Erased On" }, { title: "Asked By" }, { title: "" }], data.map((d) => {
-        const erase = new Date(`${d.erase_on}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+        const erase = displayDate(new Date(`${d.erase_on}T12:00:00`));
         const cancel = el("button", { type: "button", className: "link", onClick: async () => {
           if (!confirm(`Cancel deleting ${d.name}? It comes back for everyone, with ${d.roles.toLocaleString()} ${d.roles === 1 ? "role" : "roles"} as they were.`)) return;
           cancel.disabled = true;

@@ -7,7 +7,7 @@
 // teacher shared on their own never receives it).
 
 import { openObservation } from "./observe.js";
-import { el, tile, headline, info, table, lineChart, ratingMixChart } from "./ui.js";
+import { el, tile, headline, info, table, lineChart, ratingMixChart, displayDate, badge, cycleBadge } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors, fixed, signed, points, asShown, sharedAverage } from "./metrics.js";
 import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
@@ -85,7 +85,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
     chooser,
     el("div", { className: "profile-header" },
       el("div", {}, el("h3", { className: "profile-name" }, firstLast(chosen.name)), el("div", { className: "muted" }, parts.join(" · "))),
-      hasTier && settings.newTeacherIDs.has(id) ? el("span", { className: "badge" }, "New Teacher") : null),
+      hasTier && settings.newTeacherIDs.has(id) ? badge("New Teacher") : null),
     periodBar(view.grain, null, null, setView, routines.length > 0,
       `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`),
     el("h2", { className: "section-heading" }, "Observations"));
@@ -106,7 +106,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
   if (mine.some((o) => o.documentStatus) && !hidesNotReleased) {
     tiles.push(tile("Not Released", mine.filter((o) => o.documentStatus.trim().toLowerCase().startsWith("not viewable")).length.toLocaleString(), { caption: "Not yet seen by teachers" }));
   }
-  tiles.push(tile("Last Observed", mine[0]?.date ? mine[0].date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"));
+  tiles.push(tile("Last Observed", displayDate(mine[0]?.date)));
   page.append(el("div", { className: "headline-row" },
     headline("Observation Average", format.score(metrics.average), {
       caption: comparison && metrics.average != null && comparison.metrics.average != null
@@ -168,12 +168,11 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
         const average = observationMetrics([o]).average;
         const status = statusFor(o) || "–";
         const document = documentStatusName(o) || "Not Set";
-        const cells = [o.date ? o.date.toLocaleDateString() : "–", o.observer, o.school, format.score(average), steps.length ? steps.join("; ") : "–"];
+        const cells = [displayDate(o.date), o.observer, o.school, format.score(average), steps.length ? steps.join("; ") : "–"];
         const sort = [o.date?.getTime() ?? 0, o.observer, o.school, average ?? -1, steps.join("; ")];
-        const tints = {};
-        if (showsCycles) { cells.push(status); sort.push(status); if (status.endsWith("Delayed")) tints[cells.length - 1] = "late"; }
-        if (showsDocuments) { cells.push(document); sort.push(document); }
-        return { cells, sort, tints, onSelect: () => openObservation(o), hint: "Opens the observation" };
+        if (showsCycles) { cells.push(status === "–" ? status : cycleBadge(status)); sort.push(status); }
+        if (showsDocuments) { cells.push(document === "Not Set" ? document : badge(document, document === "Not Released" ? "neutral" : "up")); sort.push(document); }
+        return { cells, sort, onSelect: () => openObservation(o), hint: "Opens the observation" };
       }))));
     // Action Steps and What Followed (the app's ActionStepImpact for one teacher).
     const shown = new Set(mine.map((o) => o.id));
@@ -188,7 +187,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
         table([{ title: "Given" }, { title: "Action Step" }, { title: "Category" }, { title: "Then", numeric: true }, { title: "Follow-Up" },
           { title: "At Follow-Up", numeric: true }, { title: "Change", numeric: true }, { title: "Held" }],
           pairs.map((p) => ({
-            cells: [p.assignedOn.toLocaleDateString(), stepName(p.step.name), short(p.category), format.score(p.before), p.followUpOn.toLocaleDateString(),
+            cells: [displayDate(p.assignedOn), stepName(p.step.name), short(p.category), format.score(p.before), displayDate(p.followUpOn),
               format.score(p.after), signed(p.change), p.held == null ? "Not Yet" : p.held ? "Yes" : "No"],
             sort: [p.assignedOn.getTime(), p.step.name, p.category, p.before, p.followUpOn.getTime(), p.after, p.change, p.held == null ? -1 : p.held ? 1 : 0],
             tints: { 6: p.change >= 0.005 ? "good" : p.change <= -0.005 ? "late" : "" },

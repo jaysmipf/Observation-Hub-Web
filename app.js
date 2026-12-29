@@ -15,7 +15,7 @@ import { leaderBoardPage } from "./leaderboard.js";
 import { campusProfilePage } from "./campusprofile.js";
 import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
 import { documentStatusPage } from "./docstatus.js";
-import { cyclesPage } from "./cycles.js";
+import { cyclesPage, cycleFilterBar } from "./cycles.js";
 import { atAGlancePage } from "./glance.js";
 import { teacherProfilePage } from "./teacherprofile.js";
 import { teacherGrowthPage, observerCalibrationPage } from "./growth.js";
@@ -577,7 +577,7 @@ const pages = [
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
   { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
-  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
+  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], ownFilters: () => cycleFilterBar({ data: state.data, view: state.view, setView }), hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
       openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample ? makesCycles(sampleDistrict) : currentAccess().makesCycles }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
   { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
@@ -704,7 +704,7 @@ $("print-button").append(icon("file-down", 18));
 $("print-button").addEventListener("click", () => window.print());
 window.addEventListener("beforeprint", () => {
   const district = $("district-select").hidden ? $("district-name").textContent : $("district-select").selectedOptions[0]?.textContent;
-  const printed = new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+  const printed = displayDate(new Date());
   $("print-header").textContent = [district, `Printed ${printed}`].filter(Boolean).join(" · ");
   // The Data Tables are wide: landscape pages (browsers that let a page choose).
   const landscape = ["dataTable", "ttessDataTable"].includes(state.page) && !document.querySelector(".print-batch");
@@ -918,34 +918,38 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   const primary = ["district", "campus", "observer", "teacher"];
   let asChips = shownDimensions.filter((d) => primary.includes(d.key) || filters.selections[d.key] || state.openFilter === d.key);
   let more = shownDimensions.filter((d) => !asChips.includes(d));
-  // A menu of one is just a chip (Feedback Cycles' shared filters are Campus and Grade).
-  if (more.length === 1) { asChips = shownDimensions; more = []; }
+  // Feedback Cycles has filters of its own, in the same row and the same More Filters menu.
+  const own = page?.ownFilters?.();
+  // A menu of one is just a chip.
+  if (more.length === 1 && !own?.more.length) { asChips = shownDimensions; more = []; }
   for (const dimension of datesOnly ? [] : asChips) {
     const selected = filters.selections[dimension.key];
     const label = selected ? (selected.length === 1 ? selected[0] : `${dimension.title} (${selected.length})`) : dimension.title;
     const wrap = el("div", { className: "chip-wrap" },
       el("button", {
         type: "button",
-        className: `chip${selected ? " active" : ""}`,
+        className: `chip menu${selected ? " active" : ""}`,
         "aria-expanded": state.openFilter === dimension.key ? "true" : "false",
         onClick: () => {
           state.openFilter = state.openFilter === dimension.key ? null : dimension.key;
           renderFilterBar();
         },
-      }, `${label} ▾`));
+      }, label));
     if (state.openFilter === dimension.key) wrap.append(filterPopover(dimension, options(dimension, observations, settings, extra)));
     bar.append(wrap);
   }
-  if (!datesOnly && more.length) {
+  if (own) bar.append(...own.chips);
+  if (!datesOnly && (more.length || own?.more.length)) {
     // Choosing one opens its checklist as a chip; once set, it stays a chip until cleared.
     bar.append(el("select", {
       className: "chip more-filters", "aria-label": "More Filters",
       onChange: (event) => {
         if (!event.target.value) return;
-        state.openFilter = event.target.value;
+        if (own?.more.some((f) => f.key === event.target.value)) own.add(event.target.value);
+        else state.openFilter = event.target.value;
         renderFilterBar();
       },
-    }, el("option", { value: "" }, "More Filters"), more.map((d) => el("option", { value: d.key }, d.title))));
+    }, el("option", { value: "" }, "More Filters"), [...more, ...(own?.more ?? [])].map((d) => el("option", { value: d.key }, d.title))));
   }
   bar.append(dateFilter(settings, observations));
   // Like the app's Some Data Hidden chip: what the Display settings leave out, with a way there.
@@ -955,16 +959,16 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
     bar.append(el("button", { type: "button", className: "chip", title: `Hidden: ${hidden.join(", ")}. Change in Settings.`,
       onClick: () => openPage("settings") }, "Some Data Hidden"));
   }
-  if (activeCount() > 0) {
+  if (activeCount() > 0 || own?.isActive) {
     bar.append(el("button", { type: "button", className: "link", onClick: () => {
       clearFilters();
       state.openFilter = null;
-      render();
+      if (own) own.clear(); else render();
     } }, "Clear Filters"));
   }
   // Someone with only a caseload sees whose numbers these are.
   const caseload = caseloadText(isSample ? currentSampleAccess() : currentAccess());
-  $("filter-summary").textContent = [caseload, summary(settings)].filter(Boolean).join(" · ");
+  $("filter-summary").textContent = [caseload, summary(settings), own?.summary].filter(Boolean).join(" · ");
 }
 
 /// The checklist for one filter: search (for long lists), Select All / None, and Done.
@@ -999,7 +1003,7 @@ function filterPopover(dimension, values) {
 }
 
 function dateFilter(settings, items) {
-  const select = el("select", { "aria-label": "Dates", onChange: (event) => {
+  const select = el("select", { className: `chip${filters.range.kind === dateChoices(settings, items)[0]?.key ? "" : " active"}`, "aria-label": "Dates", onChange: (event) => {
     filters.range = { ...filters.range, kind: event.target.value };
     save();
     render();

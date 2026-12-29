@@ -5,7 +5,7 @@
 // else asks Observation Hub (`visit_schedule`, migration 0029), since observers don't download
 // every observation or tier. It never returns a tier.
 
-import { el, info, table, tile, displayDate } from "./ui.js";
+import { el, info, table, tile, displayDate, headline, badge } from "./ui.js";
 import { startOfDay, addDays, holidayDays, networkDays } from "./metrics.js";
 import { displayName } from "./names.js";
 import { observationContext, startObservationOf } from "./observe.js";
@@ -16,7 +16,6 @@ import { storage } from "./storage.js";
 const campusKey = "observationHubThisWeekCampus";
 const onScheduleKey = "observationHubThisWeekOnSchedule";
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
-const shortDay = (date) => date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 // MARK: The rules (VisitTargets and VisitSchedule in the app)
 
@@ -70,7 +69,7 @@ export function statusText(visit, now = new Date()) {
   if (visit.status === "Due This Week") {
     return startOfDay(visit.dueOn).getTime() === startOfDay(now).getTime() ? "Due Today" : `Due ${visit.dueOn.toLocaleDateString(undefined, { weekday: "short" })}`;
   }
-  return `Due ${shortDay(visit.dueOn)}`;
+  return `Due ${displayDate(visit.dueOn)}`;
 }
 
 /// The district's visit targets as saved (SyncedLookups.visitTargets).
@@ -188,11 +187,15 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   // On paper, what the campus menu shows and which week it is.
   const place = campus || (access.seesOnlyCaseload ? "Your Caseload" : "All Campuses");
   page.append(el("p", { className: "muted print-only" }, `${place} · Week of ${displayDate(weekStart)}`));
-  page.append(el("div", { className: "tiles" },
-    tile("Visits Due", due ? needed.length.toLocaleString() : "–", { caption: overdue ? `${overdue.toLocaleString()} overdue` : "Through Sunday" }),
+  page.append(el("div", { className: "headline-row" },
+    headline("Visits Due", due ? needed.length.toLocaleString() : "–", {
+      caption: "Through Sunday",
+      alert: overdue ? { kind: "late", text: `${overdue.toLocaleString()} overdue` } : null,
+    }),
+    el("div", { className: "tiles" },
     access.makesCycles === false ? null : tile("Open Follow-Ups", openFollowUps.toLocaleString(), { caption: "Assigned to you or from your observations" }),
     tile("Not Released", waiting.length.toLocaleString(), { caption: "Your submitted observations" }),
-    tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" })));
+    tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" }))));
 
   // Visits Due
   const canObserve = entryOn && access.isObserver && district != null && me != null && !data.isAllDistricts;
@@ -217,9 +220,8 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   } else {
     body = table([{ title: "Teacher" }, { title: "Campus" }, { title: "Target" }, { title: "Last Visit" }, { title: "Due" }, { title: "Status" }],
       rows.map((v) => ({
-        cells: [v.name, v.campus, weekLabel(v.weeks), v.lastVisit ? shortDay(v.lastVisit) : "Not Set", shortDay(v.dueOn), statusText(v)],
+        cells: [v.name, v.campus, weekLabel(v.weeks), v.lastVisit ? displayDate(v.lastVisit) : "Not Set", displayDate(v.dueOn), badge(statusText(v), v.status === "Overdue" ? "late" : "neutral")],
         sort: [v.name, v.campus, v.weeks, v.lastVisit?.getTime() ?? 0, v.dueOn.getTime(), v.dueOn.getTime()],
-        tints: v.status === "Overdue" ? { 5: "late" } : {},
         onSelect: canObserve ? () => { startObservationOf({ employeeID: v.employeeID, name: v.name, campus: v.campus }); openPage("myObservations"); } : null,
         hint: canObserve ? `Start an observation of ${v.name}` : null,
       })));
@@ -242,7 +244,7 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
           : "Observations you've submitted that the teacher can't see yet. Open one from Observations › Mine to release it.")),
       table([{ title: "Teacher" }, { title: "Campus" }, { title: "Date" }, { title: "Status" }],
         [...drafts, ...waiting].map((o) => ({
-          cells: [o.teacher || "No Teacher Chosen", o.school, o.date ? shortDay(o.date) : "Not Set", o.entry.status === "draft" ? "Draft" : "Not Released"],
+          cells: [o.teacher || "No Teacher Chosen", o.school, o.date ? displayDate(o.date) : "Not Set", badge(o.entry.status === "draft" ? "Draft" : "Not Released")],
           sort: [o.teacher, o.school, o.date?.getTime() ?? 0, o.entry.status],
           onSelect: () => openPage("myObservations"), hint: "Opens Observations",
         })), { csv: false })));

@@ -4,7 +4,7 @@
 // scores, action step, feedback, and (for those the database lets read them) private notes;
 // district admins, and an observer for their own, release it to the teacher here.
 
-import { el, badge, cycleBadge, table, info } from "./ui.js";
+import { el, badge, cycleBadge, table, info, displayDate } from "./ui.js";
 import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
@@ -38,7 +38,7 @@ export function observationContext() {
 
 const formTitles = { "Content Agnostic": "Content Agnostic", Math: "Math", Comprehension: "RLA: Comprehension", "Foundational Skills": "RLA: K-3 Foundational Skills" };
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
-const day = (date) => date?.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) ?? "";
+const day = (date) => (date ? displayDate(date) : "");
 const fromSeconds = (seconds) => (seconds == null ? null : new Date(seconds * 1000));
 
 /// Whether the teacher can see it (the app's isReleasedToTeacher).
@@ -316,7 +316,7 @@ export const group = (...children) => el("div", { className: "group" }, ...child
 function openEvaluation(t) {
   const { dialog, header, close } = sheet(firstLast(t.teacher) || "Evaluation", "evaluation-title");
   const body = el("div", { className: "observation-body" });
-  const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
+  const facts = [["Teacher", t.teacher], ["Appraiser", t.observer], ["Campus", t.school], ["Date", t.date && displayDate(t.date)],
     ["Grade", t.grade], ["Subject", t.subject], ["Released to Teacher", isReleasedToTeacher(t) ? "Yes" : "Not Yet"],
     // Only where Document Status is known (files without that column say nothing about viewing).
     ["Viewed by Teacher", isReleasedToTeacher(t) && documentState(t) !== "unknown"
@@ -415,7 +415,7 @@ export function openObservation(o) {
   const { dialog, close, header } = sheet(firstLast(o.teacher) || "Observation", "observation-title");
   const body = el("div", { className: "observation-body" });
   const details = [
-    ["Teacher", o.teacher], ["Observer", o.observer], ["Campus", o.school], ["Date", o.date?.toLocaleDateString(undefined, { dateStyle: "long" })],
+    ["Teacher", o.teacher], ["Observer", o.observer], ["Campus", o.school], ["Date", o.date && displayDate(o.date)],
     ["Time", [o.beginTime, o.endTime].map(shortTime).filter(Boolean).join(" – ")], ["Grade", o.grade], ["Subject", o.subject],
     ["Form", formTitles[o.form] ?? o.form], ["Average", format.score(observationMetrics([o]).average)], ["Released to Teacher", releaseText(o)],
   ].filter(([, value]) => value);

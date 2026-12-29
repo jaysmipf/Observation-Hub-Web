@@ -3,7 +3,7 @@
 // from the observation to viewed, viewed over time, what's waiting (red after 5 school days),
 // Not Released by Observer, and Document Status by <Group By>.
 
-import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, seriesColor } from "./ui.js";
+import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, seriesColor, displayDate } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, holidaysFor, groupings, availableGroupings, groupValue, upTo, wholePercent } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
@@ -84,6 +84,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   page.append(el("div", { className: "card-grid two" },
     card("Status", chartBox({
       label: "Status",
+      numbers: { kind: "donut", always: true },
       chart: {
         type: "doughnut",
         data: { labels: shown.map((k) => stateNames[k]), datasets: [{ data: shown.map((k) => counts[k]), backgroundColor: shown.map((k) => seriesColor(stateOrder.indexOf(k))) }] },
@@ -99,7 +100,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, `School Days from ${noun[0].toUpperCase() + noun.slice(1)} to Viewed`),
         info(`How many school days passed between the ${noun} and the teacher opening it, for those viewed. Holidays and weekends don't count.`)),
-      barChart(dayBuckets, histogram, { label: "Viewed" }))));
+      barChart(dayBuckets, histogram, { label: "Viewed", byName: true }))));
 
   // Viewed over time
   const routines = routinePeriods(settings);
@@ -128,7 +129,7 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
     const m = observationMetrics([item]);
     return [format.score(m.average), format.whole(m.lookForsPerObservation)];
   };
-  const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–");
+  const shortDate = displayDate;
   const lateTint = (waitedDays, index) => (waitedDays != null && waitedDays > 5 ? { [index]: "late" } : {});
   const dateTitle = ttess ? "Evaluated" : "Observed";
 

@@ -2,7 +2,7 @@
 // print window), CSV on table cards, and Copy as Image on table and chart cards. Everything is
 // made in the browser and saved to this computer or its clipboard; nothing is sent anywhere.
 
-import { el } from "./ui.js";
+import { el, drawWithNumbers } from "./ui.js";
 import { icon } from "./icons.js";
 
 // MARK: Files
@@ -79,7 +79,7 @@ export function cardImage(node, title) {
   const text = color("--text", "#1d1d1f");
   const muted = color("--muted", "#6e6e73");
   const line = color("--line", "#e5e5ea");
-  const padding = 20;
+  const padding = 16;
   const scale = 2;
 
   const measure = document.createElement("canvas").getContext("2d");
@@ -217,7 +217,8 @@ export function cardImage(node, title) {
 /// images (older Firefox). Returns "copied" or "saved".
 export async function copyImage(node, title, name) {
   // Made right away (not after an await) so Safari still counts the click as the reason to copy.
-  const image = cardImage(node, title);
+  // Its charts show their numbers, since a picture has no hovering.
+  const image = drawWithNumbers(node, () => cardImage(node, title));
   try {
     if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Can't copy images here");
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);

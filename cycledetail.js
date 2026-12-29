@@ -3,13 +3,13 @@
 // Given date, the follow-up (an observation, or just a date), and private notes. The assignee,
 // the observer, and district admins change it; saving writes to Observation Hub.
 
-import { el } from "./ui.js";
+import { el, displayDate, cycleBadge } from "./ui.js";
 import { displayName } from "./names.js";
 import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
 import { firstLast } from "./names.js";
 
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
-const day = (date) => date?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "";
+const day = (date) => (date ? displayDate(date) : "");
 const isoDay = (date) => {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -25,12 +25,11 @@ export function isMine(cycle, personID) {
 export function openUploadedCycle(record) {
   const { dialog, header } = sheet(firstLast(record.teacher) || "Feedback Cycle", "uploaded-cycle-title");
   const facts = (rows) => factRows(rows.filter(([, value]) => value != null).map(([title, value]) => [title, value || "Not Set"]));
-  const statusClass = record.status === "Complete" ? "done" : /Delayed/.test(record.status ?? "") ? "late" : "open";
   dialog.append(header, el("div", { className: "observation-body" },
     el("div", { className: "cycle-summary" },
       el("div", { className: "cycle-summary-top" },
         el("span", { className: "cycle-step" }, record.actionStep || "No Action Step"),
-        record.status ? el("span", { className: `status-badge ${statusClass}` }, record.status) : null),
+        record.status ? cycleBadge(record.status) : null),
       record.category ? el("div", { className: "muted small" }, record.category) : null),
     facts([["Teacher", record.teacher], ["Campus", record.campus], ["Observer", record.observer], ["Observed", day(record.observationDate)],
       ["Grade", record.grade || null], ["Subject", record.subject || null], ["Class Period", record.classPeriod || null],
@@ -59,7 +58,7 @@ export function actionRequiredCard(records, { data, changed }) {
       el("button", { type: "button", className: "row-button", onClick: () => openCycle(r, { data, changed }) },
         el("div", {}, el("strong", {}, r.teacher || r.cycle.teacherEmployeeID),
           el("div", { className: "muted" }, [r.actionStep, day(r.observationDate)].filter(Boolean).join(" · "))),
-        el("span", { className: /Delayed/.test(r.status) ? "delayed" : "muted" }, r.status)))));
+        cycleBadge(r.status)))));
     toggle.textContent = showsAll ? "▴ Show Fewer" : `▾ Show All ${mine.length.toLocaleString()}`;
     toggle.setAttribute("aria-expanded", String(showsAll));
   }
@@ -131,11 +130,10 @@ export async function openCycle(record, { data, changed }) {
   const { dialog: node, close, header } = sheet(firstLast(record.teacher) || "Feedback Cycle", `cycle-title-${cycle.id}`);
   // Editing has Cancel and Save at the bottom; read-only keeps the title bar's Done.
   if (canEdit) header.querySelector("button").remove();
-  const statusClass = record.status === "Complete" ? "done" : /Delayed/.test(record.status ?? "") ? "late" : "open";
   const summary = el("div", { className: "cycle-summary" },
     el("div", { className: "cycle-summary-top" },
       el("span", { className: "cycle-step" }, record.actionStep || cycle.actionStep),
-      record.status ? el("span", { className: `status-badge ${statusClass}` }, record.status) : null),
+      record.status ? cycleBadge(record.status) : null),
     record.category ? el("div", { className: "muted small" }, record.category) : null);
   const body = el("div", { className: "observation-body" },
     summary,

@@ -149,7 +149,6 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
   return page;
 }
 
-const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "–");
 const latest = (list) => list.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
 
 /// People with observations, T-TESS evaluations, or both, in one sortable table.
@@ -169,11 +168,11 @@ function peopleTable(title, column, observations, evaluations, key, name, showsL
     const t = ttessMetrics(p.evaluations);
     const cells = [p.name, p.observations.length.toLocaleString(), format.score(m.average)];
     const sort = [p.name, p.observations.length, m.average ?? -1];
-    if (showsLast) { cells.push(shortDate(latest(p.observations))); sort.push(latest(p.observations)?.getTime() ?? 0); }
+    if (showsLast) { cells.push(displayDate(latest(p.observations))); sort.push(latest(p.observations)?.getTime() ?? 0); }
     if (withTTESS) {
       cells.push(p.evaluations.length.toLocaleString(), format.score(t.average));
       sort.push(p.evaluations.length, t.average ?? -1);
-      if (showsLast) { cells.push(shortDate(latest(p.evaluations))); sort.push(latest(p.evaluations)?.getTime() ?? 0); }
+      if (showsLast) { cells.push(displayDate(latest(p.evaluations))); sort.push(latest(p.evaluations)?.getTime() ?? 0); }
     }
     return { cells, sort, onSelect: onOpen ? () => onOpen(p.key) : null, hint: `Open ${p.name}'s profile` };
   });

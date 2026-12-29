@@ -72,7 +72,7 @@ const day = (seconds) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 const stepOf = (payload) => (payload?.entry?.noFollowUp ? null : payload?.actionSteps?.[0]?.name || payload?.nextActionStep || null);
-const nameOf = (payload, last, first) => [payload?.[last], payload?.[first]].filter(Boolean).join(", ");
+const nameOf = (payload, last, first) => displayName([payload?.[last], payload?.[first]].filter(Boolean).join(", "));
 
 // MARK: Starting point
 

@@ -178,4 +178,28 @@ export function seriesColor(index) {
   return index < palette.length ? palette[index] : "#8e8e93";
 }
 
+/// The light mode color for a dark mode chart color, for paper (which is always white); any other
+/// color as it is.
+export function paperColor(color) {
+  if (Array.isArray(color)) return color.map(paperColor);
+  const step = [...others, ...ratingSteps].find(([, dark]) => hex(dark) === color);
+  if (step) return hex(step[0]);
+  const preset = currentPreset();
+  if (color === themeColors.chart) return hex(accentLooksLikeStatus(preset.accent) ? presets[0].accent : preset.accent);
+  if (color === themeColors.success) return hex(preset.success);
+  return color;
+}
+
+/// Observation categories and T-TESS domains keep one color on every chart, whatever order or
+/// company they're in (ChartPalette.color(for:at:)); Not Set is gray; other names go by position.
+/// Action step phases use `seriesColor`: the "Instructional Delivery" phase has a category's name.
+export function colorFor(name, index) {
+  if (name === "Not Set") return "#8e8e93";
+  if (name === "Learning Environment") return palette[0];
+  if (name === "Instructional Delivery" || name === "Instruction") return palette[1];
+  if (/^Monitoring (&|and) Responding/.test(name) || name === "Planning") return palette[2];
+  if (name === "All Dimensions") return palette[3];
+  return seriesColor(index);
+}
+
 applyTheme();

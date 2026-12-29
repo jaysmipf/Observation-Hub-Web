@@ -3,7 +3,7 @@
 // observed. Observations / T-TESS switch, the window (Last 30 Days, This Month, Current PM
 // Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
 
-import { el, tile, headline, info, table } from "./ui.js";
+import { el, tile, headline, info, table, displayDate } from "./ui.js";
 import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList, newTeacherStatus, tiaStatus, doiStatus, format } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
@@ -44,11 +44,11 @@ function interval(key, settings, now = new Date()) {
   }
 }
 
-const shortDate = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–");
+const shortDate = displayDate;
 
 export function coveragePage({ data, view, setView }) {
   const { settings } = data;
-  const ttess = view.coverageUsesTTESS && data.ttess.length > 0;
+  const ttess = view.coverageUsesTTESS === true && data.ttess.length > 0;
   const noun = ttess ? "evaluation" : "observation";
   const verb = ttess ? "evaluated" : "observed";
   const windowKey = windows.some((w) => w.key === view.coverageWindow) ? view.coverageWindow : ttess ? "thisSchoolYear" : "last30Days";

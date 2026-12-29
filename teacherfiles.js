@@ -6,7 +6,7 @@
 // makes. New Teachers, TIA, and DOI also mark the list as uploaded (`uploadedLists`, through
 // `save_district_settings`), like the app.
 
-import { el, card, info, table } from "./ui.js";
+import { el, card, info, table, displayDate } from "./ui.js";
 import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
 import { displayName } from "./names.js";
@@ -319,7 +319,7 @@ function fileCard(kind, status, { supabase, district, data, changed, saved }) {
       const unmatched = kind === "roster" ? result.items.filter((i) => !i.matched).length : 0;
       const sampleRows = result.items.slice(0, 8).map((item) => ({
         cells: kind === "roster" ? [item.id, item.entry.name ? displayName(item.entry.name) : "–", item.entry.campus || "–"]
-          : kind === "tiers" ? [item.id, item.entries.map((e) => `${e.tier} from ${e.date.toLocaleDateString()}`).join("; ")]
+          : kind === "tiers" ? [item.id, item.entries.map((e) => `${e.tier} from ${displayDate(e.date)}`).join("; ")]
           : kind === "tia" ? [item.id, item.value] : [item.id],
       }));
       const columns = kind === "roster" ? [{ title: "Employee ID" }, { title: "Name" }, { title: "Campus" }]
@@ -338,7 +338,7 @@ function fileCard(kind, status, { supabase, district, data, changed, saved }) {
       const status = el("p", { className: "muted", role: "status" });
       body.replaceChildren(...[
         el("p", {}, el("strong", {}, `${count.toLocaleString()} ${spec.noun}`), ` from ${fileName}`,
-          kind === "tiers" && result.dates?.length ? `, effective ${result.dates.map((d) => d.toLocaleDateString()).join(", ")}` : "",
+          kind === "tiers" && result.dates?.length ? `, effective ${result.dates.map((d) => displayDate(d)).join(", ")}` : "",
           unmatched ? `. ${unmatched} campus name${unmatched === 1 ? "" : "s"} didn't match a district campus and are kept as written.` : ""),
         count ? table(columns, sampleRows, { limit: null, csv: false }) : null,
         result.items.length > 8 ? el("p", { className: "muted small" }, `…and ${(result.items.length - 8).toLocaleString()} more.`) : null,
@@ -392,7 +392,7 @@ function tiersTable(data, { supabase, district, changed }) {
   const open = (id) => tierSheet(id, names.get(id) ?? `Employee ${id}`, settings.tierHistory[id] ?? [], { data, supabase, district, changed });
   const rows = Object.entries(settings.tierHistory).map(([id, entries]) => {
     const sorted = [...entries].sort((a, b) => a.effectiveDate - b.effectiveDate);
-    const history = sorted.map((e) => `${e.tier} from ${e.effectiveDate.toLocaleDateString()}`).join("; ");
+    const history = sorted.map((e) => `${e.tier} from ${displayDate(e.effectiveDate)}`).join("; ");
     const name = names.get(id) ?? `Employee ${id}`;
     return { cells: [name, id, tierNow(entries), history], sort: [name, id, tierNow(entries), history], onSelect: () => open(id), hint: "Change this teacher's tier" };
   }).sort((a, b) => a.sort[0].localeCompare(b.sort[0]));
@@ -494,9 +494,9 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
     .eq("district_id", district.id).eq("employee_id", id).eq("effective_on", day);
   const history = sorted.map((e) => {
     const day = isoDay(e.effectiveDate);
-    return el("div", { className: "group-row tier-row" }, el("span", {}, e.tier), el("span", { className: "muted" }, `from ${e.effectiveDate.toLocaleDateString()}`),
+    return el("div", { className: "group-row tier-row" }, el("span", {}, e.tier), el("span", { className: "muted" }, `from ${displayDate(e.effectiveDate)}`),
       el("button", { type: "button", className: "link destructive", onClick: () => {
-        if (confirm(`Delete ${e.tier} from ${e.effectiveDate.toLocaleDateString()}?`)) done(async () => (await remove(day)).error);
+        if (confirm(`Delete ${e.tier} from ${displayDate(e.effectiveDate)}?`)) done(async () => (await remove(day)).error);
       } }, "Delete"));
   });
   dialog.append(

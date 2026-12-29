@@ -3,7 +3,7 @@
 // weekday, month, subject, and time of day; Did the Action Step Work? (the category average from
 // the assigning observation to its follow-up, beside the typical change); and Same Step Again and Again.
 
-import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
+import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor, periodAxis, colorFor } from "./ui.js";
 import { lookFors, format, signed } from "./metrics.js";
 import { applyFilters, dateBounds, toggleValue } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation } from "./timeofday.js";
@@ -98,23 +98,25 @@ export function actionStepsPage({ data, view, setView }) {
   const monthKey = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   const months = [...new Set(assignments.filter((a) => a.date).map((a) => monthKey(a.date)))].sort((a, b) => a - b);
   const monthLabels = months.map((m) => new Date(m).toLocaleDateString(undefined, { month: "short", year: "numeric" }));
-  const stacked = (label, groups, groupOf) => chartBox({
+  // Phases take colors by position; categories keep their own (see colorFor).
+  const stacked = (label, groups, groupOf, color = seriesColor) => chartBox({
     label,
+    numbers: { kind: "counts" },
     chart: {
       type: "bar",
       data: {
         labels: monthLabels,
-        datasets: groups.map((g, i) => ({ label: shortCategory(g), backgroundColor: seriesColor(i),
+        datasets: groups.map((g, i) => ({ label: shortCategory(g), backgroundColor: color(i, g),
           data: months.map((m) => assignments.filter((a) => a.date && monthKey(a.date) === m && groupOf(a) === g).length) })),
       },
-      options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { ...periodAxis(monthLabels), stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
     },
   });
   const subjects = [...assignments.reduce((m, a) => m.set(a.subject, (m.get(a.subject) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const grid = el("div", { className: "card-grid" },
     card("By Month and Phase", stacked("By Month and Phase", assignments.some((a) => a.phase === writtenPhase) ? [...phases, writtenPhase] : phases, (a) => a.phase)),
-    card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category)),
-    card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps" })));
+    card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category, (i, g) => colorFor(g, i))),
+    card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps", byName: true })));
   page.append(grid);
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "By Day and Time"),

@@ -244,15 +244,16 @@ export function weeklyGoalCard(data) {
     el("div", { className: "goal-chart" },
       chartBox({
         label: "Last 6 weeks",
+        numbers: { kind: "bars", always: true },
         chart: {
           data: {
             labels: weeks.map((w) => w.toLocaleDateString(undefined, { month: "short", day: "numeric" })),
             datasets: [
-              { type: "bar", label: "Observations", data: counts, backgroundColor: counts.map((c) => (c >= goal ? themeColors.success : themeColors.accent)), borderRadius: 4 },
+              { type: "bar", label: "Observations", data: counts, backgroundColor: counts.map((c) => (c >= goal ? themeColors.success : themeColors.chart)), borderRadius: 4 },
               { type: "line", label: "Goal", data: weeks.map(() => goal), borderColor: "#8e8e93", borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 },
             ],
           },
-          options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+          options: { maintainAspectRatio: false, layout: { padding: { top: 16 } }, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
         },
       }, 180),
       el("p", { className: "muted small" }, "Your scored observations each week; the dashed line is your goal. Filters don't apply.")));

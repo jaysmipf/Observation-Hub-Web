@@ -4,7 +4,7 @@
 // follow-through, and their T-TESS. Shown when the district gave this person My Profile (locked
 // to that observer) or Can See Observer Profiles. Only the date filter applies.
 
-import { el, tile, headline, info, table, lineChart, ratingMixChart, barChart } from "./ui.js";
+import { el, tile, headline, info, table, lineChart, ratingMixChart, barChart, displayDate } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, addDays, startOfDay, fixed, signed, points } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { firstLast, displayName } from "./names.js";
@@ -37,7 +37,7 @@ function perWeek(items) {
   const keys = [...counts.keys()].sort((a, b) => a - b);
   const weeks = [];
   for (let week = keys[0]; keys.length && week <= keys.at(-1); week = addDays(new Date(week), 7).getTime()) weeks.push(week);
-  return { labels: weeks.map((w) => new Date(w).toLocaleDateString(undefined, { month: "short", day: "numeric" })), values: weeks.map((w) => counts.get(w) ?? 0) };
+  return { labels: weeks.map((w) => displayDate(new Date(w))), values: weeks.map((w) => counts.get(w) ?? 0) };
 }
 
 export function observerProfilePage({ data, view, setView, openTeacher }) {
@@ -177,7 +177,6 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
   evaluations.forEach((e) => entry(e).evaluations.push(e));
   if (teachers.size) {
     const latest = (list) => list.reduce((max, o) => (o.date && (!max || o.date > max) ? o.date : max), null);
-    const short = (d) => (d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "–");
     const withTTESS = evaluations.length > 0;
     const columns = [{ title: "Teacher" }, { title: "Campus" }, { title: "Observations", numeric: true }, { title: "Average", numeric: true }, { title: "Last Observed", numeric: true }];
     if (withTTESS) columns.push({ title: "T-TESS", numeric: true }, { title: "Average Rating", numeric: true });
@@ -186,7 +185,7 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
         table(columns, [...teachers.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => {
           const m = observationMetrics(t.observations);
           const tm = ttessMetrics(t.evaluations);
-          const cells = [t.name, t.campus, t.observations.length.toLocaleString(), format.score(m.average), short(latest(t.observations))];
+          const cells = [t.name, t.campus, t.observations.length.toLocaleString(), format.score(m.average), displayDate(latest(t.observations))];
           const sort = [t.name, t.campus, t.observations.length, m.average ?? -1, latest(t.observations)?.getTime() ?? 0];
           if (withTTESS) { cells.push(t.evaluations.length.toLocaleString(), format.score(tm.average)); sort.push(t.evaluations.length, tm.average ?? -1); }
           return { cells, sort, onSelect: () => openTeacher(t.key), hint: `Open ${t.name}'s profile` };

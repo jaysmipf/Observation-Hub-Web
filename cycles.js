@@ -2,10 +2,10 @@
 // app's statuses (school days, NETWORKDAYS rules), charts by category, status, weekday, month,
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
-import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor } from "./ui.js";
+import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor, periodAxis, colorFor, cycleBadge } from "./ui.js";
 import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert, format, upTo, wholePercent } from "./metrics.js";
 import { displayName } from "./names.js";
-import { filters, dateBounds, toggleValue } from "./filters.js";
+import { filters, dateBounds, toggleValue, compareValues } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
 import { actionRequiredCard, openCycle, openUploadedCycle } from "./cycledetail.js";
 
@@ -20,7 +20,7 @@ export function assigneeName(record, data) {
 
 /// This page's own filters shown as chips: Observer, Status, and PM Routine always; the others
 /// once chosen from More Filters (kept while the page redraws) or while they hold a value.
-const primaryPageFilters = ["cycleObserver", "cycleStatus", "cycleRoutine"];
+const primaryPageFilters = ["cycleObserver"];
 const addedPageFilters = new Set();
 
 /// The cycle list's search and Open Cycles Only, kept while the page redraws.
@@ -179,9 +179,10 @@ function donut(label, slices, onSelect) {
   const total = shown.reduce((a, s) => a + s.count, 0);
   return chartBox({
     label,
+    numbers: { kind: "donut", always: true },
     chart: {
       type: "doughnut",
-      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s) => s.color ?? seriesColor(s.order)) }] },
+      data: { labels: shown.map((s) => s.name), datasets: [{ data: shown.map((s) => s.count), backgroundColor: shown.map((s) => s.color ?? colorFor(s.name, s.order)) }] },
       options: {
         maintainAspectRatio: false,
         onClick: (_, elements) => { if (elements[0] && onSelect) onSelect(shown[elements[0].index].name); },
@@ -194,15 +195,60 @@ function donut(label, slices, onSelect) {
   });
 }
 
+/// The page's records with their statuses, worked out once for the page and its filters.
+const recordsOf = new WeakMap();
+function statusRecords(data, holidays = holidayDays(data.settings), today = new Date()) {
+  if (!recordsOf.has(data.cycles)) {
+    recordsOf.set(data.cycles, data.cycles.map((raw) => {
+      const record = cycleRecord(raw, data.settings);
+      record.status = cycleStatus(record, holidays, today);
+      return record;
+    }));
+  }
+  return recordsOf.get(data.cycles);
+}
+
+/// This page's own filters for the page's one filter bar (app.js renderFilterBar), beside the shared
+/// ones: { chips, more: [{ key, title }], add(key), isActive, clear(), summary }. They're the page's
+/// own because the feedback cycles write observers and subjects their own way.
+export function cycleFilterBar({ data, view, setView }) {
+  const { settings } = data;
+  const all = statusRecords(data);
+  const choices = pageFilters(routinePeriods(settings));
+  const shows = (f) => primaryPageFilters.includes(f.key) || view[f.key] || addedPageFilters.has(f.key);
+  const chip = (f) => {
+    // Each list offers the values the other choices leave, like the app's filters.
+    const available = filteredRecords(all, settings, view, choices, f.key);
+    let values = [...new Set(available.map(f.value))];
+    if (f.sortValue) {
+      const first = new Map();
+      for (const r of available) { const v = f.value(r); first.set(v, Math.min(first.get(v) ?? Infinity, f.sortValue(r))); }
+      values.sort((a, b) => first.get(a) - first.get(b));
+    } else {
+      values.sort(f.sort ?? ((a, b) => (a === notSet) - (b === notSet) || a.localeCompare(b)));
+    }
+    if (view[f.key] && !values.includes(view[f.key])) values.push(view[f.key]);
+    // Named like the shared filters' chips ("Observer") until a value is chosen.
+    return el("select", { className: `chip${view[f.key] ? " active" : ""}`, "aria-label": f.title, onChange: (e) => setView({ [f.key]: e.target.value }) },
+      el("option", { value: "", selected: !view[f.key] }, view[f.key] ? f.all : f.title),
+      values.map((v) => el("option", { value: v, selected: view[f.key] === v }, v)));
+  };
+  const chosen = choices.filter((f) => view[f.key]);
+  return {
+    chips: choices.filter(shows).map(chip),
+    more: choices.filter((f) => !shows(f)).map(({ key, title }) => ({ key, title })),
+    add: (key) => { addedPageFilters.add(key); },
+    isActive: chosen.length > 0,
+    clear: () => { addedPageFilters.clear(); setView(Object.fromEntries(choices.map((f) => [f.key, ""]))); },
+    summary: chosen.map((f) => `${f.title}: ${view[f.key]}`).join(" · "),
+  };
+}
+
 export function cyclesPage({ data, view, setView, changed = async () => {}, openTeacher = null, makesCycles = true }) {
   const { settings } = data;
   const holidays = holidayDays(settings);
   const today = new Date();
-  const all = data.cycles.map((raw) => {
-    const record = cycleRecord(raw, settings);
-    record.status = cycleStatus(record, holidays, today);
-    return record;
-  });
+  const all = statusRecords(data, holidays, today);
   if (!all.length) {
     return el("section", { className: "card" }, el("h3", {}, "No Feedback Cycles Yet"),
       el("p", { className: "muted" }, makesCycles
@@ -214,35 +260,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   const counts = Object.fromEntries(statuses.map((s) => [s.key, records.filter((r) => r.status === s.key).length]));
   const delayed = counts["Feedback Delayed"] + counts["Follow-Up Delayed"];
 
-  // This page's own filters, beside the shared Campus and Dates
-  // Each list offers the values the other choices leave, like the app's filters.
-  const pickers = choices.map((f) => {
-    const available = filteredRecords(all, settings, view, choices, f.key);
-    let values = [...new Set(available.map(f.value))];
-    if (f.sortValue) {
-      const first = new Map();
-      for (const r of available) { const v = f.value(r); first.set(v, Math.min(first.get(v) ?? Infinity, f.sortValue(r))); }
-      values.sort((a, b) => first.get(a) - first.get(b));
-    } else {
-      values.sort(f.sort ?? ((a, b) => (a === notSet) - (b === notSet) || a.localeCompare(b)));
-    }
-    if (view[f.key] && !values.includes(view[f.key])) values.push(view[f.key]);
-    // A chip like the shared filters': "All Observers" until a value is chosen.
-    return el("select", { className: `chip${view[f.key] ? " active" : ""}`, "aria-label": f.title, onChange: (e) => setView({ [f.key]: e.target.value }) },
-      el("option", { value: "", selected: !view[f.key] }, f.all),
-      values.map((v) => el("option", { value: v, selected: view[f.key] === v }, v)));
-  });
-  const chosen = choices.filter((f) => view[f.key]);
-  const showsPicker = (f) => primaryPageFilters.includes(f.key) || view[f.key] || addedPageFilters.has(f.key);
-  const moreChoices = choices.filter((f) => !showsPicker(f));
-  const morePicker = moreChoices.length ? el("select", {
-    className: "chip more-filters", "aria-label": "More Feedback Cycle Filters",
-    onChange: (e) => { if (e.target.value) { addedPageFilters.add(e.target.value); setView({}); } },
-  }, el("option", { value: "" }, "More Filters"), moreChoices.map((f) => el("option", { value: f.key }, f.title))) : null;
-  const page = el("div", {},
-    el("div", { className: "table-toolbar cycle-filters" }, pickers.filter((_, i) => showsPicker(choices[i])), morePicker,
-      chosen.length ? el("button", { type: "button", className: "link", onClick: () => { addedPageFilters.clear(); setView(Object.fromEntries(choices.map((f) => [f.key, ""]))); } }, "Clear These") : null,
-      info("The Campus, Grade, and Day of Week filters and the dates above apply here too (by observation date). The rest are this page's own, because the feedback cycle sheet writes observers and subjects its own way. Statuses count school days, skipping weekends and holidays.")));
+  const page = el("div", {});
 
   // The person's own open cycles first (all of them, whatever this page's filters say).
   const open = (r) => (r.cycle ? openCycle(r, { data, changed }) : openUploadedCycle(r));
@@ -277,7 +295,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   // Each cycle's hour from its observation (Observation Hub cycles), looked up once.
   const hourByObservation = new Map(data.observations.map((o) => [o.id, startHour(o)]));
   const subjects = [...byKey("subject")].sort((a, b) => b[1] - a[1]);
-  const grades = [...byKey("grade")];
+  const grades = [...byKey("grade")].sort(([a], [b]) => compareValues("grade", a, b));
   const months = new Map();
   for (const r of records) {
     if (!r.observationDate) continue;
@@ -287,27 +305,29 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     months.set(start, entry);
   }
   const monthKeys = [...months.keys()].sort((a, b) => a - b);
+  const monthLabels = monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" }));
   page.append(el("div", { className: "card-grid" },
     card("Action Step Category", donut("Action Step Category", [...byKey("category")].sort().map(([name, count], order) => ({ name, count, order })),
       (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
-        info(shownStatuses(counts).map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" "))),
+        info(`${shownStatuses(counts).map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" ")} Statuses count school days, skipping weekends and holidays. The dates above go by the observation's date.`)),
       donut("Action Step Status", shownStatuses(counts).map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("Status by Month", chartBox({
       label: "Status by Month",
+      numbers: { kind: "counts" },
       chart: {
         type: "bar",
         data: {
-          labels: monthKeys.map((k) => new Date(k).toLocaleDateString(undefined, { month: "short", year: "numeric" })),
+          labels: monthLabels,
           datasets: shownStatuses(counts).filter((s) => s.key !== "Observation Date Blank").map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
         },
-        options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
+        options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { ...periodAxis(monthLabels), stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
       },
     })),
-    card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Feedback Cycles" })),
-    grades.some(([g]) => g !== notSet) ? card("By Grade Level", barChart(grades.map(([g]) => g), grades.map(([, c]) => c), { label: "Feedback Cycles" })) : null));
+    card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Feedback Cycles", byName: true })),
+    grades.some(([g]) => g !== notSet) ? card("By Grade Level", barChart(grades.map(([g]) => g), grades.map(([, c]) => c), { label: "Feedback Cycles", byName: true })) : null));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "By Day and Time"),
       info(`${dayTimeExplanation("feedback cycles' observations", "began")} Click a day to filter to it.`)),
@@ -398,9 +418,8 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         cells: [r.campus, openTeacher && r.teacherEmployeeID
           ? el("button", { type: "button", className: "link", title: "Open this teacher's Teacher Profile",
             onClick: (e) => { e.stopPropagation(); openTeacher(r.teacherEmployeeID); } }, r.teacher)
-          : r.teacher, r.observer, ...(makesCycles ? [assignees.get(r) || "–"] : []), shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), r.status],
+          : r.teacher, r.observer, ...(makesCycles ? [assignees.get(r) || "–"] : []), shortDate(r.observationDate), r.actionStep, shortDate(r.feedbackDate), shortDate(r.followUpDate), cycleBadge(r.status)],
         sort: [r.campus, r.teacher, r.observer, ...(makesCycles ? [assignees.get(r)] : []), r.observationDate?.getTime() ?? 0, r.actionStep, r.feedbackDate?.getTime() ?? 0, r.followUpDate?.getTime() ?? 0, r.status],
-        tints: r.status.endsWith("Delayed") ? { [makesCycles ? 8 : 7]: "late" } : {},
         onSelect: () => open(r), hint: "Opens the feedback cycle",
       }))));
   };

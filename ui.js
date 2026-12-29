@@ -1,8 +1,8 @@
 // Building blocks for pages: elements, tiles with changes, cards, charts, and tables.
 
-import { palette, seriesColor, ratingColors } from "./theme.js";
+import { palette, seriesColor, colorFor, paperColor, ratingColors } from "./theme.js";
 import { fixed } from "./metrics.js";
-export { palette, seriesColor, ratingColors };
+export { palette, seriesColor, colorFor, ratingColors };
 
 /// Builds an element: el("p", { className: "muted" }, "Text", child…). Text is always set as
 /// text, never as HTML, since names and campuses come from the data.
@@ -160,6 +160,8 @@ let putBack = [];
 /// and tables wider than the page shrunk to fit. `restoreAfterPrint` undoes it.
 export function prepareForPrint(root, { landscape = false } = {}) {
   restoreAfterPrint();
+  // Paper is white, so its charts use the light text and gridlines even in dark mode.
+  chartLook({ paper: true });
   const width = landscape ? paperWidth.landscape : paperWidth.portrait;
   document.documentElement.classList.add("printing");
   putBack.push(() => document.documentElement.classList.remove("printing"));
@@ -178,6 +180,20 @@ export function prepareForPrint(root, { landscape = false } = {}) {
     // No animation, so the printout never catches a chart partway; sharp enough for paper.
     chart.options.animation = false;
     chart.options.devicePixelRatio = 2;
+    showNumbers(chart, true);
+    // Each axis keeps its own copy of the text and gridline colors it was made with.
+    for (const axis of Object.values(chart.options.scales ?? {})) {
+      const tickColor = axis.ticks.color, gridColor = axis.grid.color;
+      axis.ticks.color = Chart.defaults.color;
+      axis.grid.color = Chart.defaults.borderColor;
+      putBack.push(() => { axis.ticks.color = tickColor; axis.grid.color = gridColor; });
+    }
+    for (const set of chart.data.datasets) {
+      const { backgroundColor, borderColor } = set;
+      set.backgroundColor = paperColor(backgroundColor);
+      if (borderColor) set.borderColor = paperColor(borderColor);
+      putBack.push(() => { set.backgroundColor = backgroundColor; if (borderColor) set.borderColor = borderColor; });
+    }
     chart.resize(width, height <= tallestShortened && !sideways ? Math.min(height, shortChart) : Math.min(height, tallestChart));
     chart.update("none");
     // Paper gets a flat copy: Chrome replays a chart's own drawing into the PDF, and the clearing
@@ -189,10 +205,12 @@ export function prepareForPrint(root, { landscape = false } = {}) {
   }
   putBack.push(() => {
     // Narrowed first: a paper-width canvas would hold its column open and be measured too wide.
+    chartLook();
     for (const chart of charts) chart.canvas.style.width = "0";
     for (const chart of charts) {
       chart.options.animation = undefined; // Back to the default (off for reduced motion).
       chart.options.devicePixelRatio = undefined;
+      showNumbers(chart, false);
       chart.resize();
       chart.update("none");
     }
@@ -228,7 +246,135 @@ export function keyboardRow(action) {
   return { tabIndex: 0, onKeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); action(); } } };
 }
 
-/// A chart in a fixed-height box; drawn once the box is on the page.
+// MARK: How charts look
+
+/// Text, gridlines, and legends for every chart, from the page's colors (so dark mode reads well).
+function chartLook({ paper = false } = {}) {
+  const styles = getComputedStyle(document.documentElement);
+  const color = (name, light) => (paper ? light : styles.getPropertyValue(name).trim() || light);
+  Chart.defaults.color = color("--muted", "#6e6e73");
+  Chart.defaults.borderColor = color("--line", "#e5e5ea");
+  Chart.defaults.font.family = chartFont;
+  Chart.defaults.font.size = 12;
+  // Small dots in legends, not blocks.
+  Object.assign(Chart.defaults.plugins.legend.labels, { usePointStyle: true, pointStyle: "circle", boxWidth: 8, boxHeight: 8 });
+}
+
+const chartFont = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+/// Charts drawn with their numbers: on paper and in copied images there is no hovering.
+const withNumbers = new WeakSet();
+/// Each chart's `numbers` (see chartBox).
+const chartNumbers = new WeakMap();
+
+/// Turns a chart's printed numbers on or off (the caller updates the chart). A chart of several
+/// lines prints each line's latest value in its legend, with a note saying so.
+function showNumbers(chart, on) {
+  if (on) withNumbers.add(chart); else withNumbers.delete(chart);
+  const latest = chartNumbers.get(chart)?.kind === "lines" ? chart.data.labels.at(-1) : null;
+  if (latest == null) return;
+  chart.options.plugins.subtitle = { display: on, position: "bottom", align: "start", padding: { top: 4 },
+    font: { size: 11, weight: "normal" }, text: `Numbers are each line's latest, through ${latest}.` };
+}
+
+/// Runs `draw` while the charts inside `node` show their numbers (Copy as Image).
+export function drawWithNumbers(node, draw) {
+  const inside = charts.filter((chart) => node.contains(chart.canvas));
+  const redraw = (on) => {
+    for (const chart of inside) { chart.stop(); showNumbers(chart, on); chart.update("none"); }
+  };
+  redraw(true);
+  try { return draw(); } finally { redraw(false); }
+}
+
+/// White or near-black, whichever reads better on a color ("#1071b6").
+function inkOn(fill) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(String(fill).slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#1d1d1f" : "#ffffff";
+}
+
+/// Draws a chart's numbers, by kind (the app's rules, App/Docs/Style Guide.md): "bars" above each
+/// bar; "line" at each point (at the labeled dates when there are more than 14); "lines" in the
+/// legend; "shares" inside parts of 8% or more, up to 20 bars, without the % past 12; "counts"
+/// inside parts tall enough; "donut" in slices of 5% or more. `always` shows them on screen too.
+function numbersPlugin({ kind, always = false, text = (v) => v.toLocaleString() }) {
+  return {
+    id: "numbers",
+    afterDatasetsDraw(chart) {
+      if (!always && !withNumbers.has(chart)) return;
+      const { ctx, chartArea } = chart;
+      const styles = getComputedStyle(document.documentElement);
+      const paper = document.documentElement.classList.contains("printing");
+      const ink = paper ? "#1d1d1f" : styles.getPropertyValue("--text").trim() || "#1d1d1f";
+      const behind = paper ? "#ffffff" : styles.getPropertyValue("--card").trim() || "#ffffff";
+      ctx.save();
+      ctx.font = `600 11px ${chartFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const widthOf = (t) => ctx.measureText(t).width;
+      const drawAbove = (t, x, y) => {
+        const half = widthOf(t) / 2;
+        // Kept off the numbers down the side and inside the picture.
+        const at = Math.min(Math.max(x, chartArea.left + half - 2), chart.width - half - 2);
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = behind;
+        ctx.strokeText(t, at, y - 9);
+        ctx.fillStyle = ink;
+        ctx.fillText(t, at, y - 9);
+      };
+      if (kind === "bars" || kind === "line") {
+        const elements = chart.getDatasetMeta(0).data;
+        const values = chart.data.datasets[0].data;
+        const slot = chartArea.width / Math.max(values.length, 1);
+        const widest = Math.max(0, ...values.map((v) => (v == null ? 0 : widthOf(text(v)))));
+        // Too many bars for a number on each: every second or third, always with the latest.
+        const every = Math.max(1, Math.ceil((widest + 4) / slot));
+        const labeled = kind === "line" && values.length > 14 ? new Set(chart.scales.x.ticks.map((t) => t.value)) : null;
+        values.forEach((value, index) => {
+          if (value == null || (kind === "bars" && !value)) return;
+          if (labeled ? !labeled.has(index) : (values.length - 1 - index) % every !== 0) return;
+          const { x, y } = elements[index].getProps(["x", "y"], true);
+          drawAbove(text(value), x, y);
+        });
+      } else if (kind === "shares" || kind === "counts") {
+        const sideways = chart.options.indexAxis === "y";
+        const bars = chart.data.labels.length;
+        if (kind === "shares" && bars > 20) { ctx.restore(); return; }
+        chart.data.datasets.forEach((set, level) => {
+          if (!chart.isDatasetVisible(level)) return;
+          chart.getDatasetMeta(level).data.forEach((bar, index) => {
+            const value = set.data[index];
+            if (!value || (kind === "shares" && value < 8)) return;
+            const t = kind === "shares" ? `${fixed(value, 0)}${bars > 12 ? "" : "%"}` : text(value);
+            const { x, y, base, width, height } = bar.getProps(["x", "y", "base", "width", "height"], true);
+            const [w, h] = sideways ? [Math.abs(x - base), height] : [width, Math.abs(y - base)];
+            if (h < 12 || widthOf(t) + 2 > w) return;
+            ctx.fillStyle = inkOn(set.backgroundColor);
+            if (sideways) ctx.fillText(t, (x + base) / 2, y); else ctx.fillText(t, x, (y + base) / 2);
+          });
+        });
+      } else if (kind === "donut") {
+        const [set] = chart.data.datasets;
+        const total = set.data.reduce((a, b) => a + b, 0);
+        chart.getDatasetMeta(0).data.forEach((arc, index) => {
+          const share = total ? (set.data[index] / total) * 100 : 0;
+          if (share < 5 || !chart.getDataVisibility(index)) return;
+          const { x, y } = arc.getCenterPoint();
+          ctx.fillStyle = inkOn(set.backgroundColor[index]);
+          ctx.fillText(`${fixed(share, 0)}%`, x, y);
+        });
+      }
+      ctx.restore();
+    },
+  };
+}
+
+/// A chart in a fixed-height box; drawn once the box is on the page. `numbers` ({ kind, always?,
+/// text? }) says which numbers it prints: see `numbersPlugin`. Every chart needs one.
 export function chartBox(config, height = 280) {
   const canvas = el("canvas", { role: "img", "aria-label": config.label || "Chart" });
   requestAnimationFrame(() => {
@@ -238,12 +384,16 @@ export function chartBox(config, height = 280) {
       const title = canvas.closest("section, .card")?.querySelector("h3, h2")?.textContent?.replace("ⓘ", "").trim();
       if (title) canvas.setAttribute("aria-label", `${title} chart`);
     }
-    charts.push(new Chart(canvas, config.chart));
+    chartLook();
+    const settings = config.chart;
+    if (config.numbers) settings.plugins = [...(settings.plugins ?? []), numbersPlugin(config.numbers)];
+    const chart = new Chart(canvas, settings);
+    if (config.numbers) chartNumbers.set(chart, config.numbers);
+    charts.push(chart);
   });
   return el("div", { className: "chart-box", style: `height:${height}px` }, canvas);
 }
 
-/// Bars, one per period.
 /// Chart.js options that call `onSelect(index)` when a bar or point is clicked (the app's
 /// cross-filtering), with a pointer cursor over them.
 function clickable(onSelect) {
@@ -254,37 +404,43 @@ function clickable(onSelect) {
   };
 }
 
-/// Period labels along the bottom (when every label is a period), like the app's: at most about eight, level (not slanted), and
-/// without the year when every label is in the same one ("Sep 21" for "Sep 21, 2026"). The hover
-/// tooltip keeps the full label.
-function periodAxis(labels) {
+/// Period labels along the bottom (when every label is a period), like the app's: at most about
+/// eight, always the latest, level (not slanted), and without the year when every label is in the
+/// same one ("Sep 21" for "Sep 21, 2026"). The hover tooltip keeps the full label.
+export function periodAxis(labels) {
   // Only for periods (every label ends in a year); names such as campuses keep every label.
   if (!labels.length || !labels.every((l) => /\d{4}$/.test(String(l)))) return {};
   const years = new Set(labels.map((l) => String(l).match(/(\d{4})$/)?.[1]).filter(Boolean));
   const dropYear = years.size === 1;
+  const short = labels.map((l) => (dropYear ? String(l).replace(/,? \d{4}$/, "") : String(l)));
+  const room = Math.max(...short.map((l) => l.length)) * 6.5 + 14;
   return {
     ticks: {
       maxRotation: 0,
-      autoSkip: true,
-      maxTicksLimit: 8,
-      callback(value) {
-        const label = String(this.getLabelForValue(value));
-        return dropYear ? label.replace(/,? \d{4}$/, "") : label;
+      autoSkip: false,
+      callback(value, index) {
+        const fits = Math.max(1, Math.min(8, Math.floor((this.chart.width - 50) / room)));
+        const every = Math.ceil(labels.length / fits);
+        // Counted back from the latest, so it's always labeled.
+        return (labels.length - 1 - index) % every === 0 ? short[index] : null;
       },
     },
   };
 }
 
-/// Bars in the district's accent color, like the app's count charts.
-export function barChart(labels, values, { label = "", color = palette[0], onSelect } = {}) {
+/// Bars in the chart blue, like the app's count charts: one per period, or (`byName`) one per
+/// subject, grade level, and so on, with their counts shown on screen too.
+export function barChart(labels, values, { label = "", color = palette[0], onSelect, byName = false } = {}) {
   return chartBox({
     label,
+    numbers: { kind: "bars", always: byName },
     chart: {
       type: "bar",
       data: { labels, datasets: [{ label, data: values, backgroundColor: color, borderRadius: 4 }] },
       options: {
         maintainAspectRatio: false,
         ...clickable(onSelect),
+        layout: { padding: { top: 16 } }, // Room for the number above the tallest bar.
         plugins: { legend: { display: false } },
         scales: { x: periodAxis(labels), y: { beginAtZero: true, ticks: { precision: 0 } } },
       },
@@ -292,20 +448,17 @@ export function barChart(labels, values, { label = "", color = palette[0], onSel
   });
 }
 
-/// Lines, one per series. `kind` "score" (1–4) and "rating" (1–5) show 2 decimals; "percent" shows 0–100%.
-/// A dashed line across a chart at a value, labeled ("High Quality (3.00)"), like the app's
-/// ChartReference. Chart.js has no such line built in, so this draws it after the datasets.
-function referenceLine(value, text) {
+/// A dashed line across a chart at a value, like the app's ChartReference. Chart.js has no such
+/// line built in, so this draws it after the datasets. `referenceKey` names it above the chart.
+function referenceLine(value) {
   return {
     id: "referenceLine",
     afterDatasetsDraw(chart) {
       const { ctx, chartArea, scales } = chart;
       const y = scales.y.getPixelForValue(value);
       if (y < chartArea.top || y > chartArea.bottom) return;
-      const styles = getComputedStyle(document.documentElement);
-      const muted = styles.getPropertyValue("--muted").trim() || "#6e6e73";
       ctx.save();
-      ctx.strokeStyle = muted;
+      ctx.strokeStyle = Chart.defaults.color;
       ctx.globalAlpha = 0.7;
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1;
@@ -313,40 +466,33 @@ function referenceLine(value, text) {
       ctx.moveTo(chartArea.left, y);
       ctx.lineTo(chartArea.right, y);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
-      ctx.font = "11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
-      ctx.textBaseline = "bottom";
-      // A card-colored backing so lines passing behind the label don't cross it.
-      const width = ctx.measureText(text).width;
-      ctx.fillStyle = styles.getPropertyValue("--card").trim() || "#ffffff";
-      ctx.globalAlpha = 0.85;
-      ctx.fillRect(chartArea.left + 1, y - 15, width + 4, 13);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = muted;
-      ctx.fillText(text, chartArea.left + 3, y - 2);
       ctx.restore();
     },
   };
 }
 
+/// The dashed line's name above the chart ("– –  High Quality (3.00)"), where no line crosses it.
+const referenceKey = (text) => ({ display: true, position: "top", align: "start", text: `– –  ${text}`, font: { size: 12, weight: "normal" }, padding: { top: 0, bottom: 12 } });
+
+/// Lines, one per series. `kind` "score" (1–4) and "rating" (1–5) show 2 decimals; "percent" shows 0–100%.
 export function lineChart(labels, series, { kind = "score", label = "", onSelect } = {}) {
   const percent = kind === "percent";
   // Every score and rating chart marks 3: High Quality for look-fors, Proficient for T-TESS.
-  const reference = kind === "score" ? referenceLine(3, "High Quality (3.00)")
-    : kind === "rating" ? referenceLine(3, "Proficient (3.00)") : null;
+  const reference = kind === "score" ? "High Quality (3.00)" : kind === "rating" ? "Proficient (3.00)" : null;
+  const valueText = (v) => (percent ? `${fixed(v, 0)}%` : fixed(v));
   return chartBox({
     label,
+    numbers: { kind: series.length > 1 ? "lines" : "line", text: valueText },
     chart: {
       type: "line",
-      plugins: reference ? [reference] : [],
+      plugins: reference ? [referenceLine(3)] : [],
       data: {
         labels,
         datasets: series.map((s, index) => ({
           label: s.name,
           data: s.values.map((v) => (v == null ? null : percent ? v * 100 : v)),
-          borderColor: seriesColor(index),
-          backgroundColor: seriesColor(index),
+          borderColor: colorFor(s.name, index),
+          backgroundColor: colorFor(s.name, index),
           spanGaps: true,
           tension: 0,
           pointRadius: 3,
@@ -355,12 +501,26 @@ export function lineChart(labels, series, { kind = "score", label = "", onSelect
       options: {
         maintainAspectRatio: false,
         ...clickable(onSelect),
+        layout: { padding: { top: reference ? 0 : 12 } },
         interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: { display: series.length > 1, position: "bottom" },
-          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${percent ? `${fixed(item.parsed.y, 0)}%` : fixed(item.parsed.y)}` } },
+          ...(reference ? { title: referenceKey(reference) } : {}),
+          legend: {
+            display: series.length > 1, position: "bottom",
+            labels: {
+              generateLabels(chart) {
+                const items = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                if (!withNumbers.has(chart)) return items;
+                return items.map((item) => {
+                  const latest = chart.data.datasets[item.datasetIndex].data.findLast((v) => v != null);
+                  return latest == null ? item : { ...item, text: `${item.text}  ${valueText(latest)}` };
+                });
+              },
+            },
+          },
+          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${valueText(item.parsed.y)}` } },
         },
-        scales: { x: periodAxis(labels), y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { suggestedMin: 1, suggestedMax: kind === "rating" ? 5 : 4 } },
+        scales: { x: periodAxis(labels), y: percent ? { min: 0, max: 100, ticks: { callback: (v) => `${v}%` } } : { min: 1, max: kind === "rating" ? 5 : 4, ticks: { stepSize: 1, callback: (v) => fixed(v) } } },
       },
     },
   });
@@ -381,9 +541,10 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
     borderWidth: 0,
   }));
   const valueAxis = { stacked: true, min: 0, max: 100, ticks: { callback: (v) => `${v}%` } };
-  const nameAxis = { stacked: true, ticks: { autoSkip: false } };
+  const nameAxis = { ticks: { autoSkip: false }, ...(horizontal ? {} : periodAxis(rows.map((r) => r.name))), stacked: true };
   return chartBox({
     label,
+    numbers: { kind: "shares" },
     chart: {
       type: "bar",
       data: { labels: rows.map((r) => r.name), datasets },
@@ -406,6 +567,9 @@ export function ratingMixChart(rows, { horizontal = true, label = "", ratingName
 }
 
 // MARK: Tables
+
+/// A date in a cell ("Dec 18", "Dec 18, 2026", "Dec 18, 2026 (3)"), which stays on one line.
+const dateCell = /^[A-Z][a-z]{2,8}\.? \d{1,2}(, \d{4})?( \(\d+\))?$/;
 
 /// A table with sortable columns (click a heading; again to reverse). The Grand Total row
 /// stays last. Columns: { title, numeric, sortValue? }; rows: { cells, total?, onSelect?, hint? }
@@ -481,7 +645,7 @@ export function table(columns, rows, { limit = 10, csv = true } = {}) {
         title: row.onSelect && !row.total ? row.hint ?? null : null,
       },
         row.cells.map((cell, index) => el(row.total ? "th" : "td", {
-          className: [columns[index].numeric ? "number" : "", row.tints?.[index] ?? ""].join(" ").trim() || null,
+          className: [columns[index].numeric ? "number" : "", typeof cell === "string" && dateCell.test(cell) ? "date" : "", row.tints?.[index] ?? ""].join(" ").trim() || null,
         }, cell)))));
   }
 
