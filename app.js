@@ -540,7 +540,7 @@ function currentAccess() {
   const shown = state.data.isAllDistricts || !state.data.districtChoice
     ? remoteDistricts : remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice);
   // The district's setup (0050) goes along, so every page knows what's turned off.
-  return { ...combinedAccess(shown.map(access)), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles),
+  return { ...combinedAccess(shown.map(access)), byDistrict: new Map(shown.map((d) => [remoteDistrictKey(d), access(d)])), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles),
     makesCycles: !shown.length || shown.some(makesCycles) };
 }
 
@@ -568,10 +568,10 @@ const pages = [
     render: () => evaluationsPage({ data: state.data, rerender: render }) },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
   { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
-  { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
+  { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher, access: isSample ? currentSampleAccess() : currentAccess() }) },
   // "My Profile" when locked to the person's own observer; "Observer Profile" with Can See Observer Profiles.
   { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
-  { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView, access: isSample ? null : currentAccess() }) },
+  { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView, access: isSample ? currentSampleAccess() : currentAccess() }) },
   { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
   { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
   { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
@@ -579,7 +579,7 @@ const pages = [
   { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
   { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], ownFilters: () => cycleFilterBar({ data: state.data, view: state.view, setView }), hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
       openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample ? makesCycles(sampleDistrict) : currentAccess().makesCycles }) },
-  { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView }) },
+  { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView, access: isSample ? currentSampleAccess() : currentAccess() }) },
   { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
     shown: () => !state.data.isAllDistricts,
     render: () => teacherGrowthPage({ data: state.data, view: state.view, setView, openTeacher, canOpenTeacher: allowedByShares("teacherProfile") }) },

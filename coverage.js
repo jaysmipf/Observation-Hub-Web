@@ -9,6 +9,7 @@ import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
 import { filteredTTESS } from "./ttess.js";
 import { timeOfDayGrid, startHour, dayTimeExplanation } from "./timeofday.js";
 import { displayName } from "./names.js";
+import { visibleRoster } from "./roles.js";
 
 const windows = [
   { key: "last30Days", title: "Last 30 Days" },
@@ -46,8 +47,9 @@ function interval(key, settings, now = new Date()) {
 
 const shortDate = displayDate;
 
-export function coveragePage({ data, view, setView }) {
+export function coveragePage({ data, view, setView, access = null }) {
   const { settings } = data;
+  const roster = visibleRoster(settings.roster, access);
   const ttess = view.coverageUsesTTESS === true && data.ttess.length > 0;
   const noun = ttess ? "evaluation" : "observation";
   const verb = ttess ? "evaluated" : "observed";
@@ -67,7 +69,7 @@ export function coveragePage({ data, view, setView }) {
     byTeacher.get(key).push(v);
   }
   let teachers;
-  if (settings.roster.length) {
+  if (roster.length) {
     const names = new Map();
     for (const o of everything) {
       const key = o.employeeID || o.teacher;
@@ -84,7 +86,7 @@ export function coveragePage({ data, view, setView }) {
       return [["tier", tierFor], ["newTeacher", newTeacherStatus], ["tia", tiaStatus], ["doi", doiStatus]]
         .every(([key, of]) => !filters.selections[key] || filters.selections[key].includes(of(person, settings)));
     };
-    teachers = settings.roster.filter(keep).map((entry) => {
+    teachers = roster.filter(keep).map((entry) => {
       const list = byTeacher.get(entry.employeeID) ?? [];
       return summarize(entry.employeeID, entry.name ? displayName(entry.name) : names.get(entry.employeeID)?.name ?? `Employee ${entry.employeeID}`, entry.campus, list, inWindow);
     });
@@ -111,7 +113,7 @@ export function coveragePage({ data, view, setView }) {
   const lastDay = addDays(span.end, -1);
   const page = el("div", {},
     el("div", { className: "period-bar" }, switcher, el("span", { className: "muted" }, "Window"), windowPicker,
-      info(`${settings.roster.length ? "Everyone on the Teacher Roster" : `Every teacher ${verb}`} who matches the filters (except dates) counts. A teacher with no ${noun} in the window is Not ${verb[0].toUpperCase() + verb.slice(1)}.`),
+      info(`${roster.length ? "Everyone on the Teacher Roster you can see" : `Every teacher ${verb}`} who matches the filters (except dates) counts. A teacher with no ${noun} in the window is Not ${verb[0].toUpperCase() + verb.slice(1)}.`),
       el("span", { className: "caption" }, `Teachers not ${verb} ${span.start.getTime() > 0 ? `${shortDate(span.start)} – ${shortDate(lastDay)}` : `through ${shortDate(lastDay)}`}`)));
 
   page.append(el("div", { className: "headline-row" },
@@ -120,7 +122,7 @@ export function coveragePage({ data, view, setView }) {
       alert: coverage != null && coverage < 0.7 ? { kind: "warning", text: "Below the 70% goal" } : null,
     }),
     el("div", { className: "tiles" },
-      tile("Teachers", teachers.length.toLocaleString(), { caption: settings.roster.length ? "On the Teacher Roster" : `Everyone ${verb}` }),
+      tile("Teachers", teachers.length.toLocaleString(), { caption: roster.length ? "On the Teacher Roster" : `Everyone ${verb}` }),
       tile(`Teachers ${verb[0].toUpperCase() + verb.slice(1)}`, observed.toLocaleString(), { caption: "In this window" }),
       tile(`Not ${verb[0].toUpperCase() + verb.slice(1)}`, notObserved.length.toLocaleString(), { caption: "In this window" }))));
 

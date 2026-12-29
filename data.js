@@ -256,7 +256,7 @@ function combinedSettings(copiesByDistrict, named) {
     all.timingByDistrict.set(id, own.cycleTiming);
     timings.add(`${own.cycleTiming.feedbackDays}/${own.cycleTiming.followUpDays}`);
     everyoneOff = everyoneOff == null ? new Set(days) : new Set([...everyoneOff].filter((day) => days.has(day)));
-    for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id) });
+    for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id), ownCampus: entry.campus, district: id });
     for (const [campus, band] of Object.entries(own.gradeBands)) all.gradeBands[named(campus, id).toLowerCase()] = band;
     // Teacher matches are by campus, so they follow the campus's name here.
     for (const [key, teacher] of Object.entries(own.teacherAliases)) {

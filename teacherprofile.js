@@ -11,6 +11,7 @@ import { el, tile, headline, info, table, lineChart, ratingMixChart, displayDate
 import { observationMetrics, format, buckets, routinePeriods, shortName, tierFor, holidayDays, hasTeacherList, lookFors, fixed, signed, points, asShown, sharedAverage } from "./metrics.js";
 import { applyFilters, documentStatusName } from "./filters.js";
 import { displayName, firstLast } from "./names.js";
+import { visibleRoster } from "./roles.js";
 import { periodBar } from "./trends.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { cycleRecord, cycleStatus } from "./cycles.js";
@@ -19,8 +20,9 @@ import { actionStepPairs, followUpObservations, categoryFor, stepName } from "./
 import { countRatings } from "./lookfors.js";
 import { timeOfDayGrid, dayTimeExplanation } from "./timeofday.js";
 
-/// Every teacher in the shared data (observations, T-TESS, roster), by name.
-function teacherChoices(data) {
+/// Teachers to choose from, by name: everyone in the observations and T-TESS evaluations the person
+/// can see, and the roster's teachers their roles cover (not yet observed).
+export function teacherChoices(data, access) {
   const byID = new Map();
   const add = (id, name, campus, date) => {
     if (!id) return;
@@ -29,14 +31,14 @@ function teacherChoices(data) {
   };
   for (const o of data.observations) add(o.employeeID, o.teacher, o.school, o.date);
   for (const e of data.ttess) add(e.employeeID, e.teacher, e.school, e.date);
-  for (const r of data.settings.roster) if (!byID.has(r.employeeID)) add(r.employeeID, r.name ? displayName(r.name) : `Employee ${r.employeeID}`, r.campus, null);
+  for (const r of visibleRoster(data.settings.roster, access)) if (!byID.has(r.employeeID)) add(r.employeeID, r.name ? displayName(r.name) : `Employee ${r.employeeID}`, r.campus, null);
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /// `access`: the viewer's roles; a teacher looking at their own profile sees no Not Released counts.
 export function teacherProfilePage({ data, view, setView, access = null }) {
   const { settings } = data;
-  const choices = teacherChoices(data);
+  const choices = teacherChoices(data, access);
   if (!choices.length) return el("p", { className: "muted" }, "No teachers shared yet.");
   // Someone shared a single teacher sees that teacher right away.
   const chosen = choices.find((c) => c.id === view.profileTeacher) ?? (choices.length === 1 ? choices[0] : null);

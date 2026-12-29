@@ -33,6 +33,10 @@ export function roleAccess(assignments, teaNumber, region) {
   const caseloadTeacherIDs = [...new Set(campusRoles.map((a) => a.employee_id).filter(Boolean))];
   // Teachers only through a caseload: pages about whole campuses stay closed.
   const seesOnlyCaseload = !seesWholeDistrict && campusRoles.length > 0 && campusRoles.every((a) => a.employee_id);
+  // The campuses these roles read in full (not a caseload's); one with neither a campus nor a teacher covers every campus.
+  const wholeCampusRoles = campusRoles.filter((a) => !a.employee_id);
+  const fullCampuses = [...new Set(wholeCampusRoles.map((a) => a.campuses?.name).filter(Boolean))];
+  const coversEveryCampus = wholeCampusRoles.some((a) => !a.campus_id && !a.campuses);
   // Every campus's Leader Board numbers (admins always); otherwise only their own campuses'.
   const seesLeaderBoardNumbers = isAdmin || campusReaders.some((a) => a.role !== "regional_user"
     && allows(a, "leader_board")
@@ -40,7 +44,7 @@ export function roleAccess(assignments, teaNumber, region) {
   const ownCampuses = [...new Set(here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role) && a.campuses?.name).map((a) => a.campuses.name))];
   return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
     teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses,
-    caseloadTeacherIDs, seesOnlyCaseload,
+    caseloadTeacherIDs, seesOnlyCaseload, fullCampuses, coversEveryCampus,
     seesLeaderBoard: isAdmin || campusReaders.some((a) => allows(a, "leader_board")), seesTeacherGrowth: opens("teacher_growth"), seesObserverCalibration: opens("observer_calibration") });
 }
 
@@ -54,6 +58,20 @@ function finish(access) {
   // Observers who can't open everyone's profile get their own (My Profile).
   access.seesOnlyOwnObserverProfile = access.isObserver && !access.seesObserverProfiles;
   return access;
+}
+
+/// The roster's teachers this person's roles cover (the app's RoleAccess.covers). Campus users,
+/// coaches, and observers download the whole roster (anyone can be chosen for a new observation), so
+/// pages about teachers list only these, plus teachers in the records they can see. In All Districts
+/// each district's roles apply to its own roster (`access.byDistrict`; entries carry `district` and `ownCampus`).
+export function visibleRoster(roster, access) {
+  if (!access) return roster;
+  return roster.filter((entry) => {
+    const own = access.byDistrict && entry.district ? access.byDistrict.get(entry.district) : access;
+    if (!own) return false;
+    return !!(own.seesWholeDistrict || own.coversEveryCampus || own.fullCampuses?.includes(entry.ownCampus ?? entry.campus)
+      || own.caseloadTeacherIDs?.includes(entry.employeeID) || own.teacherEmployeeIDs?.includes(entry.employeeID));
+  });
 }
 
 /// Whether the Leader Board shows a campus's numbers, not only its rank.
@@ -73,6 +91,8 @@ export function combinedAccess(accesses) {
   result.caseloadTeacherIDs = [...new Set(accesses.flatMap((access) => access.caseloadTeacherIDs ?? []))];
   result.seesOnlyCaseload = !result.seesWholeDistrict && accesses.some((access) => access.seesOnlyCaseload)
     && accesses.every((access) => access.seesOnlyCaseload || !access.seesCampuses);
+  result.fullCampuses = [...new Set(accesses.flatMap((access) => access.fullCampuses ?? []))];
+  result.coversEveryCampus = any("coversEveryCampus");
   result.ownCampuses = [...new Set(accesses.flatMap((access) => access.ownCampuses ?? []))];
   return finish(result);
 }

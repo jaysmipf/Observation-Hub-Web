@@ -12,6 +12,7 @@ import { periodBar } from "./trends.js";
 import { ttessMetrics, filteredTTESS, dimensionList, ratingNames } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { followThroughRows } from "./cycles.js";
+import { visibleRoster } from "./roles.js";
 
 const minimumOthers = 3;
 const minimumObservations = 10;
@@ -44,8 +45,9 @@ function bandColor(average, scaleMax = 4) {
   return value < 3.5 ? ratingColors[2] : ratingColors[3];
 }
 
-export function campusProfilePage({ data, view, setView, openTeacher }) {
+export function campusProfilePage({ data, view, setView, openTeacher, access = null }) {
   const { observations: all, settings } = data;
+  const roster = visibleRoster(settings.roster, access);
   // Profiles use only the date range (and Hide Unscored), not the other filters.
   const pool = applyFilters(all, settings, null, { datesOnly: true });
   const campuses = [...new Set([...all, ...data.ttess].map((o) => o.school))].sort((a, b) => compareValues("campus", a, b));
@@ -73,7 +75,7 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
     periodBar(view.grain, null, null, setView, routines.length > 0,
       `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`),
     el("h2", { className: "section-heading" }, "Observations"),
-    tiles(mine, metrics, comparison, periods, view.grain, settings, campus));
+    tiles(mine, metrics, comparison, periods, view.grain, roster, campus));
 
   if (mine.length === 0) {
     page.append(el("p", { className: "muted" }, "No observations at this campus in these dates."));
@@ -115,7 +117,7 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
 
     // Roster teachers with no observation in these dates
     const observed = new Set(mine.map((o) => o.employeeID));
-    const unobserved = settings.roster.filter((r) => r.campus === campus && !observed.has(r.employeeID))
+    const unobserved = roster.filter((r) => r.campus === campus && !observed.has(r.employeeID))
       .map((r) => (r.name ? displayName(r.name) : `Employee ${r.employeeID}`)).sort((a, b) => a.localeCompare(b));
     if (unobserved.length) {
       page.append(el("section", { className: "card" },
@@ -132,9 +134,9 @@ export function campusProfilePage({ data, view, setView, openTeacher }) {
     const ttessComparison = hasEnough(ttessPool, (e) => e.school === campus, (e) => e.school)
       ? { label, shortLabel, metrics: ttessMetrics(ttessPool) } : null;
     const evaluated = new Set(evaluations.map((e) => e.employeeID));
-    const notEvaluated = settings.roster.filter((r) => r.campus === campus && !evaluated.has(r.employeeID))
+    const notEvaluated = roster.filter((r) => r.campus === campus && !evaluated.has(r.employeeID))
       .map((r) => (r.name ? displayName(r.name) : `Employee ${r.employeeID}`)).sort((a, b) => a.localeCompare(b));
-    page.append(...ttessSection(evaluations, ttessComparison, "This Campus", view, settings.roster.length ? notEvaluated : null, routines));
+    page.append(...ttessSection(evaluations, ttessComparison, "This Campus", view, roster.length ? notEvaluated : null, routines));
   }
 
   // Campus Details: teachers and observers, with their observations and T-TESS evaluations
@@ -214,7 +216,7 @@ function boardStanding(data, view, campus) {
 }
 
 /// The profiles' core tiles with changes since the previous period and comparison captions.
-function tiles(observations, metrics, comparison, periods, grain, settings, campus) {
+function tiles(observations, metrics, comparison, periods, grain, roster, campus) {
   const latest = periods.at(-1);
   const previous = periods.length > 1 ? periods.at(-2) : null;
   const now = latest ? observationMetrics(latest.observations) : null;
@@ -225,7 +227,7 @@ function tiles(observations, metrics, comparison, periods, grain, settings, camp
   const recent = periods.slice(-12).map((b) => observationMetrics(b.observations));
   const spark = (key) => recent.map((r) => r[key]);
   const teachersObserved = new Set(observations.map((o) => o.employeeID || o.teacher)).size;
-  const rosterHere = settings.roster.filter((r) => r.campus === campus);
+  const rosterHere = roster.filter((r) => r.campus === campus);
   const list = [
     tile("Observations", format.count(metrics.count), { change: change("count", (v) => Math.round(v).toLocaleString(), false) }),
     tile("High Quality", format.percent(metrics.highQualityRate), {

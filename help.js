@@ -115,7 +115,7 @@ const articles = [
   {
     title: "Profiles and Comparisons",
     body: [
-      "Campus, Observer (or My Profile), and Teacher Profiles show one campus or person. Only the dates in the filters apply to them.",
+      "Campus, Observer (or My Profile), and Teacher Profiles show one campus or person. Only the dates in the filters apply to them. **Teacher Profile** lists the teachers your roles cover, and anyone in the observations and evaluations you can see.",
       "A teacher looking at their own profile doesn't see Not Released counts, since they only see observations released to them. A Teacher Profile lists every observation in one **Observations** table, with its action steps, its feedback cycle's status, and its Document Status, and **Observation Document Status** counts how many were viewed, released but not viewed, or not released. **Score Mix by Look-For** shows the 1s through 4s for each look-for. **Observations and T-TESS** sets the two side by side: the broad areas (Learning Environment with Domain 3, Instruction with Domain 2), then closer pairs (Routines with 3.1, Classroom Management with 3.2, Classroom Culture with 3.3, Monitoring & Responding with 2.5). Each side shows its distance from its bar (3 for High Quality; 3 for Proficient) and how many observations or evaluations it rests on; only observations from the evaluations' school years count. **Close** means one side is within 0.25 of its bar, too near to call a disagreement. **Day and Time Observed** (and an Observer Profile's **Observations by Day and Time** and **Evaluations by Day and Time**) shades each hour of each day of the week by how many began then, with totals for each day and hour; **No Time** counts those without a begin time, and without any begin times it shows each day's count.",
       "A profile compares with everyone else only when there are at least 3 others with 10 observations between them, so small groups aren't singled out. The ▼ on a bar marks the comparison.",
     ],
@@ -123,7 +123,7 @@ const articles = [
   {
     title: "Coverage and the Leader Board",
     body: [
-      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited. **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour.",
+      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited. With a Teacher Roster it counts everyone on it you can see (a campus user's own campuses). **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour.",
       "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal. A leader linked to a person counts every observation they own, however an export spells their name. With several campuses, At a Glance lists each one's rank, or with four or more, how many are in the top half.",
     ],
   },
