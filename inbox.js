@@ -128,7 +128,7 @@ async function openMessage(m, { data, rerender }) {
     m.kind === "weekly_goal" || m.kind === "unreleased_observations"
       ? el("p", { className: "muted" }, "Turn this reminder off in Settings › Inbox.") : null,
     el("div", { className: "dialog-buttons" },
-      el("button", { type: "button", className: "link", onClick: async () => { await setRead(m, false); close(); rerender(); } }, "Mark as Unread"),
+      el("button", { type: "button", className: "secondary", onClick: async () => { await setRead(m, false); close(); rerender(); } }, "Mark as Unread"),
       observation ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openObservation(observation); } }, "Open Observation") : null,
       cycle ? el("button", { type: "button", className: "secondary", onClick: () => { close(); openCycleFor(cycle, data, changed); } }, "Open Feedback Cycle") : null,
       m.kind === "unreleased_observations" ? el("button", { type: "button", className: "secondary", onClick: () => { close(); goToPage("thisWeek"); } }, "Open This Week") : null,
