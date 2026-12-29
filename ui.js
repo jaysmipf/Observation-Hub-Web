@@ -254,6 +254,7 @@ function chartLook({ paper = false } = {}) {
   const color = (name, light) => (paper ? light : styles.getPropertyValue(name).trim() || light);
   Chart.defaults.color = color("--muted", "#6e6e73");
   Chart.defaults.borderColor = color("--line", "#e5e5ea");
+  Chart.defaults.elements.arc.borderColor = color("--card", "#ffffff"); // The gaps between donut slices.
   Chart.defaults.font.family = chartFont;
   Chart.defaults.font.size = 12;
   // Small dots in legends, not blocks.

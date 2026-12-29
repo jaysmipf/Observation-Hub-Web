@@ -378,6 +378,9 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .welcome-row p { margin: 2px 0 12px; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .sign-in-note { color: var(--muted); }
+/* Its Copy as Image icon sits in the corner, outside the two columns. */
+.goal-card { position: relative; }
+.goal-card > .card-title { position: absolute; top: 12px; right: 16px; }
 .goal-card { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 16px; align-items: center; }
 @media (max-width: 760px) { .goal-card { grid-template-columns: 1fr; } }
 .goal-summary { display: flex; gap: 16px; align-items: center; }
