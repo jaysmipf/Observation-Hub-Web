@@ -376,7 +376,7 @@ tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--s
 dialog.welcome { border: none; border-radius: 16px; max-width: 460px; padding: 24px; background: var(--card); color: var(--text); }
 dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .welcome-row p { margin: 2px 0 12px; }
-.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .sign-in-note { color: var(--muted); }
 /* Its Copy as Image icon sits in the corner, outside the two columns. */
 .goal-card { position: relative; }
@@ -446,7 +446,8 @@ a.button-link { display: inline-block; background: var(--button, var(--blue)); c
 .no-account li { margin-bottom: 8px; }
 
 /* An observation's details (observe.js) */
-dialog.observation-sheet { border: none; border-radius: 16px; width: min(640px, 92vw); max-height: 86vh; padding: 24px; background: var(--card); color: var(--text); overflow: auto; }
+/* Widths include the padding, so the window never runs past a phone's edges. */
+dialog.observation-sheet { box-sizing: border-box; border: none; border-radius: 16px; width: min(688px, 92vw); max-height: 86vh; padding: 24px; background: var(--card); color: var(--text); overflow: auto; }
 dialog.observation-sheet::backdrop { background: rgba(0, 0, 0, 0.35); }
 dialog.observation-sheet h3 { margin-top: 0; }
 dialog.observation-sheet h4 { margin: 16px 0 8px; }
@@ -533,9 +534,9 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 
 /* Inbox (inbox.js) */
 .inbox-list { list-style: none; margin: 0; padding: 0; }
-.inbox-list li { display: flex; flex-direction: column; border-top: 1px solid var(--line); padding: 4px 0; }
+.inbox-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
 .inbox-list li:first-child { border-top: none; }
-.inbox-row { align-items: flex-start; justify-content: flex-start; }
+.inbox-row { align-items: flex-start; justify-content: flex-start; flex: 1; min-width: 0; }
 .inbox-row .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 8px; flex: none; }
 .inbox-list li.unread .dot { background: var(--blue); }
 .inbox-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
@@ -543,7 +544,13 @@ button.guide-level:focus-visible { outline: 2px solid var(--blue); outline-offse
 .inbox-list li.read .inbox-top strong, .inbox-list li.read .inbox-subject { font-weight: normal; }
 .inbox-list li.unread .inbox-subject { font-weight: 600; }
 .inbox-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-actions { display: flex; gap: 16px; padding-left: 25px; font-size: var(--text-small); }
+.inbox-actions { display: flex; flex: none; gap: 4px; }
+.inbox-actions button.destructive { color: var(--signal-down); }
+/* On a phone: one above the other, leaving the message more room, and larger to tap. */
+@media (max-width: 760px) {
+  .inbox-actions { flex-direction: column; gap: 0; }
+  .inbox-actions button.icon-button { padding: 12px; }
+}
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 #page-list .badge { margin-left: auto; background: var(--button, var(--blue)); color: #fff; border-radius: 999px; padding: 0 8px; font-size: var(--text-caption); }
 
@@ -741,7 +748,7 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
 
 /* Observation and evaluation windows: the app's grouped sheet. A title bar with Done, then white
    rounded groups on gray, one row per item with a hairline between (a SwiftUI grouped Form). */
-dialog.observation-sheet.grouped { background: var(--page); padding: 0 16px 16px; width: min(620px, 92vw); }
+dialog.observation-sheet.grouped { background: var(--page); padding: 0 16px 16px; width: min(652px, 92vw); }
 dialog.observation-sheet.grouped .sheet-header {
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 0 -16px 4px; padding: 12px 16px; background: color-mix(in srgb, var(--page) 88%, transparent);
@@ -825,7 +832,7 @@ details.dq-check summary { display: flex; justify-content: space-between; gap: 1
 @media (max-width: 700px) { .dq-row { grid-template-columns: 1fr; } }
 
 /* Match Columns: menus beside their labels, checklists of columns, the preview. */
-dialog.match-columns { width: min(720px, 94vw); }
+dialog.match-columns { width: min(752px, 94vw); }
 dialog.observation-sheet.grouped .match-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 dialog.observation-sheet.grouped .match-row > span { flex: 0 0 auto; max-width: 45%; }
 dialog.observation-sheet.grouped .match-row select, dialog.observation-sheet.grouped .match-row input { max-width: 55%; min-width: 0; flex: 1 1 auto; }

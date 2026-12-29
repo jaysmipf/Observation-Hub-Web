@@ -6,6 +6,7 @@
 // reminders (the database writes them, 0044) and the messages that always arrive.
 
 import { el, displayDate } from "./ui.js";
+import { icon } from "./icons.js";
 import { firstLast } from "./names.js";
 import { observationContext, openObservation } from "./observe.js";
 import { openCycle } from "./cycledetail.js";
@@ -60,6 +61,10 @@ function when(date) {
 
 const sender = (m) => (m.sender_name ? firstLast(m.sender_name) : "Observation Hub");
 
+/// An icon beside a message; its tooltip names it, and screen readers also hear which message.
+const actionButton = (label, symbol, m, onClick, extra = "") => el("button", { type: "button", className: `icon-button${extra}`,
+  title: label, "aria-label": `${label}: ${m.subject}`, onClick }, icon(symbol));
+
 let goToPage = () => {};
 
 export function inboxPage({ data, rerender, header = null, openPage = null }) {
@@ -97,8 +102,8 @@ export function inboxPage({ data, rerender, header = null, openPage = null }) {
           el("span", { className: "muted inbox-body" }, m.body)),
         el("span", { className: "visually-hidden" }, m.read_at ? "" : "Unread")),
       el("span", { className: "inbox-actions" },
-        el("button", { type: "button", className: "link", onClick: async () => { await setRead(m, !m.read_at); rerender(); } }, m.read_at ? "Mark as Unread" : "Mark as Read"),
-        el("button", { type: "button", className: "link destructive", onClick: async () => { await remove(m); rerender(); } }, "Remove")));
+        actionButton(m.read_at ? "Mark as Unread" : "Mark as Read", m.read_at ? "mail" : "mail-open", m, async () => { await setRead(m, !m.read_at); rerender(); }),
+        actionButton("Remove", "trash-2", m, async () => { await remove(m); rerender(); }, " destructive")));
   }))));
   return page;
 }
