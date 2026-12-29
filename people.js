@@ -7,11 +7,12 @@
 
 import { el, table, csvField, displayDate } from "./ui.js";
 import { downloadXLSX } from "./xlsxfile.js";
-import { displayName } from "./names.js";
+import { displayName, firstLast } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
   fileRows, previewUserList, templateCSV, isCaseload, roleListings, accessRows, accessHeadings, listRoles } from "./userlist.js";
 import { campusDirectory, campusBand } from "./campusdirectory.js";
 import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
+import { canView, viewAsHistoryList } from "./viewas.js";
 
 export const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, leader_board, teacher_growth, observer_calibration, districts(name), campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
 const pendingSelection = "id, role, district_id, campus_id, employee_id, campuses(name, tea_number), people!pending_roles_person_id_fkey(id, name, email, user_id)";
@@ -123,7 +124,7 @@ function observedText(personID) {
   return new Intl.ListFormat(undefined, { type: "conjunction" }).format(parts);
 }
 
-export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, personID = null, rerender, rolesChanged = async () => {} }) {
+export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, personID = null, viewAs = null, rerender, rolesChanged = async () => {} }) {
   const page = el("div");
   if (!district) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Choose a District"), el("p", { className: "muted" }, "Choose one district in the District menu to manage its people.")));
@@ -149,7 +150,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", onClick: reload }, "Try Again")));
     return page;
   }
-  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, reload };
+  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, viewAs, reload };
   if (reviewRequested) { reviewRequested = false; queueMicrotask(() => openReview(context)); }
   // Super admins aren't counted: they're not this district's people.
   const peopleCount = loaded.members.filter((m) => m.roles.some((r) => r.role !== "super_admin")).length;
@@ -210,6 +211,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", className: "secondary", onClick: () => openUpload(context) }, "Upload User List…"),
       el("button", { type: "button", className: "secondary", onClick: () => downloadAccess(context) }, "Export Access…"),
       el("button", { type: "button", className: "secondary", onClick: () => openReview(context) }, "Review Access…"),
+      el("button", { type: "button", className: "secondary", onClick: () => openViewAsHistory(context) }, "View As History…"),
       el("button", { type: "button", onClick: () => openRoleEditor(context, null) }, "+ Add Person")),
     attention,
     el("section", { className: "card" },
@@ -218,6 +220,32 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("p", { className: "muted" }, "People are listed under each role they hold, most access first. Each person sees only what their roles allow; open a person to see everything they get. Roles are never removed automatically.")),
     host);
   return page;
+}
+
+// MARK: View As
+
+/// Who viewed this district as whom, and when (0059), for its admins.
+async function openViewAsHistory(context) {
+  const host = el("div", {}, el("p", { className: "muted" }, "Loading…"));
+  const { close } = dialog("View As History",
+    el("p", { className: "muted small" }, "Every time an admin has viewed this district as someone else."), host,
+    el("div", { className: "dialog-buttons" }, el("button", { type: "button", onClick: () => close() }, "Done")));
+  const { data, error } = await context.supabase.rpc("view_as_history", { p_district: context.district.id });
+  host.replaceChildren(error ? el("p", { className: "muted" }, `Couldn't load the history: ${error.message}`) : viewAsHistoryList(data ?? []));
+}
+
+/// On a person's window: View As, unless it's you or an admin.
+function viewAsPart(member, context, status, close) {
+  if (!context.viewAs || !canView(member, context.personID)) return null;
+  const button = el("button", { type: "button", className: "secondary", onClick: async () => {
+    button.disabled = true;
+    status.textContent = "Opening…";
+    const error = await context.viewAs(member);
+    if (error) { status.textContent = `Couldn't view as them: ${error.message}`; button.disabled = false; return; }
+    close();
+  } }, `View As ${firstLast(member.name)}`);
+  return el("div", {}, button, el("p", { className: "muted small" },
+    `Shows Observation Hub ${member.roles.every((r) => r.pending) ? "as they'll see it once they have access" : "the way they see it"}: only their pages and data. You can't change anything while viewing, and each time is listed in View As History.`));
 }
 
 // MARK: Export Access and Review Access
@@ -494,6 +522,7 @@ function openPerson(personID, context) {
   ({ close } = dialog(displayName(member.name),
     el("h4", {}, "Effective Access"), access,
     el("p", { className: "muted small" }, "Everything their roles give together. The role that gives more access wins, each switch within its own role's campus or teachers."),
+    viewAsPart(member, context, status, () => close()),
     observed ? el("p", {}, el("strong", {}, "Observed At: "), observed) : null,
     emailPart,
     ...roleListings(active).map(roleCard), ...roleListings(pending).map(roleCard), status,

@@ -221,7 +221,7 @@ export function cyclePayload(row, tables) {
     // here) come apart, to admins only.
     if (!row.payload || !Object.keys(row.payload).length) return null;
     const note = (tables.cycleNotes ?? []).find((n) => n.target_id === row.id && !n.author_id);
-    return { ...row.payload, id: row.id, teacherEmployeeID: row.teacher_employee_id ?? null, notes: note?.body ?? row.payload.notes ?? "" };
+    return { ...row.payload, id: row.id, teacherEmployeeID: row.teacher_employee_id ?? null, observerPersonID: row.observer_person_id ?? null, notes: note?.body ?? row.payload.notes ?? "" };
   }
   const observation = row.observation_id ? tables.observations[row.observation_id]?.payload : null;
   const followUp = row.follow_up_observation_id ? tables.observations[row.follow_up_observation_id]?.payload : null;

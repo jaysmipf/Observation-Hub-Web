@@ -143,12 +143,15 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
   const access = context.access();
   const me = context.personID();
   const district = context.district?.();
-  const usesDatabase = !sample && !access.isAdmin && district != null;
+  // While viewing as someone, their list is worked out here (viewas.js).
+  const usesDatabase = !sample && !access.isAdmin && district != null && !data.viewedVisits;
   const page = el("div");
   if (header) page.append(header);
 
-  let teachers = null;
-  if (usesDatabase) {
+  let teachers = data.viewedVisits ?? null;
+  if (teachers) {
+    // Already only the teachers their roles cover.
+  } else if (usesDatabase) {
     if (cache.district === district.id) teachers = cache.teachers;
     load(context.supabase, district, rerender);
   } else {
@@ -198,7 +201,7 @@ export function thisWeekPage({ data, rerender, openPage, sample = false, header 
     tile("Observed This Week", observedThisWeek.toLocaleString(), { caption: "Your observations" }))));
 
   // Visits Due
-  const canObserve = entryOn && access.isObserver && district != null && me != null && !data.isAllDistricts;
+  const canObserve = entryOn && !access.viewOnly && access.isObserver && district != null && me != null && !data.isAllDistricts;
   const campusSelect = campuses.length > 1 ? el("label", { className: "check" }, "Campus",
     el("select", { "aria-label": "Campus", onChange: (e) => { storage.setItem(campusKey, e.target.value); rerender(); } },
       el("option", { value: "", selected: !campus }, "All Campuses"),

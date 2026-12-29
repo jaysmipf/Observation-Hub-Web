@@ -25,7 +25,7 @@ import { actionStepsPage } from "./actionsteps.js";
 import { settingsPage, identity } from "./settings.js";
 import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
-import { storage } from "./storage.js";
+import { storage, setTemporaryStorage } from "./storage.js";
 import { icon } from "./icons.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
@@ -46,6 +46,7 @@ import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGo
 import { thisWeekPage } from "./thisweek.js";
 import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
 import { savedViewsButton } from "./savedviews.js";
+import { viewedPerson, viewedAccess, viewedFirstPage, narrowForPerson, viewedLeaderCounts, viewOnlyClient, recordViewAs, viewAsBanner, viewAsClosedPage } from "./viewas.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample, setSampleSetup } from "./sampledb.js";
 
 const $ = (id) => document.getElementById(id);
@@ -72,7 +73,7 @@ function rebuild(cache) {
   lastCache = cache;
   state.data = buildData(cache, storage.getItem(districtKey) ?? "all");
   // Signed in to a district from Observation Hub: "your" observations are the ones you own.
-  state.data.myPersonID = supabaseMode && !isSample && personID && !state.data.isAllDistricts ? personID : null;
+  state.data.myPersonID = supabaseMode && !isSample && myID() && !state.data.isAllDistricts ? myID() : null;
   // Admins: people waiting for an email or activation in the shown district (Feedback Cycles' note).
   const shownRemote = supabaseMode ? shownDistrict() : null;
   state.data.waitingPeople = shownRemote ? cache?.remote?.districts?.[shownRemote.id]?.waiting ?? [] : [];
@@ -85,6 +86,10 @@ function rebuild(cache) {
     ...downloaded.flatMap((t) => t?.waiting ?? []).map((p) => [String(p.personID).toLowerCase(), p.name]),
     ...downloaded.flatMap((t) => t?.people ?? []).map((p) => [String(p.person_id).toLowerCase(), p.name]),
   ]);
+  // Viewing as someone: only what the database would give them. The whole district's data stays
+  // aside for the leader counts, which the database works out from every campus.
+  const full = state.data;
+  if (viewing) state.data = narrowForPerson(full, viewing);
   // Observation Hub: Observer Profiles follow the person's roles (every observer; an observer's
   // own, My Profile; or none).
   if (supabaseMode) {
@@ -98,7 +103,7 @@ function rebuild(cache) {
   if (state.data.ownsDistrict && !state.data.ranking) {
     const district = shownDistrict();
     const remote = supabaseMode && district && state.data.boardAccess?.usesLeaderBoardCounts
-      ? (grain, period) => leaderCounts.get(leaderCountKey(district, grain, period)) ?? null : undefined;
+      ? (grain, period) => viewing ? viewedLeaderCounts(full, period) : leaderCounts.get(leaderCountKey(district, grain, period)) ?? null : undefined;
     state.data.ranking = sampleRanking(state.data, remote);
     state.data.hasRankingNumbers = state.data.ranking != null;
   }
@@ -113,6 +118,7 @@ function rebuild(cache) {
 }
 
 function chooseDistrict(choice) {
+  if (viewing) stopViewing(false);
   storage.setItem(districtKey, choice);
   filters.selections = {};
   save();
@@ -358,6 +364,59 @@ function sampleHint() {
 
 // MARK: Observation Hub (Supabase)
 
+// MARK: View As
+
+/// Who an admin is viewing the open district as (viewas.js), and the admin's own filters and view
+/// to put back. In memory only.
+let viewing = null;
+let beforeViewing = null;
+/// Whose name and observations the pages treat as "you": the person being viewed, else the signed-in person.
+const myID = () => viewing?.id ?? personID;
+const myName = () => viewing?.name ?? personName;
+
+/// Starts viewing as someone from People; returns an error to show there.
+async function startViewing(member) {
+  const district = shownDistrict();
+  if (!district || !lastChecked) return { message: "It's available when your district's data has finished downloading." };
+  const person = viewedPerson(member, district);
+  const error = await recordViewAs(supabase, person);
+  if (error) return error;
+  // Another district may have opened, or the person signed out, meanwhile.
+  if (!isSignedIn || shownDistrict()?.id !== district.id) return { message: "Another district is open now." };
+  beforeViewing ??= { filters: structuredClone(filters), view: { ...state.view } };
+  viewing = person;
+  setTemporaryStorage(true);
+  Object.assign(filters, { selections: {}, range: { kind: "all" }, hideUnscored: true, hideUnreleased: false, hiddenCampuses: [] });
+  replaceView({ grain: "week", grouping: "campus", tableExpanded: false });
+  const access = viewedAccess(person);
+  if (access.isTeacherOnly) state.view.profileTeacher = access.teacherEmployeeIDs[0];
+  configureObservations({ supabase: viewOnlyClient });
+  rebuild(lastCache);
+  openPage(viewedFirstPage(person));
+  return null;
+}
+
+/// Stop Viewing: the admin's own pages, filters, and view again.
+function stopViewing(redraw = true) {
+  if (!viewing) return;
+  viewing = null;
+  setTemporaryStorage(false);
+  Object.assign(filters, beforeViewing.filters);
+  replaceView(beforeViewing.view);
+  beforeViewing = null;
+  state.openFilter = null;
+  configureObservations({ supabase });
+  if (!redraw) return;
+  rebuild(lastCache);
+  openPage("people");
+  loadInbox(() => renderSidebar());
+}
+
+function replaceView(view) {
+  for (const key of Object.keys(state.view)) delete state.view[key];
+  Object.assign(state.view, view);
+}
+
 /// Signed in through Observation Hub (always, except the public sample).
 let supabaseMode = false;
 /// The person's roles in every district, and the districts they can see.
@@ -372,6 +431,7 @@ function startSupabase() {
   startAccount({
     onSignedIn: supabaseSignedIn,
     onSignedOut: async () => {
+      stopViewing(false);
       isSignedIn = false;
       signedInEmail = "";
       signedInName = "";
@@ -425,6 +485,11 @@ async function refreshSupabase() {
   showProgress(0, 0);
   // Roles first: one added or removed on People shows without signing out.
   roleAssignments = (await reloadRoles()) ?? roleAssignments;
+  // No longer an admin here: viewing as someone ends.
+  if (viewing) {
+    const district = shownDistrict();
+    if (!district || !roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin) stopViewing();
+  }
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
       if (run === updateRun && isUpdating) showProgress(done, total);
@@ -434,8 +499,10 @@ async function refreshSupabase() {
     remoteDistricts = cache.remote.list;
     rebuild(cache);
     if (await loadLeaderCounts()) rebuild(cache);
-    loadInbox(() => renderSidebar());
-    adoptGoal(() => render());
+    if (!viewing) {
+      loadInbox(() => renderSidebar());
+      adoptGoal(() => render());
+    }
     if (run === updateRun) {
       isUpdating = false;
       lastChecked = new Date();
@@ -496,10 +563,10 @@ function myObserverName() {
   const owned = identity(state.data);
   if (owned.byPerson && owned.name) return owned.name;
   const names = [...new Set([...state.data.observations, ...state.data.ttess].map((o) => o.observer).filter(Boolean))];
-  const wanted = displayName(personName).trim().toLowerCase();
+  const wanted = displayName(myName()).trim().toLowerCase();
   const byName = wanted ? names.find((n) => displayName(n).trim().toLowerCase() === wanted) : null;
   if (byName) return byName;
-  const entered = [...state.data.observations].find((o) => o.entry?.observerPersonID?.toLowerCase() === (personID ?? "").toLowerCase());
+  const entered = [...state.data.observations].find((o) => o.entry?.observerPersonID?.toLowerCase() === String(myID() ?? "").toLowerCase());
   return entered?.observer ?? "";
 }
 
@@ -512,7 +579,7 @@ const dayText = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).p
 /// returns whether any arrived.
 async function loadLeaderCounts() {
   const district = shownDistrict();
-  if (!district || !state.data.boardAccess?.usesLeaderBoardCounts) return false;
+  if (viewing || !district || !state.data.boardAccess?.usesLeaderBoardCounts) return false;
   let loaded = false;
   for (const { grain, latest } of rankingPeriods(state.data)) {
     const { start, end } = latest.period;
@@ -537,12 +604,12 @@ function shownDistrictName() { return isSample ? "Sample District" : shownDistri
 
 /// What the person's roles open in the shown district (or any of them, for All Districts).
 function currentAccess() {
-  const access = (district) => roleAccess(roleAssignments, district.tea_number, district.esc_region);
+  const access = (district) => (viewing ? viewedAccess(viewing) : roleAccess(roleAssignments, district.tea_number, district.esc_region));
   const shown = state.data.isAllDistricts || !state.data.districtChoice
     ? remoteDistricts : remoteDistricts.filter((d) => remoteDistrictKey(d) === state.data.districtChoice);
   // The district's setup (0050) goes along, so every page knows what's turned off.
   return { ...combinedAccess(shown.map(access)), byDistrict: new Map(shown.map((d) => [remoteDistrictKey(d), access(d)])), entersObservations: shown.some(entersObservations), usesCycles: !shown.length || shown.some(usesCycles),
-    makesCycles: !shown.length || shown.some(makesCycles) };
+    makesCycles: !shown.length || shown.some(makesCycles), viewOnly: viewing != null };
 }
 
 // MARK: Loading
@@ -595,7 +662,7 @@ const pages = [
   // In the sample: its made-up people, with View As.
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => isSample ? samplePeoplePage({ people: state.data.samplePeopleList ?? [], viewing: samplePreview, viewAs: viewSampleAs }) : peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
-      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), personID, rerender: render, rolesChanged: () => refreshSupabase() }) },
+      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), personID, viewAs: startViewing, rerender: render, rolesChanged: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Imports (teacher files so far).
   { key: "dataImports", title: "Data Imports", section: "Manage", usesFilters: false, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
@@ -629,7 +696,7 @@ const pages = [
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
 /// Super admins, signed in (not in the public sample).
-function isHubAdmin() { return supabaseMode && roleAssignments.some((a) => a.role === "super_admin"); }
+function isHubAdmin() { return supabaseMode && !viewing && roleAssignments.some((a) => a.role === "super_admin"); }
 
 function visiblePages() {
   return pages.filter((p) => (!p.shown || p.shown()) && allowedByShares(p.key));
@@ -663,8 +730,8 @@ function render() {
   document.body.classList.toggle("confidential", profileKinds.some((k) => k.key === page.key));
   document.body.classList.toggle("page-margin-footer", printsMarginFooter);
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
-  const content = hasData || !page.usesFilters ? page.render() : emptyState();
-  $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : []), content);
+  const content = viewing && ["inbox", "settings"].includes(page.key) ? viewAsClosedPage(page.key) : hasData || !page.usesFilters ? page.render() : emptyState();
+  $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : viewing ? [viewAsBanner(viewing, () => stopViewing())] : []), content);
   // Export CSV and Copy as Image on each dashboard card.
   if (isExportable(page)) addCardActions($("page"), page.title);
 }
@@ -676,7 +743,7 @@ function showSavedViews(page) {
   const place = $("saved-views");
   const store = isSample ? { supabase: sampleClient, personID: "sample", districtID: sampleDistrict.id, sample: true }
     : { supabase, personID, districtID: shownDistrict()?.id ?? null };
-  if (!page.usesFilters || !isExportable(page) || !(isSample || (supabaseMode && isSignedIn && personID))) return place.replaceChildren();
+  if (viewing || !page.usesFilters || !isExportable(page) || !(isSample || (supabaseMode && isSignedIn && personID))) return place.replaceChildren();
   place.replaceChildren(savedViewsButton({
     store, scope: `${store.personID}:${store.districtID ?? "all"}`,
     current: () => ({ page: page.key, pageTitle: page.title,
@@ -884,7 +951,7 @@ function renderSidebar() {
       // Collapsed, a heading is just its divider line (its name stays for screen readers).
       list.append(el("li", { className: "section" }, el("span", { className: "section-name" }, section)));
     }
-    const unread = page.key === "inbox" ? unreadCount() : 0;
+    const unread = page.key === "inbox" && !viewing ? unreadCount() : 0;
     list.append(el("li", {}, el("button", {
       type: "button",
       "aria-current": page.key === state.page ? "page" : "false",
@@ -1062,8 +1129,8 @@ function currentSampleAccess() {
 
 configureObservations({
   supabase: isSample ? sampleClient : supabase,
-  personID: () => (isSample ? personOf(sampleMe()) : personID),
-  personName: () => (isSample ? sampleMe() : personName),
+  personID: () => (isSample ? personOf(sampleMe()) : myID()),
+  personName: () => (isSample ? sampleMe() : myName()),
   district: () => (isSample ? sampleDistrict : shownDistrict()),
   /// TEA numbers of the person's districts that don't make feedback cycles (earlier cycles' messages are hidden).
   withoutCycles: () => new Set(remoteDistricts.filter((d) => !makesCycles(d) && d.tea_number).map((d) => d.tea_number)),

@@ -76,7 +76,9 @@ export async function openCycle(record, { data, changed }) {
   const context = observationContext();
   const cycle = record.cycle;
   const me = context.personID();
-  const canEdit = isMine(cycle, me) || context.access().isAdmin;
+  // Viewing as someone: only looked at, and the notes (which stay private) say so.
+  const viewOnly = !!context.access().viewOnly;
+  const canEdit = !viewOnly && (isMine(cycle, me) || context.access().isAdmin);
   const district = context.district?.();
   const status = el("p", { className: "muted", role: "status" });
 
@@ -150,8 +152,8 @@ export async function openCycle(record, { data, changed }) {
     group(el("div", { className: "group-row" }, followUp), el("div", { className: "group-row inline", hidden: true }, el("span", {}, "Followed Up On"), followUpOn)),
     el("p", { className: "group-footer" }, "Choose the observation that followed up, or just the date. A new observation of this teacher also offers to complete this cycle. The cycle is complete with feedback given and a follow-up."),
     sectionTitle("Notes"),
-    group(el("div", { className: "group-row" }, note), ...others.map((n) => el("div", { className: "group-row prewrap" }, n.body))),
-    el("p", { className: "group-footer" }, "🔒 Private: only the writer and the district's admins see these."),
+    viewOnly ? null : group(el("div", { className: "group-row" }, note), ...others.map((n) => el("div", { className: "group-row prewrap" }, n.body))),
+    el("p", { className: "group-footer" }, viewOnly ? "Private notes aren't shown while you're viewing as someone else." : "🔒 Private: only the writer and the district's admins see these."),
     status,
     el("div", { className: "dialog-buttons" },
       el("button", { type: "button", className: "secondary", onClick: () => close() }, canEdit ? "Cancel" : "Done"),

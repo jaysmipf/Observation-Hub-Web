@@ -117,7 +117,7 @@ export function observationsPage({ data, rerender }) {
   const page = el("div");
   const district = context.district?.();
   // Where entering is off, the observer's submitted ones still open in the form; nothing new starts.
-  const canEdit = access.isObserver && district != null && me != null;
+  const canEdit = !access.viewOnly && access.isObserver && district != null && me != null;
   const canEnter = canEdit && entryOn(access);
   if (editing && (editing.record ? canEdit : canEnter)) {
     showEntryForm(page, {
@@ -362,7 +362,7 @@ function openEvaluation(t) {
 /// The evaluation's teacher opening it after it's released counts as viewing it (0025
 /// `mark_ttess_viewed`, which checks the same rules).
 function recordTTESSViewIfTeacher(t) {
-  if (!t.rowID || t.rawEvaluation?.details?.viewedInApp != null || !isReleasedToTeacher(t)) return;
+  if (context.access().viewOnly || !t.rowID || t.rawEvaluation?.details?.viewedInApp != null || !isReleasedToTeacher(t)) return;
   const id = String(t.employeeID ?? "").trim().toLowerCase();
   const mine = (context.access().teacherEmployeeIDs ?? []).some((e) => String(e).trim().toLowerCase() === id);
   if (!id || !mine || !context.supabase?.rpc) return;
@@ -376,7 +376,7 @@ function recordTTESSViewIfTeacher(t) {
 /// District admins release imported ones (and anyone's submitted entries); observers their own.
 function canRelease(o) {
   const access = context.access();
-  if (!o.rowID || isReleasedToTeacher(o)) return false;
+  if (!o.rowID || access.viewOnly || isReleasedToTeacher(o)) return false;
   if (o.entry) return o.entry.status === "submitted" && (access.isAdmin || (access.isObserver && sameID(o.entry.observerPersonID, context.personID())));
   return !!access.isAdmin;
 }
@@ -400,7 +400,8 @@ function shortTime(text) {
 /// The teacher opening their released observation counts as viewing it (0022
 /// `mark_observation_viewed`, which checks the same rules): its Document Status becomes Viewed.
 function recordViewIfTeacher(o) {
-  if (!o.rowID || o.raw?.viewedInApp != null || !isReleasedToTeacher(o) || o.entry?.status === "draft") return;
+  // An admin viewing as the teacher isn't the teacher opening it.
+  if (context.access().viewOnly || !o.rowID || o.raw?.viewedInApp != null || !isReleasedToTeacher(o) || o.entry?.status === "draft") return;
   const id = String(o.employeeID ?? "").trim().toLowerCase();
   const mine = (context.access().teacherEmployeeIDs ?? []).some((e) => String(e).trim().toLowerCase() === id);
   if (!id || !mine || !context.supabase?.rpc) return;
@@ -495,7 +496,7 @@ export function openObservation(o) {
   }
   // District admins delete any observation, even a released one; an observer deletes their own
   // until it's released.
-  const ownUnreleased = o.entry && o.entry.status !== "released" && sameID(o.entry.observerPersonID, context.personID());
+  const ownUnreleased = !context.access().viewOnly && o.entry && o.entry.status !== "released" && sameID(o.entry.observerPersonID, context.personID());
   if (o.rowID && (context.access().isAdmin || ownUnreleased)) {
     const remove = el("button", { type: "button", className: "secondary destructive", onClick: async () => {
       const warning = o.entry
