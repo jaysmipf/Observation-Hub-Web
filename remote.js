@@ -152,8 +152,9 @@ export async function loadRemoteCache(supabase, cacheKey, onProgress, totalsOnly
         ? fetchRows(supabase, "pending_roles", "id, updated_at, role, person_id, people!pending_roles_person_id_fkey(name, email)", district.id)
           .then((rows) => rows.map((row) => ({ personID: row.person_id, role: row.role, name: row.people?.name ?? "", hasEmail: !!row.people?.email })))
         : Promise.resolve([]),
-      // Who cycles can be assigned to, by name, for "Assigned To" in lists (none for roles that can't read them).
-      supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data }) => data ?? [], () => []),
+      // Who cycles are assigned to (0058) and who they can be given to, by name, for "Assigned To" in lists.
+      Promise.all(["cycle_assignees", "follow_up_people"].map((name) => supabase.rpc(name, { p_district: district.id })
+        .then(({ data }) => data ?? [], () => []))).then((lists) => lists.flat()),
     ].map(part));
     const cursor = { ...kept.cursor };
     cursor.observations = merge(kept.observations, observations) ?? cursor.observations;

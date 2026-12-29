@@ -12,7 +12,7 @@ import { compareValues } from "./filters.js";
 import { firstLast, displayName } from "./names.js";
 import { storage } from "./storage.js";
 import { isMine } from "./cycledetail.js";
-import { assigneeName } from "./cycles.js";
+import { assigneeName, personLabel } from "./cycles.js";
 import { observationContext } from "./observe.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
@@ -522,7 +522,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   const followUpBy = el("select", { "aria-label": "Follow-Up By" },
     el("option", { value: "me", selected: !record.entry.noFollowUp && !record.entry.followUpPersonID }, "Me"),
     el("option", { value: "none", selected: !!record.entry.noFollowUp }, "None"));
-  if (record.entry.followUpPersonID) followUpBy.append(el("option", { value: record.entry.followUpPersonID, selected: true }, "Someone Else"));
+  if (record.entry.followUpPersonID) followUpBy.append(el("option", { value: record.entry.followUpPersonID, selected: true }, personLabel(record.entry.followUpPersonID, data)));
   supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data: people }) => {
     for (const person of people ?? []) {
       if (String(person.person_id).toLowerCase() === String(personID).toLowerCase()) continue;

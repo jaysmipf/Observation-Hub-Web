@@ -11,7 +11,7 @@ import { firstLast } from "./names.js";
 import { showEntryForm } from "./entryform.js";
 import { applyFilters } from "./filters.js";
 import { holidayDays } from "./metrics.js";
-import { cycleRecord, cycleStatus, assigneeName } from "./cycles.js";
+import { cycleRecord, cycleStatus, assigneeName, personLabel } from "./cycles.js";
 import { storage } from "./storage.js";
 
 /// The observation open in the form (a new one, or the observer's draft or submitted one).
@@ -178,7 +178,9 @@ export function observationsPage({ data, rerender }) {
       if (!keep) return [];
       const step = o.actionSteps[0]?.name ?? o.nextActionStep ?? "";
       const assignee = cycle ? assigneeName(cycle, data) : "";
-      if (query && ![o.teacher, o.school, o.observer, step, assignee].some((v) => (v ?? "").toLowerCase().includes(query))) return [];
+      if (query && ![o.teacher, o.school, o.observer, step, assignee,
+        // "Me" is still found by name.
+        cycle?.cycle?.assignedTo ? personLabel(cycle.cycle.assignedTo, data) : ""].some((v) => (v ?? "").toLowerCase().includes(query))) return [];
       return [{ o, cycle, step, assignee }];
     }).sort((a, b) => (b.o.date?.getTime() ?? 0) - (a.o.date?.getTime() ?? 0));
   };

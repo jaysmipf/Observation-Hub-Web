@@ -7,15 +7,23 @@ import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, 
 import { displayName } from "./names.js";
 import { filters, dateBounds, toggleValue, compareValues } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
+import { observationContext } from "./observe.js";
 import { actionRequiredCard, openCycle, openUploadedCycle } from "./cycledetail.js";
 
-/// Who a cycle is assigned to, by name: "Not Assigned", or "Someone Else" when this browser
-/// doesn't have their name. The sample's people are its observers.
+/// Someone's name by their person ID, or "Name Not Available" when this browser doesn't have it.
+/// The sample's people are its observers.
+export function personLabel(id, data) {
+  const key = String(id).toLowerCase();
+  const name = data.personNames?.[key] ?? data.samplePeople?.[key];
+  return name ? displayName(name) : "Name Not Available";
+}
+
+/// Who a cycle is assigned to: "Me", their name, or "Not Assigned".
 export function assigneeName(record, data) {
   const id = record.cycle?.assignedTo;
   if (!id) return record.cycle ? "Not Assigned" : "";
-  const name = data.personNames?.[String(id).toLowerCase()] ?? data.samplePeople?.[String(id).toLowerCase()];
-  return name ? displayName(name) : "Someone Else";
+  const me = observationContext().personID();
+  return me && String(id).toLowerCase() === String(me).toLowerCase() ? "Me" : personLabel(id, data);
 }
 
 /// This page's own filters shown as chips: Observer, Status, and PM Routine always; the others
@@ -409,7 +417,9 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   const fillList = () => {
     const query = listSearch.trim().toLowerCase();
     const shown = sorted.filter((r) => (!openOnly || r.status !== "Complete")
-      && (!query || [r.teacher, r.campus, r.observer, assignees.get(r), r.actionStep].some((v) => (v ?? "").toLowerCase().includes(query))));
+      && (!query || [r.teacher, r.campus, r.observer, assignees.get(r),
+        // "Me" is still found by name.
+        r.cycle?.assignedTo ? personLabel(r.cycle.assignedTo, data) : "", r.actionStep].some((v) => (v ?? "").toLowerCase().includes(query))));
     count.textContent = `${shown.length.toLocaleString()} of ${sorted.length.toLocaleString()}`;
     listHost.replaceChildren(table([{ title: "Campus" }, { title: "Teacher" }, { title: "Observer" }, ...(makesCycles ? [{ title: "Assigned To" }] : []), { title: "Observed" }, { title: "Action Step" },
       { title: "Feedback" }, { title: "Follow-Up" }, { title: "Status" }],

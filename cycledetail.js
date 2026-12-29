@@ -7,6 +7,7 @@ import { el, displayDate, cycleBadge } from "./ui.js";
 import { displayName } from "./names.js";
 import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
 import { firstLast } from "./names.js";
+import { personLabel } from "./cycles.js";
 
 const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 const day = (date) => (date ? displayDate(date) : "");
@@ -88,7 +89,7 @@ export async function openCycle(record, { data, changed }) {
         ...(cycle.assignedTo ? [] : [el("option", { value: "", selected: true }, "Unassigned")]),
         ...list.map((p) => el("option", { value: p.person_id, selected: sameID(p.person_id, cycle.assignedTo) },
           sameID(p.person_id, me) ? `Me (${displayName(p.name)})` : displayName(p.name))),
-        ...(cycle.assignedTo && !list.some((p) => sameID(p.person_id, cycle.assignedTo)) ? [el("option", { value: cycle.assignedTo, selected: true }, "Someone Else")] : []));
+        ...(cycle.assignedTo && !list.some((p) => sameID(p.person_id, cycle.assignedTo)) ? [el("option", { value: cycle.assignedTo, selected: true }, sameID(cycle.assignedTo, me) ? "Me" : personLabel(cycle.assignedTo, data))] : []));
     });
   }
 

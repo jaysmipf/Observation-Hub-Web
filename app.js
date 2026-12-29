@@ -76,13 +76,14 @@ function rebuild(cache) {
   // Admins: people waiting for an email or activation in the shown district (Feedback Cycles' note).
   const shownRemote = supabaseMode ? shownDistrict() : null;
   state.data.waitingPeople = shownRemote ? cache?.remote?.districts?.[shownRemote.id]?.waiting ?? [] : [];
-  // Names of the people cycles are assigned to (follow-up people and people waiting for an email).
-  const shownTables = shownRemote ? cache?.remote?.districts?.[shownRemote.id] : null;
+  // Names of the people cycles are assigned to (assignees, follow-up people, and people waiting for
+  // an email), from every downloaded district, so All Districts has them too.
+  const downloaded = Object.values(cache?.remote?.districts ?? {});
   // The public sample's people are its observers ("sample:<name>").
   state.data.samplePeople = isSample ? Object.fromEntries(sampleObservers().map((name) => [personOf(name).toLowerCase(), name])) : {};
   state.data.personNames = Object.fromEntries([
-    ...(shownTables?.waiting ?? []).map((p) => [String(p.personID).toLowerCase(), p.name]),
-    ...(shownTables?.people ?? []).map((p) => [String(p.person_id).toLowerCase(), p.name]),
+    ...downloaded.flatMap((t) => t?.waiting ?? []).map((p) => [String(p.personID).toLowerCase(), p.name]),
+    ...downloaded.flatMap((t) => t?.people ?? []).map((p) => [String(p.person_id).toLowerCase(), p.name]),
   ]);
   // Observation Hub: Observer Profiles follow the person's roles (every observer; an observer's
   // own, My Profile; or none).
