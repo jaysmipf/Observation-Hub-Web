@@ -484,14 +484,6 @@ function sampleSetupCard(district, changeSetup) {
 /// `changeSetup`: in the sample, saves another setup to try.
 function districtPane({ district, raw, update, changeSetup }) {
   const wrap = el("div");
-  const nameInput = el("input", { type: "text", value: raw.districtName ?? district.name ?? "", placeholder: "e.g. Sample ISD", "aria-label": "District Name" });
-  const saveName = el("button", { type: "button", className: "secondary", onClick: async () => {
-    const name = nameInput.value.trim();
-    if (!name) { alert("Type the district's name."); return; }
-    saveName.disabled = true;
-    await update("districtName", () => name);
-    saveName.disabled = false;
-  } }, "Save Name");
   const number = raw.districtNumber ?? district.tea_number ?? "";
 
   // Colors: one of the app's presets (each readable with white text). A custom set made in the
@@ -502,7 +494,7 @@ function districtPane({ district, raw, update, changeSetup }) {
   const preview = el("div", { className: "color-preview" });
   const showPreview = (colors) => {
     preview.replaceChildren(
-      el("strong", { style: `color:${readableHex(colors.primary)}` }, raw.districtName ?? district.name ?? "District Name"),
+      el("strong", { style: `color:${readableHex(colors.primary)}` }, district.name ?? "District Name"),
       el("span", { className: "badge-preview", style: `color:${readableHex(colors.success, [tint(colors.success, 0x1f / 255), tint(colors.success, 0x1f / 255, 0xf2f2f7), tint(colors.success, 0x1f / 255, 0x1e1f22)])};background:${hex(colors.success)}1f` }, "Goal Met"),
       el("span", { className: "button-preview", style: `background:${hex(colors.accent)}` }, "Button"));
   };
@@ -519,9 +511,9 @@ function districtPane({ district, raw, update, changeSetup }) {
 
   wrap.append(
     el("section", { className: "card" }, el("h3", {}, "Name"),
-      row("District Name", el("span", { className: "settings-inline" }, nameInput, saveName)),
+      row("District Name", el("span", { className: "muted" }, district.name || "Not Set")),
       row("District Number", el("span", { className: "muted" }, number || "Not Set")),
-      footer("Shown at the top of the sidebar and on exported PDFs. The district number (the Texas county-district number, CDN) comes from the district's setup; super admins change it in the app.")),
+      footer("Shown at the top of the sidebar and on exported PDFs. The name and number come from TEA's directory. Only super admins can change the name, in Observation Hub Admin › Districts.")),
     changeSetup ? sampleSetupCard(district, changeSetup) : el("section", { className: "card" }, el("h3", {}, "Setup"),
       row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
       row("Feedback Cycles", el("span", { className: "muted" }, cycleSourceTitle(district))),

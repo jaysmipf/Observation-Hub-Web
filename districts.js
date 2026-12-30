@@ -73,6 +73,7 @@ export function districtsPage({ supabase, changed }) {
         data.map((d) => ({ cells: [d.name, d.tea_number ?? "Not Set", d.esc_region ?? "Not Set", (d.campuses?.[0]?.count ?? 0).toLocaleString(),
           entersObservations(d) ? "On" : "Off", cycleSourceTitle(d),
           el("span", { className: "inbox-actions" },
+            el("button", { type: "button", className: "link", "aria-label": `Rename ${d.name}`, onClick: () => rename(d) }, "Rename…"),
             el("button", { type: "button", className: "link", "aria-label": `Setup for ${d.name}`, onClick: () => changeSetup(d) }, "Setup…"),
             el("button", { type: "button", className: "link destructive", "aria-label": `Delete ${d.name}`, onClick: () => confirmDelete(d) }, "Delete…"))] })),
         { limit: 25, csv: false }));
@@ -136,6 +137,42 @@ export function districtsPage({ supabase, changed }) {
     await refresh();
     await changed();
   } }, "Add");
+
+  /// Rename…: the name comes from TEA's list; only super admins change it (0064).
+  async function rename(d) {
+    const name = el("input", { type: "text", value: d.name, autocomplete: "off", "aria-label": "District Name" });
+    const tea = el("div");
+    const note = el("p", { className: "error small", role: "status" });
+    const dialog = el("dialog", { className: "observation-sheet grouped", "aria-label": `Rename ${d.name}` });
+    const close = () => { dialog.close(); dialog.remove(); };
+    const save = el("button", { type: "button", disabled: true, onClick: async () => {
+      const next = name.value.trim();
+      save.disabled = true;
+      note.textContent = "";
+      const { error } = await supabase.from("districts").update({ name: next }).eq("id", d.id).select("id").single();
+      if (error) { note.textContent = `Couldn't save it: ${error.message}`; save.disabled = false; return; }
+      close();
+      status.textContent = `${d.name} is now ${next}. The app picks it up at its next sync.`;
+      await refresh();
+      await changed();
+    } }, "Save");
+    const check = () => { const next = name.value.trim(); save.disabled = !next || next === d.name; };
+    name.addEventListener("input", check);
+    dialog.append(
+      el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, `Rename ${d.name}`), save),
+      el("div", { className: "observation-body" },
+        el("div", { className: "group" }, el("div", { className: "group-row" }, name)),
+        tea,
+        el("p", { className: "muted small" }, "The name comes from TEA's directory. Everyone in the district sees a change; only super admins can make one."),
+        note));
+    dialog.addEventListener("cancel", close);
+    document.body.append(dialog);
+    dialog.showModal();
+    const official = d.tea_number ? (await texasDistricts()).districts.find((t) => t.number === d.tea_number)?.name : null;
+    if (official && official !== d.name) {
+      tea.append(el("button", { type: "button", className: "link", onClick: () => { name.value = official; check(); } }, `Use TEA Name: ${official}`));
+    }
+  }
 
   /// Setup…: turns entering observations and feedback cycles on or off, saying what each change does.
   function changeSetup(d) {
