@@ -219,9 +219,8 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
   }
 
   // Observations and T-TESS in plain words
-  // Left out when only this one teacher was shared (likely the teacher themselves), like the app.
-  const singleTeacherShare = !data.hasCampusShares && data.hasTeacherShares && choices.length === 1;
-  if ((mine.length || evaluations.length) && !singleTeacherShare) {
+  // Left out for a teacher looking at their own profile, like the app (ProfileReports.isSingleTeacherShare).
+  if ((mine.length || evaluations.length) && !access?.isTeacherOnly) {
     page.append(el("h2", { className: "section-heading" }, "Teacher Details"), alignment(mine, evaluations));
   }
   return page;

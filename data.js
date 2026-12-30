@@ -209,11 +209,8 @@ export function buildData(cache, districtChoice = "all") {
   // Regional totals come without teachers (and no roster): no Teacher filter, grouping, or lists.
   settings.anonymousTeachers = observations.length + ttess.length > 0 && !(settings.roster?.length)
     && [...observations, ...ttess].every((o) => !o.teacher || o.teacher === "Unknown");
-  // Like the app: with only teachers shared (no campus), just Teacher Profile (and the board).
-  const hasCampusShares = zones.some((z) => z.zoneName.includes("Campus-"));
-  const hasTeacherShares = zones.some((z) => z.zoneName.includes("Teacher-"));
   return {
-    observations, drafts, ttess, cycles, settings, zones, hasCampusShares, hasTeacherShares, unreadableRecords,
+    observations, drafts, ttess, cycles, settings, zones, unreadableRecords,
     ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
     districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts, ownsDistrict,
   };
