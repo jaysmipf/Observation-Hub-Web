@@ -16,7 +16,7 @@ import { setupControls, setupExplanation } from "./districts.js";
 import { campusDirectory } from "./campusdirectory.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
-import { byName } from "./helpers.js";
+import { byName, schoolYearDates, dateProblem } from "./helpers.js";
 
 const panes = [
   { key: "district", title: "Name and Colors" },
@@ -217,7 +217,11 @@ function calendarPane({ data, raw, update, reviewAccess }) {
   const firstDay = fromSeconds(raw.schoolYearStart);
 
   // School Year
-  const firstInput = el("input", { type: "date", value: toInput(firstDay), disabled: !firstDay, "aria-label": "First Day of School" });
+  // This school year's days, and the next one's once it has been started (the app's SchoolYearDates.calendar).
+  const dates = schoolYearDates({ next: !!firstDay && toInput(firstDay) > schoolYearDates().max });
+  const limits = { min: dates.min, max: dates.max };
+  const firstProblem = el("p", { className: "small", role: "alert" });
+  const firstInput = el("input", { type: "date", ...limits, value: toInput(firstDay), disabled: !firstDay, "aria-label": "First Day of School" });
   const setFirst = el("input", { type: "checkbox", checked: !!firstDay, "aria-label": "Set First Day of School", onChange: (e) => {
     if (e.target.checked) {
       // August 1 of the current school year, a starting point to adjust (the app's default).
@@ -226,10 +230,15 @@ function calendarPane({ data, raw, update, reviewAccess }) {
       update("schoolYearStart", () => seconds(new Date(year, 7, 1)));
     } else update("schoolYearStart", () => undefined);
   } });
-  firstInput.addEventListener("change", () => { const day = fromInput(firstInput.value); if (day) update("schoolYearStart", () => seconds(day)); });
+  firstInput.addEventListener("change", () => { 
+    const day = fromInput(firstInput.value);
+    const problem = dateProblem(firstInput.value, dates, toInput(firstDay));
+    firstProblem.textContent = problem ?? "";
+    if (day && !problem) update("schoolYearStart", () => seconds(day)); });
 
   // Start a New School Year
-  const newYearInput = el("input", { type: "date", value: toInput(suggestedFirstDay()), "aria-label": "New First Day of School" });
+  const newYearDates = schoolYearDates({ next: true });
+  const newYearInput = el("input", { type: "date", min: newYearDates.min, max: newYearDates.max, value: toInput(suggestedFirstDay()), "aria-label": "New First Day of School" });
   const newYearNote = el("span", { className: "muted small" });
   const routines = raw.routines ?? [];
   const holidays = raw.holidays ?? [];
@@ -245,6 +254,8 @@ function calendarPane({ data, raw, update, reviewAccess }) {
   const startYear = el("button", { type: "button", className: "secondary", onClick: async () => {
     const cutoff = fromInput(newYearInput.value);
     if (!cutoff) return;
+    const problem = dateProblem(newYearInput.value, newYearDates);
+    if (problem) { alert(problem); return; }
     if (!confirm(`Start a new school year on ${shortDay(cutoff)}? Last year's first day, PM Routines, and holidays move to Past School Years. Observations, tiers, and campus leaders are kept.`)) return;
     startYear.disabled = true;
     const limit = seconds(cutoff);
@@ -274,11 +285,13 @@ function calendarPane({ data, raw, update, reviewAccess }) {
       } }, "Remove"));
   });
   const holidayName = el("input", { type: "text", placeholder: "e.g. Thanksgiving Break", "aria-label": "Holiday name" });
-  const holidayStart = el("input", { type: "date", "aria-label": "First Day Off" });
-  const holidayEnd = el("input", { type: "date", "aria-label": "Last Day Off (for a break)" });
+  const holidayStart = el("input", { type: "date", ...limits, "aria-label": "First Day Off" });
+  const holidayEnd = el("input", { type: "date", ...limits, "aria-label": "Last Day Off (for a break)" });
   const addHoliday = el("button", { type: "button", onClick: async () => {
     const start = fromInput(holidayStart.value);
     if (!start) { alert("Choose the first day off."); return; }
+    const problem = dateProblem(holidayStart.value, dates) ?? dateProblem(holidayEnd.value, dates);
+    if (problem) { alert(problem); return; }
     const end = fromInput(holidayEnd.value);
     const holiday = { id: newID(), name: holidayName.value.trim() || "Holiday", start: seconds(start), end: seconds(end && end > start ? end : start) };
     addHoliday.disabled = true;
@@ -296,10 +309,12 @@ function calendarPane({ data, raw, update, reviewAccess }) {
       } }, "Remove")));
   const suggested = `PM Routine ${routines.length + 1}`;
   const routineName = el("input", { type: "text", placeholder: `e.g. ${suggested}`, "aria-label": "PM Routine name" });
-  const routineEnd = el("input", { type: "date", value: toInput(new Date()), "aria-label": "Ends On" });
+  const routineEnd = el("input", { type: "date", ...limits, value: toInput(new Date()), "aria-label": "Ends On" });
   const addRoutine = el("button", { type: "button", onClick: async () => {
     const end = fromInput(routineEnd.value);
     if (!end) { alert("Choose the day it ends."); return; }
+    const problem = dateProblem(routineEnd.value, dates);
+    if (problem) { alert(problem); return; }
     addRoutine.disabled = true;
     await update("routines", (list = []) => [...list, { id: newID(), name: routineName.value.trim() || suggested, endDate: seconds(end) }]);
     addRoutine.disabled = false;
@@ -307,7 +322,7 @@ function calendarPane({ data, raw, update, reviewAccess }) {
 
   wrap.append(
     el("section", { className: "card" }, el("h3", {}, "School Year"),
-      row(el("span", {}, setFirst, " Set First Day of School"), firstInput),
+      row(el("span", {}, setFirst, " Set First Day of School"), firstInput, firstProblem),
       footer("The first Performance Management Routine (PM Routine) starts on this day. Without it, the first routine starts July 1."),
       el("div", { className: "settings-add" }, el("span", {}, "New year starting"), newYearInput, startYear, newYearNote),
       footer("At the end of a year: set the new first day of school. Last year's first day, PM Routines, and holidays move to Past School Years below, so last year's PM Routines still work in the date choices and charts. Observations, tiers, and campus leaders are kept.")),

@@ -15,7 +15,7 @@ import { backupCard, deleteDataCard } from "./admintools.js";
 import { cycleSheetCard } from "./cyclesheet.js";
 import { uploadsCycles } from "./remote.js";
 import { weekLabel } from "./thisweek.js";
-import { isoDay, lettersAndDigits as norm } from "./helpers.js";
+import { isoDay, schoolYearDates, dateProblem, lettersAndDigits as norm } from "./helpers.js";
 
 const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
 
@@ -351,8 +351,16 @@ function fileCard(kind, status, { supabase, district, data, changed, saved }) {
       el("select", { onChange: (e) => { choice.columns[field.key] = e.target.value === "" ? null : Number(e.target.value); draw(); } },
         field.optional || choice.columns[field.key] == null ? el("option", { value: "", selected: choice.columns[field.key] == null }, "None") : null,
         headings.map((title, index) => el("option", { value: index, selected: choice.columns[field.key] === index }, title)))));
+    const dates = schoolYearDates();
+    const effectiveProblem = el("span", { className: "small", role: "alert" });
     const dateInput = kind === "tiers" ? el("label", { className: "column-pick" }, "Effective date (with a Tier column)",
-      el("input", { type: "date", onChange: (e) => { const [y, m, d] = e.target.value.split("-").map(Number); choice.effective = e.target.value ? new Date(y, m - 1, d) : null; draw(); } })) : null;
+      el("input", { type: "date", min: dates.min, max: dates.max, onChange: (e) => {
+        const [y, m, d] = e.target.value.split("-").map(Number);
+        const problem = dateProblem(e.target.value, dates);
+        effectiveProblem.textContent = problem ?? "";
+        choice.effective = e.target.value && !problem ? new Date(y, m - 1, d) : null;
+        draw();
+      } }), effectiveProblem) : null;
     preview.replaceChildren(el("div", { className: "column-picks" }, pickers, dateInput), body);
     draw();
   }
@@ -474,7 +482,8 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
   const current = sorted.find((e) => e.effectiveDate <= today)?.tier ?? "None";
   const options = [...new Set(["Tier 1", "Tier 2", "Tier 3", ...Object.values(data.settings.tierHistory).flat().map((e) => e.tier)])].sort();
   const tierSelect = el("select", { "aria-label": "Tier" }, options.map((t) => el("option", { value: t, selected: t === (current === "None" ? "Tier 1" : current) }, t)));
-  const dateInput = el("input", { type: "date", value: isoDay(today), "aria-label": "Effective" });
+  const dates = schoolYearDates();
+  const dateInput = el("input", { type: "date", min: dates.min, max: dates.max, value: isoDay(today), "aria-label": "Effective" });
   /// `verb`: what the note says happened.
   const done = async (work, verb) => {
     status.textContent = "Saving…";
@@ -486,6 +495,8 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
   };
   const save = el("button", { type: "button", onClick: () => done(async () => {
     if (!dateInput.value) return { message: "Choose the date it takes effect." };
+    const problem = dateProblem(dateInput.value, dates);
+    if (problem) return { message: problem };
     const row = { id: await rowID("tier", district.id, `${id}|${dateInput.value}`), district_id: district.id, employee_id: id,
       effective_on: dateInput.value, tier: tierSelect.value, deleted_at: null };
     return (await supabase.from("teacher_tiers").upsert(row, { onConflict: "district_id,employee_id,effective_on" })).error;

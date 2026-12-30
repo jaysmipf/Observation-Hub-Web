@@ -8,7 +8,7 @@ import { displayName } from "./names.js";
 import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
 import { firstLast } from "./names.js";
 import { personLabel } from "./cycles.js";
-import { sameID, isoDay } from "./helpers.js";
+import { sameID, isoDay, schoolYearDates, dateProblem } from "./helpers.js";
 
 const day = (date) => (date ? displayDate(date) : "");
 
@@ -94,7 +94,8 @@ export async function openCycle(record, { data, changed }) {
   }
 
   // Feedback Given: the date and how (In Person or By Email).
-  const feedbackOn = el("input", { type: "date", value: cycle.feedbackOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Feedback Given On" });
+  const dates = schoolYearDates();
+  const feedbackOn = el("input", { type: "date", min: dates.min, max: dates.max, value: cycle.feedbackOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Feedback Given On" });
   const feedbackGiven = el("input", { type: "checkbox", checked: !!cycle.feedbackOn, disabled: !canEdit, "aria-label": "Feedback Given" });
   let method = cycle.feedbackOn ? cycle.feedbackMethod ?? null : null;
   const methodControl = el("div", { className: "segmented", role: "radiogroup", "aria-label": "How the feedback was given" },
@@ -117,7 +118,7 @@ export async function openCycle(record, { data, changed }) {
     el("option", { value: "date", selected: currentFollowUp === "date" }, "Date Only"),
     later.map((o) => el("option", { value: `obs:${o.rowID}`, selected: currentFollowUp === `obs:${o.rowID}` },
       `Observation: ${day(o.date)} · ${o.observer}`)));
-  const followUpOn = el("input", { type: "date", value: cycle.followUpOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Followed Up On" });
+  const followUpOn = el("input", { type: "date", min: dates.min, max: dates.max, value: cycle.followUpOn ?? isoDay(new Date()), disabled: !canEdit, "aria-label": "Followed Up On" });
   const syncFollowUp = () => { followUpOn.hidden = followUp.value !== "date"; };
   followUp.addEventListener("change", syncFollowUp);
   syncFollowUp();
@@ -167,6 +168,9 @@ export async function openCycle(record, { data, changed }) {
 
   async function save() {
     if (!district) { status.textContent = "Open one district to save feedback cycles."; return; }
+    const problem = (feedbackGiven.checked ? dateProblem(feedbackOn.value, dates, cycle.feedbackOn) : null)
+      ?? (followUp.value === "date" ? dateProblem(followUpOn.value, dates, cycle.followUpOn) : null);
+    if (problem) { status.textContent = problem; return; }
     status.textContent = "Saving…";
     const changes = {
       feedback_on: feedbackGiven.checked && feedbackOn.value ? feedbackOn.value : null,

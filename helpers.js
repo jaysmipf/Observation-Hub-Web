@@ -43,6 +43,23 @@ export const isoDay = (date) =>
 /// The same from the app's records, which keep dates in seconds; null without one.
 export const isoDayFromSeconds = (seconds) => (seconds == null ? null : isoDay(new Date(seconds * 1000)));
 
+/// The days that can be entered by hand (the app's SchoolYearDates): the current school year, July
+/// 1–June 30, as { min, max } for a date input. `next`: the next school year too.
+export function schoolYearDates({ next = false, now = new Date() } = {}) {
+  const start = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const name = (year) => `${year}–${String(year + 1).slice(2)}`;
+  const end = start + (next ? 2 : 1);
+  return {
+    min: `${start}-07-01`, max: `${end}-06-30`,
+    message: `The date must be in the ${next ? `${name(start)} or ${name(start + 1)}` : name(start)} school year (Jul 1, ${start} – Jun 30, ${end}).`,
+  };
+}
+
+/// What to say about a date input's day that isn't in those dates; null when it's fine, blank, or
+/// the day already saved. A date input's `min` and `max` don't stop a typed date, so check before saving.
+export const dateProblem = (value, dates, saved = null) =>
+  (!value || value === saved || (value.length === 10 && value >= dates.min && value <= dates.max) ? null : dates.message);
+
 /// The Monday starting a date's week.
 export const mondayOf = (date) => {
   const day = new Date(date);

@@ -14,6 +14,7 @@ import { storage } from "./storage.js";
 import { isMine } from "./cycledetail.js";
 import { assigneeName, personLabel } from "./cycles.js";
 import { observationContext } from "./observe.js";
+import { schoolYearDates, dateProblem } from "./helpers.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
 const idPrefix = "APP-";
@@ -286,7 +287,12 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   const option = (value, current) => el("option", { value, selected: value === current }, value || "Not Set");
   const gradeSelect = el("select", { "aria-label": "Grade" }, ["", ...grades].map((g) => option(g, record.gradeLevel)));
   const subjectSelect = el("select", { "aria-label": "Subject" }, ["", ...subjects].map((s) => option(s, record.subject)));
-  const dateInput = el("input", { type: "date", "aria-label": "Date", value: record.date != null ? dayString(record.date) : "" });
+  // In the current school year; a submitted observation keeps the date it has.
+  const dates = schoolYearDates();
+  const savedDay = existing && !isDraft() && existing.date != null ? dayString(existing.date) : null;
+  const dayProblem = () => dateProblem(dateInput.value, dates, savedDay);
+  const dateNote = el("span", { className: "small", role: "alert" });
+  const dateInput = el("input", { type: "date", min: dates.min, max: dates.max, "aria-label": "Date", value: record.date != null ? dayString(record.date) : "" });
   const startInput = el("input", { type: "time", "aria-label": "Start Time", value: inputTime(record.beginTime) });
   const endInput = el("input", { type: "time", "aria-label": "End Time", value: inputTime(record.endTime) });
 
@@ -321,7 +327,8 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   gradeSelect.addEventListener("change", () => { record.gradeLevel = gradeSelect.value; edited(); });
   subjectSelect.addEventListener("change", () => { record.subject = subjectSelect.value; edited(); });
   dateInput.addEventListener("change", () => {
-    if (!dateInput.value) return;
+    dateNote.textContent = dayProblem() ?? "";
+    if (!dateInput.value || dayProblem()) return;
     record.date = new Date(`${dateInput.value}T00:00:00`).getTime() / 1000;
     edited();
   });
@@ -344,7 +351,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   const title = el("h3", {}, record.employeeID ? firstLast(displayName([record.staffLastName, record.staffFirstName].filter(Boolean).join(", "))) : "New Observation");
   const header = el("section", { className: "card" }, title,
     el("div", { className: "entry-grid" },
-      field("Teacher", el("span", {}, teacherInput, teacherOptions)), field("Form", formSelect), field("Date", dateInput),
+      field("Teacher", el("span", {}, teacherInput, teacherOptions)), field("Form", formSelect), field("Date", el("span", {}, dateInput, dateNote)),
       field("Start Time", startInput), field("End Time", endInput), field("Grade", gradeSelect), field("Subject", subjectSelect)));
 
   // Previous action steps
@@ -567,6 +574,8 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   const submitButton = el("button", { type: "button", onClick: async () => {
     const missing = missingForSubmit(record);
     if (missing.length) { status.textContent = `Before you submit, add ${missing.join(" and ")}.`; return; }
+    const problem = dayProblem();
+    if (problem) { status.textContent = problem; dateNote.textContent = problem; dateInput.focus(); return; }
     clearTimeout(saveTimer);
     const previousRecord = record;
     const submits = isDraft();
