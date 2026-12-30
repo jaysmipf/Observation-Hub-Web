@@ -20,7 +20,7 @@
   --muted-strong: #58585d;
   /* Every other table row (the app's Theme.tableStripe). */
   --stripe: color-mix(in srgb, var(--card) 94%, var(--muted));
-  /* The eight text sizes (App/Docs/Style Guide.md, Website). */
+  /* The eight text sizes (Docs/Style Guide.md, Website). */
   --text-caption: 0.75rem;
   --text-small: 0.85rem;
   --text-label: 0.9rem;

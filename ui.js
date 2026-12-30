@@ -297,7 +297,7 @@ function inkOn(fill) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#1d1d1f" : "#ffffff";
 }
 
-/// Draws a chart's numbers, by kind (the app's rules, App/Docs/Style Guide.md): "bars" above each
+/// Draws a chart's numbers, by kind (the app's rules, Docs/Style Guide.md): "bars" above each
 /// bar; "line" at each point (at the labeled dates when there are more than 14); "lines" in the
 /// legend; "shares" inside parts of 8% or more, up to 20 bars, without the % past 12; "counts"
 /// inside parts tall enough; "donut" in slices of 5% or more. `always` shows them on screen too.
