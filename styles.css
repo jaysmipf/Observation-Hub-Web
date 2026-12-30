@@ -16,6 +16,9 @@
   --signal-below-bar: #9a5b00;
   --signal-below-peers: #5a48c8;
   --signal-warning: #8a6700;
+  /* The sample's banner, on every page (the app's SampleBannerColors). */
+  --sample-band: #ffdb6b;
+  --sample-text: #332600;
   /* Gray text on the light gray of badges and pills, still 4.5:1. */
   --muted-strong: #58585d;
   /* Every other table row (the app's Theme.tableStripe). */
@@ -49,6 +52,8 @@
     --signal-below-bar: #f0a030;
     --signal-below-peers: #a197f0;
     --signal-warning: #ffd60a;
+    --sample-band: #5c4705;
+    --sample-text: #fff0c7;
     --muted-strong: #b0b0b5;
   }
 }
@@ -393,11 +398,12 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .code-note { font-weight: 600; color: var(--blue-text); }
 
 /* The public sample's banner and its Sign In link. */
-.sample-banner { background: var(--selected); color: var(--navy); border-radius: 8px; padding: 12px 12px; margin: 0 0 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sample-banner { background: var(--sample-band); color: var(--sample-text); border-radius: 8px; padding: 12px 12px; margin: 0 0 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sample-banner[hidden] { display: none; }
 .sample-banner p { margin: 0; }
-.sample-banner button { background: var(--card); }
-.sample-banner a { color: var(--blue-text); }
+.sample-banner p { flex: 1 1 20rem; }
+.sample-banner button { background: transparent; color: inherit; border: 1px solid currentColor; }
+.sample-banner a { color: inherit; text-decoration: underline; }
 a.button-link { display: inline-block; background: var(--button, var(--blue)); color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Last, so the phone rules win over the regular ones above. */
@@ -735,8 +741,11 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
   .print-profile + .print-profile { break-before: page; margin-top: 0; padding-top: 0; border-top: none; }
   /* Chromium: in the bottom margin of every page (a named page with a margin box). */
   body.confidential.page-margin-footer { page: confidential; }
+  /* The sample's pages say so, like the app's PDFs. */
+  body.sample.page-margin-footer { page: sample; }
+  body.sample.confidential.page-margin-footer { page: sample-confidential; }
   /* Other browsers: a line fixed at the foot of every page. */
-  body.confidential:not(.page-margin-footer) .print-confidential {
+  body:is(.confidential, .sample):not(.page-margin-footer) .print-confidential {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; margin: 0;
     text-align: center; font-size: var(--text-caption); font-weight: 600; color: var(--muted);
   }
@@ -744,6 +753,14 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
 @page confidential {
   margin: 12mm 12mm 16mm;
   @bottom-center { content: "Confidential"; font: 600 8pt -apple-system, "Segoe UI", Roboto, sans-serif; color: #6e6e73; }
+}
+@page sample {
+  margin: 12mm 12mm 16mm;
+  @bottom-center { content: "Sample Data"; font: 600 8pt -apple-system, "Segoe UI", Roboto, sans-serif; color: #6e6e73; }
+}
+@page sample-confidential {
+  margin: 12mm 12mm 16mm;
+  @bottom-center { content: "Sample Data · Confidential"; font: 600 8pt -apple-system, "Segoe UI", Roboto, sans-serif; color: #6e6e73; }
 }
 
 /* Observation and evaluation windows: the app's grouped sheet. A title bar with Done, then white

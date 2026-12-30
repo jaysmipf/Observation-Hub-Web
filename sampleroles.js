@@ -143,10 +143,7 @@ export function samplePeoplePage({ people, viewing, viewAs }) {
   return page;
 }
 
-/// Across the top while viewing as someone: who, and Stop Viewing.
-export function previewBanner(person, stop) {
-  return el("section", { className: "card preview-banner", role: "status" },
-    el("div", {}, el("strong", {}, `Viewing as ${firstLast(person.name)}, ${roleTitle(person)}`),
-      el("div", { className: "muted small" }, "The sample as this role sees it. Changes aren't kept.")),
-    el("button", { type: "button", onClick: stop }, "Stop Viewing"));
+/// The sample banner's words while viewing as someone.
+export function previewText(person) {
+  return `Sample District: viewing as ${firstLast(person.name)}, ${roleTitle(person)}. Made-up data; changes aren't kept.`;
 }

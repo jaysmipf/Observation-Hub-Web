@@ -207,7 +207,7 @@ const articles = [
       "You see only what your roles on your district's user list allow. Private notes are seen only by the person who wrote them and the district's administrators, and a teacher never sees their own tier.",
       "On a shared computer, sign out when you're done.",
       "**Signed out after 30 minutes without use:** if the page isn't clicked, typed in, scrolled, or touched for 30 minutes, in any of its tabs, you're signed out and this browser's copy is removed. \"Still There?\" appears a minute before; choose Stay Signed In to keep going. A sign-in left open when the browser was closed is signed out the same way.",
-      "**The sample:** Exit Sample (in the banner at the top) closes the sample and asks for its access code again; the sample also closes after 30 minutes without use, with the same warning a minute before.",
+      "**The sample:** a yellow banner on every page says the data is made up, and printed pages say Sample Data at the bottom. Exit Sample (in the banner) closes the sample and asks for its access code again; the sample also closes after 30 minutes without use, with the same warning a minute before.",
     ],
   },
   {

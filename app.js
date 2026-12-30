@@ -44,7 +44,7 @@ import { districtsPage } from "./districts.js";
 import { regionalUsersPage, superAdminsPage } from "./hubadmin.js";
 import { inboxPage, loadInbox, unreadCount, inboxSettingsCard, saveGoal, adoptGoal } from "./inbox.js";
 import { thisWeekPage } from "./thisweek.js";
-import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewBanner } from "./sampleroles.js";
+import { samplePeople, sampleRoleAccess, narrowForRole, samplePeoplePage, previewText } from "./sampleroles.js";
 import { savedViewsButton } from "./savedviews.js";
 import { viewedPerson, viewedAccess, viewedFirstPage, narrowForPerson, viewedLeaderCounts, viewOnlyClient, recordViewAs, viewAsBanner, viewAsClosedPage } from "./viewas.js";
 import { sampleClient, seedSample, sampleZone, sampleLookups, sampleDistrict, sampleObservers, sampleMe, setSampleMe, personOf, resetSample, setSampleSetup } from "./sampledb.js";
@@ -197,6 +197,8 @@ async function startSample() {
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   $("sample-banner").hidden = false;
+  $("stop-sample-view").addEventListener("click", () => viewSampleAs(null));
+  document.body.classList.add("sample");
   $("account-row").hidden = true;
   // "/sample" redirects to "/?sample"; show the short address again.
   if (location.pathname !== "/sample/") history.replaceState(null, "", "/sample/");
@@ -737,7 +739,22 @@ function allowedByShares(key) {
 /// Dashboards with something to export; not Settings, Help, People, or lists.
 const isExportable = (page) => (page.usesFilters || ["leaderBoard", "thisWeek"].includes(page.key)) && !["myObservations", "evaluations"].includes(page.key);
 
+/// The sample's banner: made-up data, or who it's being viewed as (one banner, not two).
+function showSampleBanner() {
+  if (!isSample) return;
+  $("stop-sample-view").hidden = !samplePreview;
+  $("sample-banner-text").replaceChildren(...(samplePreview ? [previewText(samplePreview)] : [
+    "Sample District: made-up data, not a real district. ", el("a", { href: "/" }, "Sign in"), " to see your district's data."]));
+}
+
+/// The foot of each printed page where the browser has no margin boxes.
+function setPrintNote() {
+  const confidential = document.body.classList.contains("confidential");
+  document.querySelector(".print-confidential").textContent = [isSample && "Sample Data", confidential && "Confidential"].filter(Boolean).join(" · ");
+}
+
 function render() {
+  showSampleBanner();
   if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
@@ -752,9 +769,10 @@ function render() {
   // Profiles print with "Confidential" in each page's footer, like the app's profile PDFs.
   document.body.classList.toggle("confidential", profileKinds.some((k) => k.key === page.key));
   document.body.classList.toggle("page-margin-footer", printsMarginFooter);
+  setPrintNote();
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
   const content = viewing && ["inbox", "settings"].includes(page.key) ? viewAsClosedPage(page.key) : hasData || !page.usesFilters ? page.render() : emptyState();
-  $("page").replaceChildren(...(isSample && samplePreview ? [previewBanner(samplePreview, () => viewSampleAs(null))] : viewing ? [viewAsBanner(viewing, () => stopViewing())] : []), content);
+  $("page").replaceChildren(...(viewing ? [viewAsBanner(viewing, () => stopViewing())] : []), content);
   // Export CSV and Copy as Image on each dashboard card.
   if (isExportable(page)) addCardActions($("page"), page.title);
 }
@@ -846,6 +864,7 @@ async function printProfiles(kind, { range, grain, campus }) {
   $("filter-bar").hidden = true;
   $("page").replaceChildren(el("div", { className: "batch-toolbar" }, status, printButton, done), list);
   document.body.classList.add("confidential");
+  setPrintNote();
   let subjects = [];
   try {
     filters.range = range;
