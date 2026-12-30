@@ -317,7 +317,8 @@ export function hasTeacherList(settings, list) {
 
 /// Whether the teacher's district uploaded the list, so not being on it means something. In All
 /// Districts, `withoutList` has the teachers of districts that haven't (hasList in the app).
-const hasListFor = (settings, list, employeeID) => hasTeacherList(settings, list) && !settings.withoutList?.[list]?.has(employeeID);
+/// Never for a blank ID, which can't be looked up (and which teachers in several districts can have).
+const hasListFor = (settings, list, employeeID) => Boolean(employeeID) && hasTeacherList(settings, list) && !settings.withoutList?.[list]?.has(employeeID);
 
 /// New Teacher or Experienced, or Unknown before a New Teacher list is uploaded.
 export function newTeacherStatus(observation, settings) {
