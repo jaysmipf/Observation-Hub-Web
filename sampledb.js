@@ -8,7 +8,7 @@
 import { storage } from "./storage.js";
 import { cyclePayload, makesCycles, uploadsCycles } from "./remote.js";
 import { displayName } from "./names.js";
-import { isoDayFromSeconds as day, isLargeRemoval } from "./helpers.js";
+import { isoDayFromSeconds as day, isLargeRemoval, isStandInName, fileTeacherNames, splitLastFirst } from "./helpers.js";
 
 const changesKey = "observationHubSampleChanges";
 const meKey = "observationHubSampleMe";
@@ -272,6 +272,37 @@ function message(fields) {
 
 // MARK: The database's rules (0010–0013)
 
+const recordName = (record) => [record?.staffLastName, record?.staffFirstName].filter(Boolean).join(", ");
+const isUnnamed = (row) => !!row.payload?.entry && !row.deleted_at && isStandInName(recordName(row.payload), row.teacher_employee_id);
+
+/// An entered observation saved with only the Employee ID as the teacher's name takes the name a
+/// file gives them (0063).
+function nameTeacher(row, names = null) {
+  if (!isUnnamed(row)) return false;
+  names ??= sampleTeacherNames();
+  const name = names.get(row.teacher_employee_id);
+  if (!name) return false;
+  const [last = "", first = ""] = splitLastFirst(name);
+  row.payload = { ...row.payload, staffLastName: last, staffFirstName: first };
+  return true;
+}
+/// After a file brings names: the submitted observations still without one (drafts take it when saved).
+function nameEntered() {
+  const unnamed = rows("observations").filter((r) => r.entry_status !== "draft" && isUnnamed(r));
+  if (!unnamed.length) return;
+  const names = sampleTeacherNames();
+  for (const row of unnamed) {
+    const next = { ...row };
+    if (nameTeacher(next, names)) write("observations", next);
+  }
+}
+function sampleTeacherNames() {
+  const files = (table, of) => rows(table).filter((r) => !r.deleted_at && r.source === "import").map((r) => ({ row: r, record: of(r.payload) }))
+    .sort((a, b) => (b.record?.date ?? 0) - (a.record?.date ?? 0)).map(({ row, record }) => ({ employeeID: row.teacher_employee_id || record?.employeeID, name: recordName(record) }));
+  return fileTeacherNames((changes.teacher_files?.roster ?? []).map((r) => ({ employeeID: r.employee_id, name: r.payload?.name })),
+    files("observations", (p) => p), files("ttess_evaluations", (p) => p?.details));
+}
+
 function afterObservation(row, previous) {
   const active = !row.deleted_at && !row.removed_on && row.entry_status !== "draft";
   const step = stepOf(row.payload);
@@ -373,6 +404,7 @@ class Query {
 
   apply(next, previous) {
     if (this.table === "feedback_cycles") return writeCycle(next, previous);
+    if (this.table === "observations") nameTeacher(next);
     write(this.table, next);
     if (this.table === "observations") afterObservation(next, previous);
   }
@@ -476,6 +508,7 @@ function replaceTeacherRows({ p_kind, p_rows = [], p_list = null }) {
     }
   } else {
     (changes.teacher_files ??= {})[key] = p_rows;
+    if (key === "roster") nameEntered();
   }
   saveChanges();
   return { data: p_rows.length, error: null };
@@ -500,6 +533,7 @@ function mergeObservations({ p_rows = [] }) {
     write("observations", next);
     afterObservation(next, existing);
   }
+  nameEntered();
   saveChanges();
   return { data: counts, error: null };
 }
@@ -543,6 +577,7 @@ function mergeTTESS({ p_rows = [] }) {
     if (!existing) counts.added += 1; else if (removed) counts.restored += 1; else counts.updated += 1;
     write("ttess_evaluations", { ...(existing ?? { district_id: "sample", source: "import" }), ...incoming, id: existing?.id ?? incoming.id, payload, released, removed_on: null, deleted_at: null });
   }
+  nameEntered();
   saveChanges();
   return { data: counts, error: null };
 }

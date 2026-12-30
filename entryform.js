@@ -14,7 +14,7 @@ import { storage } from "./storage.js";
 import { isMine } from "./cycledetail.js";
 import { assigneeName, personLabel } from "./cycles.js";
 import { observationContext } from "./observe.js";
-import { schoolYearDates, dateProblem } from "./helpers.js";
+import { schoolYearDates, dateProblem, isStandInName, fileTeacherNames } from "./helpers.js";
 
 const guideKey = "observationHubShowsCompanionGuide";
 const idPrefix = "APP-";
@@ -154,6 +154,13 @@ function teachers(data) {
   for (const entry of data.settings.roster ?? []) {
     if (!entry.employeeID || byID.has(entry.employeeID)) continue;
     byID.set(entry.employeeID, { employeeID: entry.employeeID, name: entry.name || entry.employeeID, campus: entry.campus });
+  }
+  // Someone with only an ID so far takes the name any file gives them.
+  const unnamed = [...byID.values()].filter((t) => isStandInName(t.name, t.employeeID));
+  if (unnamed.length) {
+    const newest = (list) => [...list].sort((a, b) => (b.date ?? 0) - (a.date ?? 0)).map((o) => ({ employeeID: o.employeeID, name: o.teacher }));
+    const names = fileTeacherNames(data.settings.roster ?? [], newest(data.observations.filter((o) => !o.raw?.entry)), newest(data.ttess ?? []));
+    for (const t of unnamed) t.name = names.get(t.employeeID) ?? t.employeeID;
   }
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

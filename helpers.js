@@ -85,3 +85,20 @@ export function median(values) {
 /// first: more than 25, or at least 5 and more than 5% (the app's ObservationStore.isLargeRemoval;
 /// the database's upload functions follow the same rule).
 export const isLargeRemoval = (missing, active) => missing > 25 || (missing >= 5 && missing > 0.05 * active);
+
+/// Whether a name only stands in for a teacher who has none: blank, the ID, or "Employee <ID>"
+/// (the app's KnownTeacher.isStandIn; the database's is_stand_in_name, 0063).
+export const isStandInName = (name, employeeID) => {
+  const id = String(employeeID ?? "").trim().toLowerCase();
+  return ["", "unknown", id, `employee ${id}`].includes(String(name ?? "").trim().toLowerCase());
+};
+
+/// The names a district's files give teachers, by Employee ID: the first real one in the lists
+/// ([{ employeeID, name }], best source first, newest first).
+export function fileTeacherNames(...lists) {
+  const names = new Map();
+  for (const { employeeID, name } of lists.flat()) {
+    if (employeeID && !names.has(employeeID) && !isStandInName(name, employeeID)) names.set(employeeID, name);
+  }
+  return names;
+}

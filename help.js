@@ -139,7 +139,7 @@ const articles = [
   {
     title: "Data Imports (District Admins)",
     body: [
-      "District admins and super admins upload the district's teacher files on **Data Imports** in the Manage section: the **Teacher Roster**, **Teacher Tiers**, **New Teachers**, **TIA Designations**, and **DOI Teachers**. Each upload replaces that whole list for everyone in the district; the app picks it up at its next sync.",
+      "District admins and super admins upload the district's teacher files on **Data Imports** in the Manage section: the **Teacher Roster**, **Teacher Tiers**, **New Teachers**, **TIA Designations**, and **DOI Teachers**. Each upload replaces that whole list for everyone in the district; the app picks it up at its next sync. A roster without names shows teachers by Employee ID until a later roster or export has their names; People and observations entered here then take them too.",
       "Choose **Upload File…** and pick a CSV or Excel file. The columns are guessed from their headings; change any of them in the menus above the preview. The preview shows what will be saved and lists any rows skipped (no Employee ID, a repeated teacher, a designation it couldn't read), then **Replace** saves it.",
       "Teacher Tiers take one column per date the tiers take effect, or a Tier column with one date you choose. \"2\" reads as Tier 2. Roster campuses are matched to the district's campuses, even when spelled differently. In the public sample you can try it with your own made-up file; it stays in your browser.",
       "The columns you choose are remembered for the district, so the next file with the same headings is read the same way, even with the columns in another order.",
