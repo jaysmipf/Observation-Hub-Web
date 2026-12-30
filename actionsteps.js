@@ -1,4 +1,4 @@
-// Action Steps (the app's CoachingTrackerView): every action step assigned in the filtered
+// Action Steps (the app's ActionStepsView): every action step assigned in the filtered
 // observations, by category (from the Action Step Guides, with the admin's changes), phase,
 // weekday, month, subject, and time of day; Did the Action Step Work? (the category average from
 // the assigning observation to its follow-up, beside the typical change); and Same Step Again and Again.

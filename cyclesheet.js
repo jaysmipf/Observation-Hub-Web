@@ -34,7 +34,7 @@ const fields = [
 ];
 const noteHeadings = ["notes", "specific action step", "follow-up/monitoring plan", "action step status notes", "comments"];
 
-/// CoachingTrackerImporter.normalizedHeader: "Action Step - Specific:" → "action step specific".
+/// CycleTrackerImporter.normalizedHeader: "Action Step - Specific:" → "action step specific".
 export function normalizedHeader(heading) {
   return text(heading).toLowerCase().replace(/[()[\]{}:*]/g, "").split(/\s+/).filter((part) => part && part !== "-" && part !== "–").join(" ");
 }
@@ -113,7 +113,7 @@ function missingChoices(mapping) {
 
 // MARK: Reading the sheet
 
-/// The sheet's records in the app's CoachingRecord JSON (without IDs), and how many dates couldn't
+/// The sheet's records in the app's CycleRecord JSON (without IDs), and how many dates couldn't
 /// be read (MappedFileReader.feedbackCycles).
 export function readSheet(rows, mapping, districtName = "") {
   const header = sheetHeader(rows);

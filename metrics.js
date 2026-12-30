@@ -1,5 +1,5 @@
 // The app's calculations, copied rule for rule: observation metrics (ObservationMetrics),
-// periods (TimeGrain, PMRoutinePeriod), school days (CoachingRecord.networkDays), tiers, new
+// periods (TimeGrain, PMRoutinePeriod), school days (CycleRecord.networkDays), tiers, new
 // teachers, and grade bands. When a rule changes in the app, change it here too.
 
 import { notSet } from "./filters.js";
@@ -246,7 +246,7 @@ export function sharedCycleTiming() { return sharedTiming; }
 /// "1 school day", "3 school days".
 export const schoolDaysLabel = (days) => (days === 1 ? "1 school day" : `${days} school days`);
 
-/// "Waiting longer than 2 school days", for the Delayed alerts (CoachingStatus.delayedAlert).
+/// "Waiting longer than 2 school days", for the Delayed alerts (CycleStatus.delayedAlert).
 export function delayedAlert() {
   const timing = sharedTiming;
   if (!timing) return "Waiting longer than the district allows";

@@ -1,6 +1,6 @@
 // Trends: the latest period's tiles with their change, This School Year vs. Last, Metrics by
 // <Group By> (collapsed to its Grand Total), and metrics over time. Mirrors the app's
-// SummaryView; uses every filter.
+// TrendsView; uses every filter.
 
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {

@@ -1,5 +1,5 @@
 // T-TESS: the app's TTESSMetrics, and the T-TESS Trends and T-TESS Dimensions pages
-// (TTESSOverviewView, TTESSDimensionsView). Ratings run 1 (Improvement Needed) to 5
+// (TTESSTrendsView, TTESSDimensionsView). Ratings run 1 (Improvement Needed) to 5
 // (Distinguished); 3 is Proficient.
 
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";

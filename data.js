@@ -358,7 +358,7 @@ const numberKeys = ["date", "removedOn", "releasedInApp", "viewedInApp"];
 
 /// Whether a record has the app's ClassroomObservation shape where the pages read it.
 const cycleTextKeys = ["campus", "teacher", "gradeLevel", "classPeriod", "subject", "observer", "actionStepCategory", "actionStep", "progress", "notes"];
-/// Whether a feedback cycle record is the app's shape (CoachingRecord).
+/// Whether a feedback cycle record is the app's shape (CycleRecord).
 function wellFormedCycle(item) {
   return isPlainObject(item) && cycleTextKeys.every((key) => item[key] == null || typeof item[key] === "string")
     && ["observationDate", "feedbackDate", "followUpDate"].every((key) => item[key] == null || Number.isFinite(item[key]));

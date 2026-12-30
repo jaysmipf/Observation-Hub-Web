@@ -1,4 +1,4 @@
-// Feedback Cycles (the app's TILTrackerView): the district's feedback cycle records with the
+// Feedback Cycles (the app's FeedbackCyclesView): the district's feedback cycle records with the
 // app's statuses (school days, NETWORKDAYS rules), charts by category, status, weekday, month,
 // subject, and grade, what's waiting, timing by observer and campus, and every record.
 
@@ -39,10 +39,10 @@ let openOnly = false;
 export const statuses = ["In Progress", "Feedback Delayed", "Assigned", "Follow-Up Delayed", "Complete", "Observation Date Blank"].map((key) => ({ key }));
 
 /// The statuses a chart or legend shows: Observation Date Blank only when a cycle has it (only a
-/// tracker sheet's rows usually can). The app's CoachingStatus.shown(in:).
+/// tracker sheet's rows usually can). The app's CycleStatus.shown(in:).
 const shownStatuses = (counts) => statuses.filter((s) => s.key !== "Observation Date Blank" || counts[s.key]);
 
-/// What a status means, with the district's timing (the app's CoachingStatus.explanation). In All
+/// What a status means, with the district's timing (the app's CycleStatus.explanation). In All
 /// Districts whose districts differ, "the school days the district allows" stands in for the number.
 export function statusHelp(key, timing = sharedCycleTiming()) {
   const feedback = timing ? `within ${schoolDaysLabel(timing.feedbackDays)} of the observation` : "within the school days the district allows after the observation";
@@ -57,7 +57,7 @@ export function statusHelp(key, timing = sharedCycleTiming()) {
   }
 }
 
-/// A status's chart color, like the app's CoachingStatus.chartColor, from the bright chart series:
+/// A status's chart color, like the app's CycleStatus.chartColor, from the bright chart series:
 /// In Progress the chart blue, Assigned sky, Feedback Delayed raspberry, Follow-Up Delayed purple,
 /// Complete lime (at least 15 ΔE apart with color blindness simulated). Read when drawing, so dark
 /// mode and the district's colors apply.
@@ -137,7 +137,7 @@ const notSet = "Not Set";
 
 const monthOf = (date) => (date ? date.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : notSet);
 
-/// This page's own filters, like the app's Feedback Cycles filters (CoachingDimension): each
+/// This page's own filters, like the app's Feedback Cycles filters (CycleDimension): each
 /// reads a record's value. Campus, Grade, Day of Week, and the dates are shared with the other pages.
 function pageFilters(routines) {
   const routineOf = (date) => (date ? routines.find((p) => date >= p.start && date < p.end)?.label ?? notSet : notSet);
