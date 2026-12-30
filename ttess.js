@@ -171,10 +171,11 @@ export function ttessTrendsPage({ data, view, setView }) {
     grid.append(card("Average Rating by Teacher Tier", groupTrend(periods, (e) => tierFor(e, settings), select)));
   }
   grid.append(card("New vs. Experienced Teachers", groupTrend(periods, (e) => newTeacherStatus(e, settings), select)));
-  if (hasTeacherList(settings, "tia")) {
+  // Like New vs. Experienced, shown before a list is uploaded, but not for regional totals.
+  if (!settings.anonymousTeachers) {
     grid.append(card("Average Rating by TIA Designation", groupTrend(periods, (e) => tiaStatus(e, settings), select)));
   }
-  if (hasTeacherList(settings, "doi")) {
+  if (!settings.anonymousTeachers) {
     grid.append(card("DOI vs. Not DOI Teachers", groupTrend(periods, (e) => doiStatus(e, settings), select)));
   }
   page.append(grid);
@@ -339,8 +340,12 @@ function teacherGroups(evaluations, settings) {
       .forEach((name) => groups.push({ name, list: byTier[name] }));
   }
   if (hasNew) {
-    groups.push({ name: "New", list: evaluations.filter((e) => settings.newTeacherIDs.has(e.employeeID)) });
-    groups.push({ name: "Experienced", list: evaluations.filter((e) => !settings.newTeacherIDs.has(e.employeeID)) });
+    const withStatus = (status) => evaluations.filter((e) => newTeacherStatus(e, settings) === status);
+    groups.push({ name: "New", list: withStatus("New Teacher") });
+    groups.push({ name: "Experienced", list: withStatus("Experienced") });
+    // All Districts: teachers of a district without a New Teacher list.
+    const unknown = withStatus("Unknown");
+    if (unknown.length) groups.push({ name: "Unknown", list: unknown });
   }
   for (const [has, status] of [[hasTIA, tiaStatus], [hasDOI, doiStatus]]) {
     if (!has) continue;

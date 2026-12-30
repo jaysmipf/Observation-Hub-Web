@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
-  tierFor, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
+  tierFor, newTeacherStatus, tiaStatus, doiStatus, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
   fixed, signed, points,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
@@ -59,10 +59,11 @@ export function trendsPage({ data, view, setView }) {
   // Shown even before a New Teacher list is uploaded (everyone is Unknown then), like the app.
   grid.append(card("New vs. Experienced Teachers",
     groupTrend(periods, (o) => newTeacherStatus(o, settings), "New vs. Experienced Teachers", select)));
-  if (hasTeacherList(settings, "tia")) {
+  // Like New vs. Experienced, shown before a list is uploaded, but not for regional totals.
+  if (!settings.anonymousTeachers) {
     grid.append(card("Average by TIA Designation", groupTrend(periods, (o) => tiaStatus(o, settings), "Average by TIA Designation", select)));
   }
-  if (hasTeacherList(settings, "doi")) {
+  if (!settings.anonymousTeachers) {
     grid.append(card("DOI vs. Not DOI Teachers", groupTrend(periods, (o) => doiStatus(o, settings), "DOI vs. Not DOI Teachers", select)));
   }
   fragment.append(grid);

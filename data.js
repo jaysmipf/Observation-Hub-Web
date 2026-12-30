@@ -3,7 +3,7 @@
 // pages read.
 
 import { rawName, displayName, setNameCorrections } from "./names.js";
-import { holidayDays, setCampusHolidays, readCycleTiming, setCycleTiming } from "./metrics.js";
+import { holidayDays, hasTeacherList, setCampusHolidays, readCycleTiming, setCycleTiming } from "./metrics.js";
 
 // MARK: Browser cache
 
@@ -126,6 +126,7 @@ export function buildData(cache, districtChoice = "all") {
   const campusHolidays = new Map();
   const campusTiming = new Map();
   const districtByCampus = {};
+  const teachersByDistrict = new Map();
   const ownDistricts = new Set();
 
   let unreadableRecords = 0;
@@ -134,6 +135,8 @@ export function buildData(cache, districtChoice = "all") {
     let label = "";
     const id = districtOfZone(zone.zoneID.zoneName);
     const keep = included(zone);
+    if (!teachersByDistrict.has(id)) teachersByDistrict.set(id, new Set());
+    const teachersHere = teachersByDistrict.get(id);
     const note = (campus) => {
       if (!isAllDistricts || !campus) return campus;
       const shown = named(campus, id);
@@ -160,11 +163,13 @@ export function buildData(cache, districtChoice = "all") {
         }
         counts.observations += 1;
         label ||= item.school;
+        teachersHere.add(item.employeeID ?? "");
         if (keep) observations.push({ ...observation(item, record), school: note(item.school) });
       } else if (name.startsWith("ttess-")) {
         if (item.details?.removedOn != null) continue;
         counts.ttess += 1;
         label ||= item.details?.school;
+        teachersHere.add(item.details?.employeeID ?? "");
         if (keep) ttess.push({ ...observation(item.details), ownerID: record.ownerID ?? null, school: note(item.details?.school), ratings: item.ratings ?? {}, rowID: record.rowID ?? null, rawEvaluation: item });
       } else if (name.startsWith("til-")) {
         counts.cycles += 1;
@@ -180,7 +185,11 @@ export function buildData(cache, districtChoice = "all") {
   }
   setCampusHolidays(campusHolidays);
   setCycleTiming(settings.cycleTiming, campusTiming);
-  if (isAllDistricts) settings.districtByCampus = districtByCampus;
+  if (isAllDistricts) {
+    settings.districtByCampus = districtByCampus;
+    for (const entry of settings.roster) teachersByDistrict.get(entry.district)?.add(entry.employeeID);
+    settings.withoutList = teachersWithoutList(teachersByDistrict, settings.listsByDistrict);
+  }
   // The admin viewing their own district sees every observer's profile.
   const ownsDistrict = !isAllDistricts && ownDistricts.size > 0;
   if (ownsDistrict && !myAccess) myAccess = { canSeeObserverProfiles: true };
@@ -232,6 +241,19 @@ function displayNameFromID(id) {
   return id.split("-").map((word) => (["isd", "cisd", "msd"].includes(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
 }
 
+const teacherLists = ["newTeachers", "tia", "doi"];
+
+/// All Districts: for each teacher list, the teachers whose district hasn't uploaded it, who stay
+/// Unknown (teachersWithoutList in the app). An ID in both kinds of district goes by the one with it.
+function teachersWithoutList(teachersByDistrict, listsByDistrict) {
+  return Object.fromEntries(teacherLists.map((list) => {
+    const uploaded = [], missing = [];
+    for (const [id, teachers] of teachersByDistrict) (listsByDistrict.get(id)?.has(list) ? uploaded : missing).push(...teachers);
+    const known = new Set(uploaded);
+    return [list, new Set(missing.filter((teacher) => !known.has(teacher)))];
+  }));
+}
+
 /// All Districts' settings (the app's loadCombined): each district's copies merged on their own,
 /// then combined. Campus names follow `named`; holidays stay per district (`holidaysByDistrict`),
 /// with the days every district is off for counts that span them; no PM Routines.
@@ -246,6 +268,8 @@ function combinedSettings(copiesByDistrict, named) {
   all.holidaysByDistrict = new Map();
   // Each district's feedback cycle timing; text names a number only when they all agree.
   all.timingByDistrict = new Map();
+  // Which teacher lists each district has uploaded.
+  all.listsByDistrict = new Map();
   const timings = new Set();
   let everyoneOff = null;
   let starts = [];
@@ -254,6 +278,7 @@ function combinedSettings(copiesByDistrict, named) {
     const days = holidayDays(own);
     all.holidaysByDistrict.set(id, days);
     all.timingByDistrict.set(id, own.cycleTiming);
+    all.listsByDistrict.set(id, new Set(teacherLists.filter((list) => hasTeacherList(own, list))));
     timings.add(`${own.cycleTiming.feedbackDays}/${own.cycleTiming.followUpDays}`);
     everyoneOff = everyoneOff == null ? new Set(days) : new Set([...everyoneOff].filter((day) => days.has(day)));
     for (const entry of own.roster) all.roster.push({ ...entry, campus: named(entry.campus, id), ownCampus: entry.campus, district: id });

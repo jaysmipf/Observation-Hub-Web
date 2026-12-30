@@ -308,8 +308,8 @@ export function tierFor(observation, settings) {
   return current?.tier || "No Tier";
 }
 
-/// Whether the district uploaded a teacher list ("newTeachers", "tia", "doi"); without the New
-/// Teacher list everyone is Unknown (TeacherList and hasUploaded in the app).
+/// Whether the district uploaded a teacher list ("newTeachers", "tia", "doi"); without a
+/// list everyone is Unknown (TeacherList and hasUploaded in the app).
 export function hasTeacherList(settings, list) {
   if (settings.uploadedLists?.has(list)) return true;
   if (list === "newTeachers") return settings.newTeacherIDs.size > 0;
@@ -318,20 +318,27 @@ export function hasTeacherList(settings, list) {
   return false;
 }
 
+/// Whether the teacher's district uploaded the list, so not being on it means something. In All
+/// Districts, `withoutList` has the teachers of districts that haven't (hasList in the app).
+const hasListFor = (settings, list, employeeID) => hasTeacherList(settings, list) && !settings.withoutList?.[list]?.has(employeeID);
+
 /// New Teacher or Experienced, or Unknown before a New Teacher list is uploaded.
 export function newTeacherStatus(observation, settings) {
-  if (!hasTeacherList(settings, "newTeachers")) return "Unknown";
+  if (!hasListFor(settings, "newTeachers", observation.employeeID)) return "Unknown";
   return settings.newTeacherIDs.has(observation.employeeID) ? "New Teacher" : "Experienced";
 }
 
-/// TIA designations in order, then Non-TIA (public; TIADesignation in the app).
+/// TIA designations in order, then Non-TIA, or Unknown before a TIA file is uploaded (public; TIADesignation in the app).
 export const tiaDesignations = ["Acknowledged", "Recognized", "Exemplary", "Master"];
 
 export function tiaStatus(observation, settings) {
+  if (!hasListFor(settings, "tia", observation.employeeID)) return "Unknown";
   return settings.tia?.[observation.employeeID] ?? "Non-TIA";
 }
 
+/// DOI or Not DOI, or Unknown before a DOI file is uploaded.
 export function doiStatus(observation, settings) {
+  if (!hasListFor(settings, "doi", observation.employeeID)) return "Unknown";
   return settings.doi?.has(observation.employeeID) ? "DOI" : "Not DOI";
 }
 

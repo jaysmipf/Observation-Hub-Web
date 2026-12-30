@@ -229,8 +229,12 @@ function teacherGroups(observations, settings) {
     for (const name of names) groups.push({ name, observations: byTier[name] });
   }
   if (hasNew) {
-    groups.push({ name: "New", observations: observations.filter((o) => settings.newTeacherIDs.has(o.employeeID)) });
-    groups.push({ name: "Experienced", observations: observations.filter((o) => !settings.newTeacherIDs.has(o.employeeID)) });
+    const withStatus = (status) => observations.filter((o) => newTeacherStatus(o, settings) === status);
+    groups.push({ name: "New", observations: withStatus("New Teacher") });
+    groups.push({ name: "Experienced", observations: withStatus("Experienced") });
+    // All Districts: teachers of a district without a New Teacher list.
+    const unknown = withStatus("Unknown");
+    if (unknown.length) groups.push({ name: "Unknown", observations: unknown });
   }
   for (const [has, status] of [[hasTIA, tiaStatus], [hasDOI, doiStatus]]) {
     if (!has) continue;
