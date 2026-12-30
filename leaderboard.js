@@ -71,6 +71,41 @@ export function leaderBoardPage({ data, view, setView }) {
   return page;
 }
 
+/// At a Glance's Leader Board card, by role (the app's LeadershipBoard.glance; keep the two in step):
+/// everyone with every campus's numbers gets the district's leaders at their goal; campus users and
+/// coaches get their own campuses' leaders and ranks; people with ranks only, how many are ranked.
+export function leaderBoardGlance(board, access, periodName) {
+  const { campuses, people } = board;
+  const total = campuses.length.toLocaleString();
+  // A campus with no observations isn't on top of anything.
+  const top = campuses[0]?.total > 0 ? campuses[0] : null;
+  const topName = top ? `Top campus: ${top.campus}` : null;
+  const atGoal = (list) => `${list.filter((p) => p.met).length.toLocaleString()} of ${list.length.toLocaleString()}`;
+  const mine = new Set(access?.ownCampuses ?? []);
+  const everyCampus = !access || access.seesWholeDistrict || access.coversEveryCampus || !mine.size;
+
+  if (everyCampus && access?.seesLeaderBoardNumbers !== false) {
+    const best = top ? ` · ${topName} (${board.ranking === "campusTotal" ? `${top.total.toLocaleString()} observations` : `${fixed(top.average, 1)} per leader`})` : "";
+    return { value: atGoal(people), caption: `Leaders at their goal ${periodName}`, detail: `${atGoal(campuses)} campuses at goal${best}` };
+  }
+  if (!mine.size) return { value: total, caption: `Campuses ranked ${periodName}`, detail: topName };
+
+  // In ranking order, so the first is the highest and the last the lowest.
+  const own = campuses.filter((c) => mine.has(c.campus));
+  if (!own.length) return { value: "–", caption: "No leaders are set for your campuses", detail: topName };
+  const names = new Set(own.map((c) => c.campus));
+  const value = atGoal(people.filter((p) => p.campuses.some((campus) => names.has(campus))));
+  const [highest, lowest] = [own[0], own.at(-1)];
+  if (own.length === 1) {
+    return { value, caption: `${highest.campus} leaders at their goal ${periodName}`,
+      detail: `Ranked #${highest.rank} of ${total}${top && highest.rank > 1 ? ` · ${topName}` : ""}` };
+  }
+  return { value, caption: `Your campuses' leaders at their goal ${periodName}`,
+    detail: own.length <= 3
+      ? `${own.map((c) => `${c.campus} #${c.rank}`).join(", ")} of ${total} campuses`
+      : `Highest: ${highest.campus} #${highest.rank} · Lowest: ${lowest.campus} #${lowest.rank} of ${total} campuses` };
+}
+
 /// The campus's numbers, when the district shared them: the ranked value, and the other detail.
 function entryNumbers(entry, rankBy) {
   if (entry.total == null || entry.leaders == null || entry.average == null) return null;

@@ -9,6 +9,7 @@ import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { cycleRecord, cycleStatus, filteredRecords } from "./cycles.js";
 import { periodBar } from "./trends.js";
+import { leaderBoardGlance } from "./leaderboard.js";
 import { weeklyGoalCard } from "./settings.js";
 
 /// What the cards cover: the filters' date range when one is chosen, otherwise the latest
@@ -32,6 +33,7 @@ function scope(observations, settings, grain) {
   const name = grain === "week" ? (current ? "this week" : "that week") : grain === "month" ? (current ? "this month" : latest.period.label) : latest.period.label;
   return {
     observations: latest.observations,
+    start: latest.period.start.getTime(),
     previous,
     contains: (date) => date != null && date >= latest.period.start && date < latest.period.end,
     name,
@@ -102,20 +104,8 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     leaderBoard: () => {
       const board = data.ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
       if (!board) return empty;
-      // The person's own campuses (campus users and coaches), else the campuses in their data.
-      const mine = new Set(data.boardAccess?.ownCampuses?.length ? data.boardAccess.ownCampuses : data.observations.map((o) => o.school));
-      // Best first; ties by name, so a redraw can't swap them.
-      const list = board.campuses.filter((c) => mine.has(c.campus)).sort((a, b) => a.rank - b.rank || a.campus.localeCompare(b.campus));
-      const total = board.campuses.length;
-      if (!list.length) return { value: "–", caption: "Your campuses aren't on the board", detail: board.label };
-      if (list.length === 1) return { value: `#${list[0].rank}`, caption: `${list[0].campus}, of ${total} campuses`, detail: board.label };
-      const listed = list.slice(0, 3).map((c) => `${c.campus} #${c.rank}`).join(", ");
-      if (list.length <= 3) {
-        return { value: list.map((c) => `#${c.rank}`).join(" · "), caption: `Your ${list.length} campuses, of ${total} campuses`, detail: listed };
-      }
-      // Many campuses: how many are in the top half, then the best three.
-      const topHalf = list.filter((c) => c.rank <= Math.floor((total + 1) / 2)).length;
-      return { value: `${topHalf} of ${list.length}`, caption: `Your campuses in the top half, of ${total} campuses`, detail: `Best: ${listed} · + ${list.length - 3} more` };
+      // The board always covers the latest period, like its page; when the filters' dates are different ones, name it.
+      return leaderBoardGlance(board, data.boardAccess, s.start === board.start * 1000 ? s.name : `(${board.label})`);
     },
     trends: () => {
       const m = observationMetrics(s.observations);

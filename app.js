@@ -296,8 +296,11 @@ async function refreshSample(renders = true) {
   // Viewing the sample as one of its made-up people: People lists them from the whole sample;
   // the pages see only that role's data.
   state.data.samplePeopleList = samplePeople(state.data.observations, state.data.settings.roster);
+  const full = { ...state.data };
   narrowForRole(state.data, samplePreview);
-  state.data.ranking = sampleRanking(state.data);
+  // The role's Leader Board access; campus users and coaches rank every campus from the whole sample's counts.
+  state.data.boardAccess = samplePreview ? currentSampleAccess() : undefined;
+  state.data.ranking = sampleRanking(state.data, state.data.boardAccess?.usesLeaderBoardCounts ? (grain, period) => viewedLeaderCounts(full, period) : undefined);
   state.data.hasRankingNumbers = state.data.ranking != null;
   await loadInbox();
   if (renders) render();

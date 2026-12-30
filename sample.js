@@ -3,7 +3,7 @@
 // Profiles), with no sign-in. `sample/sample-data.json` is made by the app's
 // WebSampleExportTests (the app's own sample loader); nothing here needs a sign-in.
 
-import { buckets, routinePeriods, grainNames, startOfDay } from "./metrics.js";
+import { buckets, routinePeriods, grainNames, startOfDay, networkDays, holidayDays, addDays } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { displayName, leaderMatcher } from "./names.js";
 
@@ -57,6 +57,23 @@ function shift(value, days) {
   return value;
 }
 
+/// A goal as the whole observations it takes (22.4 already needs 23), like the app's LeadershipBoard.wholeGoal.
+const wholeGoal = (goal) => Math.ceil(goal - 0.000001);
+
+/// One entry per leader (the app's LeadershipBoard.individuals): someone listed at two campuses is
+/// one person, with both campuses added together against one goal (at most full time).
+function leadersAgainstGoal(leaders, goal, countOf, key) {
+  const people = new Map();
+  for (const leader of leaders) {
+    const person = people.get(key(leader.name)) ?? { campuses: [], total: 0, share: 0 };
+    person.campuses.push(leader.campus);
+    person.total += countOf(leader);
+    person.share = person.share + (leader.timeShare ?? 1);
+    people.set(key(leader.name), person);
+  }
+  return [...people.values()].map(({ campuses, total, share }) => ({ campuses, met: total >= wholeGoal(goal * Math.min(share, 1)) }));
+}
+
 /// The Leader Board's ranks with numbers, worked out like the app's LeadershipRanking.make: the
 /// latest week, month, and PM Routine with scored observations; each campus's leaders' observations
 /// at that campus; ranked per full-time leader or by total; ties share a rank.
@@ -101,17 +118,24 @@ export function sampleRanking(data, remoteCounts = () => null) {
       campus.share += leader.timeShare ?? 1;
       campuses.set(leader.campus, campus);
     }
-    const rows = [...campuses.values()].map((c) => ({ ...c, average: c.share > 0 ? c.total / c.share : 0 }));
+    // The weekly goal scaled to the period's school days, and each leader against their own share of it.
+    const days = Math.max(networkDays(latest.period.start, addDays(latest.period.end, -1), holidayDays(data.settings)), 1);
+    const goal = (data.settings.leaderWeeklyGoal ?? 8) * days / 5;
+    const people = leadersAgainstGoal(leaders, goal, (leader) => counts.get(`${key(leader.name)}|${leader.campus}`) ?? 0, key);
+    const rows = [...campuses.values()].map((c) => {
+      const average = c.share > 0 ? c.total / c.share : 0;
+      return { ...c, average, met: average >= wholeGoal(goal) };
+    });
     const label = grain === "week" ? `Week of ${latest.period.label}` : latest.period.label;
     for (const ranking of ["perLeader", "campusTotal"]) {
       const score = (c) => (ranking === "campusTotal" ? c.total : c.average);
       const sorted = [...rows].sort((a, b) => score(b) - score(a) || a.campus.localeCompare(b.campus));
       boards.push({
         grain: grainNames[grain], ranking, counts: "walkthroughs", label,
-        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000,
+        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000, people,
         campuses: sorted.map((c) => ({
           campus: c.campus, rank: 1 + sorted.filter((o) => score(o) > score(c)).length,
-          total: c.total, leaders: c.leaders, average: c.average,
+          total: c.total, leaders: c.leaders, average: c.average, met: c.met,
         })),
       });
     }
