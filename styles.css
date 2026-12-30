@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --navy: #163e73;
   --blue: #1071b6;
   --blue-text: #0f67a6;
@@ -6,8 +7,11 @@
   --muted: #6e6e73;
   --card: #ffffff;
   --page: #f2f2f7;
+  --sidebar: #ffffff;
   --line: #e5e5ea;
   --chip: #e8e8ed;
+  /* The chosen button of a segmented control. */
+  --raised: #ffffff;
   --selected: #dbe8f6;
   /* What each status color means (the app's SignalColor): up green, down/late/error red,
      below-3 orange (only that), below everyone violet, warning yellow. Text versions read at 4.5:1. */
@@ -39,22 +43,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #f5f5f7;
-    --muted: #a1a1a6;
-    --card: #1c1c1e;
-    --page: #000000;
-    --line: #38383a;
-    --chip: #2c2c2e;
+    /* A very dark blue-gray, lighter the closer something is: page and sidebar, cards, windows and
+       popovers (at the end of this file), then the chosen button of a control. `readableText` in
+       theme.js checks the district's color against these, so change them there too. */
+    --text: #e6e8ec;
+    --muted: #a3a9b5;
+    --card: #1a202b;
+    --page: #10141c;
+    --sidebar: #10141c;
+    --line: #323a48;
+    --chip: #2b3342;
+    --raised: #465062;
     --selected: #1d3550;
     --navy: #8cb8e8;
     --signal-up: #5cbf63;
-    --signal-down: #ff6b6b;
+    --signal-down: #ff8080;
     --signal-below-bar: #f0a030;
     --signal-below-peers: #a197f0;
     --signal-warning: #ffd60a;
     --sample-band: #5c4705;
     --sample-text: #fff0c7;
-    --muted-strong: #b0b0b5;
+    --muted-strong: #b2b8c3;
   }
 }
 
@@ -102,7 +111,7 @@ h3 { font-size: var(--text-card-title); margin: 0 0 8px; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
-.sidebar { background: var(--card); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; }
+.sidebar { background: var(--sidebar); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; }
 .sidebar h1 { padding: 0 12px; }
 /* Who's signed in, under the district (like the app's sidebar). */
 .account-row { display: flex; align-items: center; gap: 8px; padding: 0 12px; margin: 0 0 16px; }
@@ -228,7 +237,7 @@ th { font-weight: 600; color: var(--muted); font-size: var(--text-label); }
 .period-bar .caption { color: var(--navy); font-weight: 600; }
 .segmented { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 2px; }
 .segmented button { background: none; color: var(--text); padding: 4px 12px; border-radius: 4px; font-size: var(--text-label); }
-.segmented button.selected { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); font-weight: 600; }
+.segmented button.selected { background: var(--raised); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); font-weight: 600; }
 
 /* The metric strip (the app's MetricStrip): the headline and the other tiles as equal tiles in one
    card, with thin lines between them. Tiles wrap to more rows on narrow windows; each row fills the
@@ -685,7 +694,7 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
 @media print {
   @page { margin: 12mm; }
   /* Light colors even when the screen is in dark mode. */
-  :root { background: white; --text: #1d1d1f; --muted: #6e6e73; --card: #ffffff; --page: #ffffff; --line: #e5e5ea; --chip: #e8e8ed; --stripe: #f6f6f7; --navy: #163e73; --signal-up: #276b2b; --signal-down: #b42121; --signal-below-bar: #9a5b00; --signal-below-peers: #5a48c8; --muted-strong: #58585d; color: var(--text); }
+  :root { color-scheme: light; background: white; --raised: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --card: #ffffff; --page: #ffffff; --line: #e5e5ea; --chip: #e8e8ed; --stripe: #f6f6f7; --navy: #163e73; --signal-up: #276b2b; --signal-down: #b42121; --signal-below-bar: #9a5b00; --signal-below-peers: #5a48c8; --muted-strong: #58585d; color: var(--text); }
   body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .layout, .layout.sidebar-collapsed { display: block; }
   .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, #saved-views, .filter-bar, .sample-banner, #error,
@@ -922,3 +931,27 @@ table.time-grid th button.link { font: inherit; padding: 0; }
 .method-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .method-text .muted { overflow-wrap: anywhere; }
 .method-list li > button, .method-list li > .muted { flex: none; }
+
+/* Dark mode, last so it wins over the rules above (screen only: paper is always light). */
+@media screen and (prefers-color-scheme: dark) {
+  /* Light text on dark looks heavier than it is, so Macs draw it a little thinner. */
+  body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  /* Windows and popovers sit above the page, so they're lighter than cards, with a faint light
+     edge on top. Inside them, --page is a field or a grouped window's background. */
+  dialog, .popover, .info-text, .account-menu, .floating-note {
+    --page: #1a202b; --card: #252c39; --line: #3c4555; --chip: #343d4d; --raised: #525d70;
+    --stripe: color-mix(in srgb, var(--card) 94%, var(--muted));
+  }
+  dialog :is(.popover, .info-text) { --card: #2e3645; }
+  dialog.welcome, dialog.observation-sheet, .popover, details.info .info-text, .account-menu, .floating-note {
+    border: 1px solid var(--line); border-top-color: rgba(255, 255, 255, 0.2);
+  }
+  dialog.welcome::backdrop, dialog.observation-sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
+  /* The heatmap's blues, lighter as the rating rises (navy disappears on a dark card). */
+  .data-grid td.heat-3 { background-color: rgba(106, 166, 220, 0.25) !important; }
+  .data-grid td.heat-4 { background-color: rgba(74, 154, 216, 0.42) !important; }
+  .data-grid td.heat-5 { background-color: rgba(140, 184, 232, 0.45) !important; }
+  .swatch.heat-3 { background: rgba(106, 166, 220, 0.25); }
+  .swatch.heat-4 { background: rgba(74, 154, 216, 0.42); }
+  .swatch.heat-5 { background: rgba(140, 184, 232, 0.45); }
+}
