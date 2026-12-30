@@ -5,7 +5,7 @@
 // Drafts save to Observation Hub as you go; Submit makes the observation count. Records are
 // written exactly as the app writes them (same row IDs and JSON), so the app reads them too.
 
-import { el } from "./ui.js";
+import { el, showNote, doneNote } from "./ui.js";
 import { observationForms } from "./forms.js";
 import { lookFors } from "./metrics.js";
 import { compareValues } from "./filters.js";
@@ -563,17 +563,22 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     studentNamesHint());
 
   // Actions
+  const teacherName = () => firstLast([record.staffLastName, record.staffFirstName].filter(Boolean).join(", "));
   const submitButton = el("button", { type: "button", onClick: async () => {
     const missing = missingForSubmit(record);
     if (missing.length) { status.textContent = `Before you submit, add ${missing.join(" and ")}.`; return; }
     clearTimeout(saveTimer);
     const previousRecord = record;
+    const submits = isDraft();
     if (isDraft()) record = submitted(record);
     else { const step = writtenStepText(record.entry); if (step) record.nextActionStep = step; else delete record.nextActionStep; }
     submitButton.disabled = true;
     const error = await save();
     submitButton.disabled = false;
     if (error) { record = previousRecord; return; }
+    const name = teacherName();
+    if (submits) doneNote("Observation", name, "submitted");
+    else showNote(name ? `Changes to ${name}'s observation saved` : "Changes to the observation saved", { done: true });
     done(true);
   } }, isDraft() ? "Submit" : "Save Changes");
   const discard = isDraft() ? el("button", { type: "button", className: "secondary destructive", onClick: async () => {
@@ -584,6 +589,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
       const { error } = await supabase.from("observations").update({ deleted_at: new Date().toISOString() }).eq("id", id);
       if (error) { status.textContent = `Couldn't discard it: ${error.message}`; return; }
     }
+    showNote("Draft discarded", { done: true });
     done(true);
   } }, "Discard Draft") : null;
   // A submitted (not released) observation can still be deleted by the observer who entered it.
@@ -595,6 +601,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     const { error } = await supabase.from("observations").update({ deleted_at: now }).eq("id", id);
     if (error) { status.textContent = `Couldn't delete it: ${error.message}`; return; }
     await supabase.from("private_notes").update({ deleted_at: now }).eq("target_kind", "observation").eq("target_id", id).is("deleted_at", null);
+    doneNote("Observation", teacherName(), "deleted");
     done(true);
   } }, "Delete Observation") : null;
   const back = el("button", { type: "button", className: "secondary", onClick: leave }, "‹ Observations");

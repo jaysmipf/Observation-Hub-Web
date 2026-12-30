@@ -5,7 +5,7 @@
 // for one person, give emails, activate, remove roles by hand, and upload a user list (CSV or
 // Excel). Nothing is removed by an upload.
 
-import { el, table, csvField, displayDate } from "./ui.js";
+import { el, table, csvField, displayDate, showNote, doneNote } from "./ui.js";
 import { downloadXLSX } from "./xlsxfile.js";
 import { displayName, firstLast } from "./names.js";
 import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefault, placeOf, sortRoles,
@@ -201,6 +201,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
         if (!confirm(`Activate ${activate.length.toLocaleString()} ${activate.length === 1 ? "person" : "people"}? They can sign in with the email from the export and see what their roles allow.`)) return;
         const { error } = await supabase.rpc("activate_people", { p_district: district.id, p_people: null });
         if (error) { alert(`Couldn't activate them: ${error.message}`); return; }
+        showNote(`${activate.length.toLocaleString()} ${activate.length === 1 ? "person" : "people"} activated`, { done: true });
         await reload();
       } }, "Activate All…")) : null) : null;
 
@@ -297,6 +298,7 @@ function openReview(context) {
     const { error } = await context.supabase.rpc("remove_district_access", { p_district: context.district.id, p_people: [...leaving] });
     if (error) { status.textContent = `Couldn't remove access: ${error.message}`; removeButton.disabled = false; return; }
     close();
+    showNote(`Access removed for ${count}`, { done: true });
     await context.reload();
   } });
   const shown = () => {
@@ -399,6 +401,7 @@ function openCaseload(member, listing, context) {
         const { error } = await context.supabase.rpc("save_caseload", { p_role: listing.first.id, p_teachers: [...chosen] });
         if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
         close();
+        doneNote("Caseload", firstLast(member.name), "saved");
         await context.reload();
       } }, "Save")));
 }
@@ -442,11 +445,13 @@ function openPerson(personID, context) {
   if (!member) return;
   const status = el("p", { className: "muted", role: "status" });
   let close = () => {};
-  const run = async (work) => {
+  /// `note`: shows what worked, once it has.
+  const run = async (work, note) => {
     status.textContent = "Saving…";
     const error = await work();
     if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
     close();
+    note?.();
     await context.reload();
   };
   const active = member.roles.filter((r) => !r.pending);
@@ -468,7 +473,7 @@ function openPerson(personID, context) {
       el("p", { className: "muted" }, `${member.email} · ${usedText(member) ? `Last used ${usedText(member)}` : member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
       personStatus === "activate" ? el("div", {},
         el("p", { className: "muted small" }, "This email came from an export. Nothing opens for them until you activate them."),
-        el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error) },
+        el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error, () => showNote(`${firstLast(member.name)} activated`, { done: true })) },
           `Activate ${displayName(member.name)}`)) : null)
     : el("div", {},
       el("label", { className: "entry-field" }, el("span", {}, "Work Email"), emailInput),
@@ -476,7 +481,8 @@ function openPerson(personID, context) {
       el("button", { type: "button", onClick: () => {
         const email = emailInput.value.trim().toLowerCase();
         if (!isEmail(email)) { status.textContent = "Enter their work email."; return; }
-        run(async () => (await context.supabase.rpc("merge_into_email", { p_person: member.id, p_email: email })).error);
+        run(async () => (await context.supabase.rpc("merge_into_email", { p_person: member.id, p_email: email })).error,
+          () => doneNote("Email", firstLast(member.name), "saved"));
       } }, "Save Email"));
 
   const teacherNames = new Map(knownTeachers(context.data).map((t) => [t.employeeID, t.name]));
@@ -515,7 +521,7 @@ function openPerson(personID, context) {
         if (!confirm(role.pending
           ? `Remove ${displayName(member.name)}'s waiting ${roleTitles[role.role]} role (${place})?`
           : `Remove ${displayName(member.name)}'s ${roleTitles[role.role]} role (${place})? They lose what it gave them.`)) return;
-        run(() => removeRoles(context, listing));
+        run(() => removeRoles(context, listing), () => doneNote(`${roleTitles[role.role]} role`, firstLast(member.name), "removed"));
       } }, "Remove This Role…"));
   };
 
@@ -581,6 +587,7 @@ function openCovers(member, role, context) {
           if (removeError) { status.textContent = `Couldn't save: ${removeError.message}`; return; }
         }
         close();
+        doneNote("Roles", firstLast(member.name), "saved");
         await context.reload();
       } }, "Save")));
 }
@@ -605,6 +612,7 @@ function openSamePerson(member, context) {
           const { error } = await context.supabase.rpc("merge_people", { p_keep: m.id, p_drop: member.id });
           if (error) { status.textContent = `Couldn't merge: ${error.message}`; return; }
           close();
+          showNote(`${firstLast(member.name)} merged with ${firstLast(m.name)}`, { done: true });
           await context.reload();
         },
         hint: "Merges them",
@@ -644,6 +652,7 @@ function openAddEmails(waiting, context) {
         }
         if (failures.length) { status.textContent = `Couldn't save: ${failures.join("; ")}`; return; }
         close();
+        if (typed.length) showNote(`${typed.length.toLocaleString()} ${typed.length === 1 ? "email" : "emails"} saved`, { done: true });
         await context.reload();
       } }, "Save")));
 }
@@ -790,6 +799,8 @@ function openRoleEditor(context, member) {
           hasCaseload ? [...caseload.chosen].sort().map((id) => ({ ...entry, employee_id: id })) : [entry]);
         if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
         close();
+        if (member) doneNote("Role", firstLast(entry.name), "added");
+        else showNote(`${firstLast(entry.name)} added`, { done: true });
         await context.reload();
       } }, "Save")));
 }

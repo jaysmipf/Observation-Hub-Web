@@ -6,10 +6,10 @@
 // makes. New Teachers, TIA, and DOI also mark the list as uploaded (`uploadedLists`, through
 // `save_district_settings`), like the app.
 
-import { el, card, info, table, displayDate } from "./ui.js";
+import { el, card, info, table, displayDate, doneNote } from "./ui.js";
 import { fileRows, campusResolver } from "./userlist.js";
 import { rowID } from "./entryform.js";
-import { displayName } from "./names.js";
+import { displayName, firstLast } from "./names.js";
 import { observationExportsCard, removedCard, uploadHistoryCard, recentlyDeletedCard, activityCard } from "./exportupload.js";
 import { backupCard, deleteDataCard } from "./admintools.js";
 import { cycleSheetCard } from "./cyclesheet.js";
@@ -477,11 +477,13 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
   const options = [...new Set(["Tier 1", "Tier 2", "Tier 3", ...Object.values(data.settings.tierHistory).flat().map((e) => e.tier)])].sort();
   const tierSelect = el("select", { "aria-label": "Tier" }, options.map((t) => el("option", { value: t, selected: t === (current === "None" ? "Tier 1" : current) }, t)));
   const dateInput = el("input", { type: "date", value: isoDay(today), "aria-label": "Effective" });
-  const done = async (work) => {
+  /// `verb`: what the note says happened.
+  const done = async (work, verb) => {
     status.textContent = "Saving…";
     const error = await work();
     if (error) { status.textContent = `Couldn't save: ${error.message ?? error}`; return; }
     close();
+    doneNote(verb === "removed" ? "Tiers" : "Tier", /[a-z]/i.test(name) ? firstLast(name) : "", verb);
     await changed();
   };
   const save = el("button", { type: "button", onClick: () => done(async () => {
@@ -489,14 +491,14 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
     const row = { id: await rowID("tier", district.id, `${id}|${dateInput.value}`), district_id: district.id, employee_id: id,
       effective_on: dateInput.value, tier: tierSelect.value, deleted_at: null };
     return (await supabase.from("teacher_tiers").upsert(row, { onConflict: "district_id,employee_id,effective_on" })).error;
-  }) }, "Save Tier");
+  }, "saved") }, "Save Tier");
   const remove = (day) => supabase.from("teacher_tiers").update({ deleted_at: new Date().toISOString() })
     .eq("district_id", district.id).eq("employee_id", id).eq("effective_on", day);
   const history = sorted.map((e) => {
     const day = isoDay(e.effectiveDate);
     return el("div", { className: "group-row tier-row" }, el("span", {}, e.tier), el("span", { className: "muted" }, `from ${displayDate(e.effectiveDate)}`),
       el("button", { type: "button", className: "link destructive", onClick: () => {
-        if (confirm(`Delete ${e.tier} from ${displayDate(e.effectiveDate)}?`)) done(async () => (await remove(day)).error);
+        if (confirm(`Delete ${e.tier} from ${displayDate(e.effectiveDate)}?`)) done(async () => (await remove(day)).error, "deleted");
       } }, "Delete"));
   });
   dialog.append(
@@ -510,7 +512,7 @@ function tierSheet(id, name, entries, { data, supabase, district, changed }) {
       sorted.length ? el("div", { className: "group" }, history) : null,
       sorted.length ? el("div", { className: "dialog-buttons" }, el("button", { type: "button", className: "secondary destructive", onClick: () => {
         if (confirm(`Remove every tier for ${name}? Their observations show No Tier.`)) {
-          done(async () => (await supabase.from("teacher_tiers").update({ deleted_at: new Date().toISOString() }).eq("district_id", district.id).eq("employee_id", id)).error);
+          done(async () => (await supabase.from("teacher_tiers").update({ deleted_at: new Date().toISOString() }).eq("district_id", district.id).eq("employee_id", id)).error, "removed");
         }
       } }, "Remove This Teacher's Tiers…")) : null),
     status);

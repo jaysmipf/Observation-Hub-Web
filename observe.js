@@ -4,7 +4,7 @@
 // scores, action step, feedback, and (for those the database lets read them) private notes;
 // district admins, and an observer for their own, release it to the teacher here.
 
-import { el, badge, cycleBadge, table, info, displayDate } from "./ui.js";
+import { el, badge, cycleBadge, table, info, displayDate, doneNote } from "./ui.js";
 import { format, lookFors, observationMetrics } from "./metrics.js";
 import { documentState } from "./docstatus.js";
 import { firstLast } from "./names.js";
@@ -349,6 +349,7 @@ function openEvaluation(t) {
         return;
       }
       close();
+      doneNote("Evaluation", firstLast(t.teacher), "released");
       await context.changed();
     } }, "Release to Teacher…");
     body.append(el("div", { className: "dialog-buttons" }, release), status);
@@ -490,6 +491,7 @@ export function openObservation(o) {
       close();
       // With an action step there's a feedback cycle: ask whether the feedback was given.
       if (cyclesOn(context.access()) && (o.actionSteps.length || o.nextActionStep)) await askFeedbackGiven(o);
+      doneNote("Observation", firstLast(o.teacher), "released");
       await context.changed();
     } }, "Release to Teacher…");
     buttons.append(release);
@@ -512,6 +514,7 @@ export function openObservation(o) {
         return;
       }
       close();
+      doneNote("Observation", firstLast(o.teacher), "deleted");
       await context.changed();
     } }, "Delete Observation…");
     buttons.prepend(remove);

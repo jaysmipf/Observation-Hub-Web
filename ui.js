@@ -108,6 +108,29 @@ export function cycleBadge(status) {
   return badge(status, /Delayed$/.test(status) ? "late" : status === "Complete" ? "up" : "neutral");
 }
 
+let noteTimer = null;
+
+/// A short note at the bottom of the window for a few seconds (read aloud by screen readers).
+/// `done`: something worked, with the green checkmark. Errors stay in their window instead.
+export function showNote(text, { done = false } = {}) {
+  const note = document.getElementById("floating-note");
+  if (!note) return;
+  clearTimeout(noteTimer);
+  note.replaceChildren(...(done ? [el("span", { className: "note-check", "aria-hidden": "true" }, "✓")] : []), text);
+  note.classList.add("shown");
+  noteTimer = setTimeout(() => {
+    note.classList.remove("shown");
+    // Let it fade before its words go.
+    noteTimer = setTimeout(() => { note.textContent = ""; }, 300);
+  }, 4000);
+}
+
+/// "Observation for Pat Lee submitted" ("Observation submitted" without a name), like the app's
+/// ActionNotes. `name` as shown, first name first.
+export function doneNote(thing, name, verb) {
+  showNote(name && name !== "Unknown" ? `${thing} for ${name} ${verb}` : `${thing} ${verb}`, { done: true });
+}
+
 /// "Dec 18, 2026": the one way a single date is written on screen (the app's Date.displayDate).
 export function displayDate(date) {
   return date ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";

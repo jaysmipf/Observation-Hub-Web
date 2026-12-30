@@ -5,7 +5,7 @@
 // app writes them (SyncedLookups): IDs as uppercase UUIDs, dates as seconds since 1970, keys left
 // out when empty.
 
-import { el, card, info } from "./ui.js";
+import { el, card, info, showNote } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays, readCycleTiming, schoolDaysLabel } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
@@ -258,6 +258,8 @@ function calendarPane({ data, raw, update, reviewAccess }) {
         reviewAccess();
         return;
       }
+      // Where there's no question, the note says it's set.
+      if (done && !reviewAccess) showNote("New school year started", { done: true });
     }
     startYear.disabled = false;
   } }, "Start a New School Year…");

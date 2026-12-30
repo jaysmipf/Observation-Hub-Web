@@ -1,8 +1,8 @@
 // Observation Hub Admin (super admins): Regional Users and Super Admins, the same whichever
 // district is open (the app's RegionalUsersView and SuperAdminsView). Districts is districts.js.
 
-import { el, info, table } from "./ui.js";
-import { displayName } from "./names.js";
+import { el, info, table, showNote, doneNote } from "./ui.js";
+import { displayName, firstLast } from "./names.js";
 import { applicableSwitches, switchDefault } from "./userlist.js";
 import { selection, everyPage, saveEntries, dialog, switchSelect, isEmail, coverageOf, regionalCoverSelect, applyRegionalCover } from "./people.js";
 
@@ -85,6 +85,7 @@ export function regionalUsersPage({ supabase, rolesChanged = async () => {} }) {
         const { error } = await supabase.from("assignments").delete().eq("id", role.id);
         if (error) { status.textContent = `Couldn't remove it: ${error.message}`; return; }
         close();
+        doneNote(coverageOf(role), firstLast(person.name), "removed");
         await reload();
       } }, `Remove ${coverageOf(role)}…`)));
     const { close } = dialog(displayName(person.name),
@@ -128,6 +129,8 @@ export function regionalUsersPage({ supabase, rolesChanged = async () => {} }) {
       save.disabled = false;
       if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
       close();
+      if (person) doneNote("Role", firstLast(entry.name), "added");
+      else showNote(`${firstLast(entry.name)} added`, { done: true });
       await reload();
     } }, "Save");
     const { close } = dialog(person ? `Add for ${displayName(person.name)}` : "Add Regional User",

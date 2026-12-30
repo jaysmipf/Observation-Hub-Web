@@ -3,7 +3,7 @@
 // Given date, the follow-up (an observation, or just a date), and private notes. The assignee,
 // the observer, and district admins change it; saving writes to Observation Hub.
 
-import { el, displayDate, cycleBadge } from "./ui.js";
+import { el, displayDate, cycleBadge, showNote, doneNote } from "./ui.js";
 import { displayName } from "./names.js";
 import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
 import { firstLast } from "./names.js";
@@ -82,11 +82,13 @@ export async function openCycle(record, { data, changed }) {
   const district = context.district?.();
   const status = el("p", { className: "muted", role: "status" });
 
+  const assigneeNames = new Map();
   // Assigned To: observers and instructional coaches in the district.
   const assigned = el("select", { disabled: !canEdit, "aria-label": "Assigned To" }, el("option", { value: cycle.assignedTo ?? "" }, "Loading…"));
   if (district) {
     context.supabase.rpc("follow_up_people", { p_district: district.id }).then(({ data: people }) => {
       const list = people ?? [];
+      for (const p of list) assigneeNames.set(p.person_id, p.name);
       assigned.replaceChildren(
         ...(cycle.assignedTo ? [] : [el("option", { value: "", selected: true }, "Unassigned")]),
         ...list.map((p) => el("option", { value: p.person_id, selected: sameID(p.person_id, cycle.assignedTo) },
@@ -191,6 +193,11 @@ export async function openCycle(record, { data, changed }) {
       if (noteError) { status.textContent = `Couldn't save the note: ${noteError.message}`; return; }
     }
     close();
+    // What changed most: complete now, a new assignee, or just saved (the app's ActionNotes.cycle).
+    const name = firstLast(record.teacher);
+    if (changes.feedback_on && changes.follow_up_on && !(cycle.feedbackOn && cycle.followUpOn)) doneNote("Feedback cycle", name, "complete");
+    else if (changes.assigned_to) showNote(sameID(changes.assigned_to, me) ? "Follow-up assigned to you" : `Follow-up assigned to ${firstLast(assigneeNames.get(changes.assigned_to) ?? "") || "someone new"}`, { done: true });
+    else doneNote("Feedback cycle", name, "saved");
     await changed();
   }
 }

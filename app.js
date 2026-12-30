@@ -5,7 +5,7 @@
 import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
 import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
-import { el, clearCharts, displayDate, prepareForPrint, restoreAfterPrint } from "./ui.js";
+import { el, clearCharts, displayDate, prepareForPrint, restoreAfterPrint, showNote } from "./ui.js";
 import { addCardActions } from "./exports.js";
 import { setDistrictColors } from "./theme.js";
 import { trendsPage } from "./trends.js";
@@ -418,20 +418,6 @@ function stopViewing(redraw = true) {
   rebuild(lastCache);
   openPage("people");
   loadInbox(() => renderSidebar());
-}
-
-/// A short note at the bottom of the window for a few seconds (read aloud by screen readers).
-let noteTimer = null;
-function showNote(text) {
-  const note = $("floating-note");
-  clearTimeout(noteTimer);
-  note.textContent = text;
-  note.classList.add("shown");
-  noteTimer = setTimeout(() => {
-    note.classList.remove("shown");
-    // Let it fade before its words go.
-    noteTimer = setTimeout(() => { note.textContent = ""; }, 300);
-  }, 4000);
 }
 
 function replaceView(view) {
