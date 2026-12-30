@@ -878,6 +878,13 @@ table.time-grid td.total { color: var(--text); font-weight: 700; }
 table.time-grid tr.grid-total th { color: var(--text); font-weight: 700; }
 table.time-grid th button.link { font: inherit; padding: 0; }
 
+/* A short note at the bottom of the window (the app's FloatingPill), gone after a few seconds. */
+.floating-note { position: fixed; left: 50%; bottom: 16px; z-index: 50; transform: translate(-50%, 8px); width: max-content; max-width: calc(100vw - 32px); padding: 12px 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / 15%); opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; }
+.floating-note.shown { opacity: 1; transform: translate(-50%, 0); }
+.floating-note:empty { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .floating-note { transition: none; } }
+@media print { .floating-note { display: none; } }
+
 /* Viewing the sample as a role: the banner, and People's list. */
 .preview-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--blue); }
 .sample-people li { grid-template-columns: 1fr auto; }

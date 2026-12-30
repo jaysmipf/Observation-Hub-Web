@@ -118,7 +118,10 @@ function rebuild(cache) {
 }
 
 function chooseDistrict(choice) {
-  if (viewing) stopViewing(false);
+  if (viewing) {
+    showNote(`Stopped viewing as ${firstLast(viewing.name)}`);
+    stopViewing(false);
+  }
   storage.setItem(districtKey, choice);
   filters.selections = {};
   save();
@@ -415,6 +418,20 @@ function stopViewing(redraw = true) {
   loadInbox(() => renderSidebar());
 }
 
+/// A short note at the bottom of the window for a few seconds (read aloud by screen readers).
+let noteTimer = null;
+function showNote(text) {
+  const note = $("floating-note");
+  clearTimeout(noteTimer);
+  note.textContent = text;
+  note.classList.add("shown");
+  noteTimer = setTimeout(() => {
+    note.classList.remove("shown");
+    // Let it fade before its words go.
+    noteTimer = setTimeout(() => { note.textContent = ""; }, 300);
+  }, 4000);
+}
+
 function replaceView(view) {
   for (const key of Object.keys(state.view)) delete state.view[key];
   Object.assign(state.view, view);
@@ -491,7 +508,10 @@ async function refreshSupabase() {
   // No longer an admin here: viewing as someone ends.
   if (viewing) {
     const district = shownDistrict();
-    if (!district || !roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin) stopViewing();
+    if (!district || !roleAccess(roleAssignments, district.tea_number, district.esc_region).isAdmin) {
+      showNote(`Stopped viewing as ${firstLast(viewing.name)}`);
+      stopViewing();
+    }
   }
   try {
     const cache = await loadRemoteCache(supabase, cacheKey, (done, total) => {
