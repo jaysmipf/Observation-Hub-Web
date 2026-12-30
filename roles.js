@@ -20,6 +20,8 @@ export function roleAccess(assignments, teaNumber, region) {
   const seesObserverProfiles = seesWholeDistrict || here.some((a) => ["campus_user", "instructional_coach"].includes(a.role)
     && (a.all_observer_profiles ?? observerProfilesByDefault.has(a.role)));
   const hasRole = isSuper || here.length > 0;
+  // Visits classrooms here, or runs a campus or the district: opens This Week. Not teachers or regional users.
+  const plansVisits = isAdmin || has("district_user") || seesCampuses || isObserver;
   // The employee IDs of the teacher roles here: whose observations are the person's own.
   const teacherEmployeeIDs = [...new Set(here.filter((a) => a.role === "teacher" && a.employee_id).map((a) => a.employee_id))];
   // A regional user without Teacher Data, and nothing more: observations without teachers, for totals.
@@ -42,7 +44,7 @@ export function roleAccess(assignments, teaNumber, region) {
     && allows(a, "leader_board")
     && (a.leader_board_numbers ?? leaderBoardNumbersByDefault.has(a.role)));
   const ownCampuses = [...new Set(here.filter((a) => ["campus_user", "instructional_coach"].includes(a.role) && a.campuses?.name).map((a) => a.campuses.name))];
-  return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole,
+  return finish({ isSuperAdmin: isSuper, isAdmin, seesWholeDistrict, seesCampuses, isObserver, seesObserverProfiles, hasRole, plansVisits,
     teacherEmployeeIDs, seesTotalsOnly, seesLeaderBoardNumbers, ownCampuses,
     caseloadTeacherIDs, seesOnlyCaseload, fullCampuses, coversEveryCampus,
     seesLeaderBoard: isAdmin || campusReaders.some((a) => allows(a, "leader_board")), seesTeacherGrowth: opens("teacher_growth"), seesObserverCalibration: opens("observer_calibration") });
@@ -84,7 +86,7 @@ export function combinedAccess(accesses) {
   const any = (key) => accesses.some((access) => access[key]);
   const every = (key) => accesses.length > 0 && accesses.every((access) => access[key]);
   const result = { isSuperAdmin: any("isSuperAdmin"), isAdmin: any("isAdmin"), seesWholeDistrict: any("seesWholeDistrict"), seesCampuses: any("seesCampuses"),
-    isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole"),
+    isObserver: any("isObserver"), seesObserverProfiles: any("seesObserverProfiles"), hasRole: any("hasRole"), plansVisits: any("plansVisits"),
     seesTotalsOnly: every("seesTotalsOnly"), seesLeaderBoardNumbers: every("seesLeaderBoardNumbers"),
     seesLeaderBoard: any("seesLeaderBoard"), seesTeacherGrowth: any("seesTeacherGrowth"), seesObserverCalibration: any("seesObserverCalibration") };
   result.teacherEmployeeIDs = [...new Set(accesses.flatMap((access) => access.teacherEmployeeIDs ?? []))];
@@ -116,8 +118,8 @@ export function pageAllowed(key, access) {
   // users without teacher data see totals only.
   if (key === "myObservations" || key === "evaluations") return access.hasRole && !access.seesTotalsOnly;
   if (key === "inbox") return access.hasRole;
-  // Observers, coaches, campus and district users, and admins: not teachers or regional totals.
-  if (key === "thisWeek") return access.hasRole && !access.isTeacherOnly && !access.seesTotalsOnly;
+  // Observers, coaches, campus and district users, and admins: not teachers or regional users.
+  if (key === "thisWeek") return access.hasRole && access.plansVisits;
   // District admins and super admins manage the district's people.
   if (key === "people") return access.isAdmin;
   if (key === "districtSettings") return access.isAdmin;

@@ -103,7 +103,7 @@ export function viewRules(person) {
       if (r.role === "district_user") return true;
       if (!["observer", "campus_user", "instructional_coach"].includes(r.role)) return false;
       if (r.employee_id) return r.employee_id === id;
-      return r.campuses?.name ? r.campuses.name === campus : r.role === "observer" && !r.campus_id;
+      return r.campuses?.name ? r.campuses.name === campus : !r.campus_id; // Neither a teacher nor a campus: everyone.
     }),
   };
 }

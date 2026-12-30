@@ -54,8 +54,8 @@ const articles = [
   {
     title: "This Week and Visit Targets",
     body: [
-      "**This Week** (under Observe) shows what to do next: teachers due a visit, your open follow-ups, your drafts, and your observations waiting to be released. Teachers don't have this page.",
-      "**Visits Due** lists every teacher at the campuses your roles cover (the whole district for district admins and users, or the teachers in your caseload) who is **Overdue** or **Due This Week**, most overdue first. Check **Show On Schedule** to see everyone, or pick one campus. Observers can click a teacher to start an observation of them.",
+      "**This Week** (under Observe) shows what to do next: teachers due a visit, your open follow-ups, your drafts, and your observations waiting to be released. Teachers and regional users don't have this page.",
+      "**Visits Due** lists every teacher at the campuses your roles cover (the whole district for district admins and users and anyone covering every campus, or the teachers in your caseload) who is **Overdue** or **Due This Week**, most overdue first. Check **Show On Schedule** to see everyone, or pick one campus. Observers can click a teacher to start an observation of them.",
       "District admins set how often teachers should be observed under **Data Imports › Visit Targets**: every 1 to 12 weeks for each tier, for New Teachers, and for Teachers Without a Tier. When more than one applies (a new teacher in Tier 1), the most frequent wins. Any observation or T-TESS evaluation, by anyone, counts as a visit; drafts don't.",
       "A teacher is due that many weeks after their last visit, counted in school days (5 a week), so holidays and breaks push it back. A teacher not visited yet this school year is due that long after the First Day of School. Teachers never see their targets, and nobody sees their own row. Observers and coaches get the list from Observation Hub, which tells them only who's due and when, never a tier.",
     ],

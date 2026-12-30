@@ -1118,7 +1118,7 @@ if (typeof matchMedia === "function") {
 }
 
 /// The sample: everything open, as one of its observers.
-const sampleAccess = { isAdmin: true, seesWholeDistrict: true, seesCampuses: true, isObserver: true, seesObserverProfiles: true, hasRole: true,
+const sampleAccess = { isAdmin: true, seesWholeDistrict: true, seesCampuses: true, isObserver: true, seesObserverProfiles: true, hasRole: true, plansVisits: true,
   teacherEmployeeIDs: [], isTeacher: false, isTeacherOnly: false };
 
 /// The sample's access, or the made-up person's it's viewed as, with the setup being tried.
