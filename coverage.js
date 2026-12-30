@@ -176,7 +176,7 @@ export function coveragePage({ data, view, setView, access = null }) {
       }).sort((a, b) => b.sort.at(-1) - a.sort.at(-1)))
       : el("p", { className: "muted" }, `Every teacher has been ${verb} in this window.`)));
 
-  // Day and Time in the window (begin times): every day of the week by hour.
+  // Day and Time in the window (begin times): each day of the week with any, by hour.
   const timed = visits.filter((v) => inWindow(v.date));
   if (timed.some((v) => startHour(v) != null)) {
     page.append(el("section", { className: "card" },

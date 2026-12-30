@@ -1,5 +1,5 @@
 // When observations happen, from their begin times (the app's TimeOfDay and TimeOfDayGrid):
-// counts by hour, and the Day and Time grid: every day of the week by hour, shaded by how many
+// counts by hour, and the Day and Time grid: each day of the week with anything on it by hour, shaded by how many
 // began then with each count written in it, a No Time column for those without a begin time, and
 // totals for each day and hour. Without any begin times it's one shaded column of days.
 
@@ -47,12 +47,14 @@ export function timeGrid(moments) {
   const counts = weekdays.map((_, day) => hours.map((h) => cells.get(`${day}|${h}`) ?? 0));
   const dayTotals = weekdays.map((_, day) => counts[day].reduce((a, b) => a + b, 0) + noTime[day]);
   const hourTotals = hours.map((_, i) => counts.reduce((sum, row) => sum + row[i], 0));
-  return { hours, counts, noTime, dayTotals, hourTotals, total: dayTotals.reduce((a, b) => a + b, 0) };
+  // The days the grid shows: only those with something on them.
+  const days = weekdays.map((_, day) => day).filter((day) => dayTotals[day] > 0);
+  return { hours, days, counts, noTime, dayTotals, hourTotals, total: dayTotals.reduce((a, b) => a + b, 0) };
 }
 
 /// The card's info text, the same on every page (the app's TimeOfDayGrid.explanation).
 export const dayTimeExplanation = (noun, began = "began", scope = "in these dates") =>
-  `How many ${noun} ${began} in each hour of each day of the week ${scope}, darker for more, with totals for each day and hour. No Time counts those without a begin time. Without any begin times, it shows each day's count.`;
+  `How many ${noun} ${began} in each hour of each day of the week ${scope}, darker for more, with totals for each day and hour. Days with none are left out. No Time counts those without a begin time. Without any begin times, it shows each day's count.`;
 
 /// The grid as a table: days down the side, hours across, darker for more. `onSelectDay` makes
 /// each day's name a button (Day of Week filter).
@@ -73,7 +75,8 @@ export function dayTimeGrid(moments, noun = "observations", onSelectDay = null) 
   const head = [el("th", {}, ""), ...grid.hours.map((h) => el("th", { scope: "col" }, hourLabel(h)))];
   if (hasTimes) { if (showsNoTime) head.push(el("th", { scope: "col" }, "No Time")); head.push(el("th", { scope: "col" }, "Total")); }
   else head.push(el("th", { scope: "col" }, noun[0].toUpperCase() + noun.slice(1)));
-  const rows = weekdays.map((day, d) => {
+  const rows = grid.days.map((d) => {
+    const day = weekdays[d];
     const label = onSelectDay
       ? el("button", { type: "button", className: "link", title: `Filter to ${day}`, onclick: () => onSelectDay(day) }, day)
       : day;

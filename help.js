@@ -124,7 +124,7 @@ const articles = [
   {
     title: "Coverage and the Leader Board",
     body: [
-      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited. With a Teacher Roster it counts everyone on it you can see (a campus user's own campuses). **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour.",
+      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited. With a Teacher Roster it counts everyone on it you can see (a campus user's own campuses). **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour. Days with none are left out.",
       "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal. A leader linked to a person counts every observation they own, however an export spells their name. Its **At a Glance** card counts the leaders at their goal: the whole district's for admins and district users, or your own campuses' (with their ranks) for campus users and coaches. People who see ranks only get the number of campuses ranked and the top one. The card covers the latest week, month, or PM Routine, even when the filters have other dates.",
     ],
   },
