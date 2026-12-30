@@ -105,10 +105,10 @@ function contrast(a, b) {
 }
 
 /// A color for text: the district's color, darkened (or, in dark mode, lightened) just enough to read
-/// at 4.5:1 on every background it sits on (the page, cards, windows, and the light-blue highlighted
-/// areas: the values in styles.css).
+/// at 4.5:1 on every background it sits on (the page, cards, windows, and the
+/// highlighted areas: the values in styles.css).
 export function readableText(rgb, dark = isDark(), extraBackgrounds = []) {
-  const backgrounds = [...(dark ? [0x10141c, 0x1a202b, 0x252c39, 0x2e3645, 0x1d3550] : [0xffffff, 0xf2f2f7, 0xdbe8f6]), ...extraBackgrounds];
+  const backgrounds = [...(dark ? [0x131416, 0x1e1f22, 0x292b2f, 0x33353a, tint(lighten(currentPreset().accent, 0.25), 0.26, 0x1e1f22)] : [0xffffff, 0xf2f2f7, 0xdbe8f6]), ...extraBackgrounds];
   let color = rgb;
   for (let step = 0; step < 40 && backgrounds.some((bg) => contrast(color, bg) < 4.5); step += 1) {
     color = dark ? lighten(color, 0.08) : darken(color, 0.08);
@@ -126,7 +126,7 @@ function darken(rgb, amount) {
 export const readableHex = (rgb, extraBackgrounds = []) => hex(readableText(rgb, isDark(), extraBackgrounds));
 
 /// The color seen when `rgb` is laid over `background` (default: white, or the dark page) at `alpha`.
-export function tint(rgb, alpha, background = isDark() ? 0x10141c : 0xffffff) {
+export function tint(rgb, alpha, background = isDark() ? 0x131416 : 0xffffff) {
   let result = 0;
   for (const shift of [16, 8, 0]) {
     const base = (background >> shift) & 0xff;

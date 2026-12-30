@@ -43,18 +43,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* A very dark blue-gray, lighter the closer something is: page and sidebar, cards, windows and
+    /* A nearly neutral dark gray (districts pick their own colors), lighter the closer something is: page and sidebar, cards, windows and
        popovers (at the end of this file), then the chosen button of a control. `readableText` in
        theme.js checks the district's color against these, so change them there too. */
-    --text: #e6e8ec;
-    --muted: #a3a9b5;
-    --card: #1a202b;
-    --page: #10141c;
-    --sidebar: #10141c;
-    --line: #323a48;
-    --chip: #2b3342;
-    --raised: #465062;
-    --selected: #1d3550;
+    --text: #e8e8ea;
+    --muted: #a8a9ae;
+    --card: #1e1f22;
+    --page: #131416;
+    --sidebar: #131416;
+    --line: #37393e;
+    --chip: #2f3135;
+    --raised: #4c4f55;
+    /* The highlighted page, filter, or row: the district's color over a card. */
+    --selected: color-mix(in srgb, var(--blue) 26%, #1e1f22);
     --navy: #8cb8e8;
     --signal-up: #5cbf63;
     --signal-down: #ff8080;
@@ -63,7 +64,7 @@
     --signal-warning: #ffd60a;
     --sample-band: #5c4705;
     --sample-text: #fff0c7;
-    --muted-strong: #b2b8c3;
+    --muted-strong: #b7b8bd;
   }
 }
 
@@ -939,14 +940,16 @@ table.time-grid th button.link { font: inherit; padding: 0; }
   /* Windows and popovers sit above the page, so they're lighter than cards, with a faint light
      edge on top. Inside them, --page is a field or a grouped window's background. */
   dialog, .popover, .info-text, .account-menu, .floating-note {
-    --page: #1a202b; --card: #252c39; --line: #3c4555; --chip: #343d4d; --raised: #525d70;
+    --page: #1e1f22; --card: #292b2f; --line: #42444a; --chip: #383a3f; --raised: #575a61;
     --stripe: color-mix(in srgb, var(--card) 94%, var(--muted));
   }
-  dialog :is(.popover, .info-text) { --card: #2e3645; }
+  dialog :is(.popover, .info-text) { --card: #33353a; }
   dialog.welcome, dialog.observation-sheet, .popover, details.info .info-text, .account-menu, .floating-note {
     border: 1px solid var(--line); border-top-color: rgba(255, 255, 255, 0.2);
   }
   dialog.welcome::backdrop, dialog.observation-sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
+  /* The district's heading color doesn't always read on its own highlight. */
+  .chip.active { color: var(--text); }
   /* The heatmap's blues, lighter as the rating rises (navy disappears on a dark card). */
   .data-grid td.heat-3 { background-color: rgba(106, 166, 220, 0.25) !important; }
   .data-grid td.heat-4 { background-color: rgba(74, 154, 216, 0.42) !important; }
