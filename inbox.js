@@ -102,7 +102,7 @@ export function inboxPage({ data, rerender, header = null, openPage = null }) {
           el("span", { className: "muted inbox-body" }, m.body)),
         el("span", { className: "visually-hidden" }, m.read_at ? "" : "Unread")),
       el("span", { className: "inbox-actions" },
-        actionButton(m.read_at ? "Mark as Unread" : "Mark as Read", m.read_at ? "mail" : "mail-open", m, async () => { await setRead(m, !m.read_at); rerender(); }),
+        actionButton(m.read_at ? "Mark as Unread" : "Mark as Read", m.read_at ? "mail-badge" : "mail-open", m, async () => { await setRead(m, !m.read_at); rerender(); }),
         actionButton("Remove", "trash-2", m, async () => { await remove(m); rerender(); }, " destructive")));
   }))));
   return page;
