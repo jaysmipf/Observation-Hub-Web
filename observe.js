@@ -13,6 +13,7 @@ import { applyFilters } from "./filters.js";
 import { holidayDays } from "./metrics.js";
 import { cycleRecord, cycleStatus, assigneeName, personLabel } from "./cycles.js";
 import { storage } from "./storage.js";
+import { sameID } from "./helpers.js";
 
 /// The observation open in the form (a new one, or the observer's draft or submitted one).
 let editing = null;
@@ -37,7 +38,6 @@ export function observationContext() {
 }
 
 const formTitles = { "Content Agnostic": "Content Agnostic", Math: "Math", Comprehension: "RLA: Comprehension", "Foundational Skills": "RLA: K-3 Foundational Skills" };
-const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 const day = (date) => (date ? displayDate(date) : "");
 const fromSeconds = (seconds) => (seconds == null ? null : new Date(seconds * 1000));
 

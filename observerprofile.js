@@ -14,8 +14,8 @@ import { documentState } from "./docstatus.js";
 import { followThroughRows, cycleRecord } from "./cycles.js";
 import { hasEnough, scoreCounts, lookForBars, ttessSection, lowerFirst } from "./campusprofile.js";
 import { timeOfDayGrid, dayTimeExplanation } from "./timeofday.js";
+import { sameText as same } from "./helpers.js";
 
-const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 /// Whether this person can open the page, and which observer it's locked to (My Profile).
 export function observerAccess(data) {

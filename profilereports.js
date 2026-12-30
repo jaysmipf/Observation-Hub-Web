@@ -8,6 +8,7 @@ import { filters, applyFilters, dateChoices, compareValues } from "./filters.js"
 import { filteredTTESS } from "./ttess.js";
 import { routinePeriods } from "./metrics.js";
 import { observerAccess } from "./observerprofile.js";
+import { sameText as same } from "./helpers.js";
 
 /// The three kinds, by the profile page each one prints.
 export const profileKinds = [
@@ -21,7 +22,6 @@ export const profileKinds = [
 
 export const countText = (kind, count) => `${count.toLocaleString()} ${kind.nouns[count === 1 ? 0 : 1]}`;
 
-const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 /// Runs `body` with the date filter set to `range`, then puts the person's own dates back
 /// (never saved: the export's dates leave the pages' alone).

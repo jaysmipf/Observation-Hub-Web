@@ -11,6 +11,7 @@ import {
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { periodBar } from "./trends.js";
+import { mean } from "./helpers.js";
 
 // MARK: Dimensions and domains
 
@@ -83,10 +84,6 @@ export function ttessMetrics(evaluations) {
     domainAverages,
     dimensionsPerEvaluation: count ? all.length / count : null,
   };
-}
-
-function mean(values) {
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 
 const proficientHelp = "% Proficient or Above: the share of T-TESS evaluations whose average rating across the dimensions rated is 3 (Proficient) or higher, like High Quality for observations.";

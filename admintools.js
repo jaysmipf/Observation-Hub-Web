@@ -9,9 +9,9 @@
 
 import { el, info } from "./ui.js";
 import { uploadsCycles } from "./remote.js";
+import { plural } from "./helpers.js";
 
 const pageSize = 1000;
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 /// Every current (not deleted) row of a table for the district, a page at a time.
 async function currentRows(supabase, table, columns, districtID, filter = (q) => q) {

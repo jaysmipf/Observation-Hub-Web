@@ -6,8 +6,8 @@
 import { hasNoScores } from "./data.js";
 import { tierFor, gradeBand, routinePeriods, newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups } from "./metrics.js";
 import { storage } from "./storage.js";
+import { weekdayNames, isoDay } from "./helpers.js";
 
-const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /// "Viewed on …" → Viewed, "Viewable on …" → Released, Not Viewed, "Not Viewable" → Not Released.
 export function documentStatusName(item) {
@@ -221,8 +221,6 @@ export function summary(settings) {
   if (filters.hiddenCampuses.length) parts.push(`${filters.hiddenCampuses.length} ${filters.hiddenCampuses.length === 1 ? "campus" : "campuses"} hidden`);
   return parts.join(" · ");
 }
-
-const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 /// Clicking a period on a chart sets the dates to that period; clicking it again clears them
 /// (DashboardModel.toggleRange in the app).

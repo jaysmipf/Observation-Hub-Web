@@ -21,18 +21,6 @@ export const supabase = createClient(config.supabaseURL, config.supabasePublisha
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
-export const roleTitles = {
-  super_admin: "Super Admin",
-  regional_user: "Regional User",
-  district_admin: "District Admin",
-  district_user: "District User",
-  campus_user: "Campus User",
-  observer: "Observer",
-  instructional_coach: "Instructional Coach",
-  teacher: "Teacher",
-};
-const roleOrder = Object.keys(roleTitles);
-
 let pendingEmail = "";
 let stopIdle = null;
 /// app.js's handlers: called with { session, name, personID, assignments } once signed in, and at sign-out.

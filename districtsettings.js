@@ -16,6 +16,7 @@ import { setupControls, setupExplanation } from "./districts.js";
 import { campusDirectory } from "./campusdirectory.js";
 import { guideSteps, guidePhases, aliases } from "./guides.js";
 import { normalize, categoryFor } from "./actionsteps.js";
+import { byName } from "./helpers.js";
 
 const panes = [
   { key: "district", title: "Name and Colors" },
@@ -35,7 +36,6 @@ const fromSeconds = (value) => (value == null ? null : new Date(value * 1000));
 const fromInput = (text) => { if (!text) return null; const [y, m, d] = text.split("-").map(Number); return new Date(y, m - 1, d); };
 const toInput = (date) => (date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : "");
 const shortDay = (date) => date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /// A labeled control row, like a row in the app's grouped settings.
 function row(label, control, note = null) {

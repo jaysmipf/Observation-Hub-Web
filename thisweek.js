@@ -12,10 +12,10 @@ import { observationContext, startObservationOf } from "./observe.js";
 import { cycleRecord, cycleStatus } from "./cycles.js";
 import { actionRequiredCard, isMine } from "./cycledetail.js";
 import { storage } from "./storage.js";
+import { sameID } from "./helpers.js";
 
 const campusKey = "observationHubThisWeekCampus";
 const onScheduleKey = "observationHubThisWeekOnSchedule";
-const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 
 // MARK: The rules (VisitTargets and VisitSchedule in the app)
 

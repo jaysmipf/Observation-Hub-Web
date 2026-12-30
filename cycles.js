@@ -9,6 +9,7 @@ import { filters, dateBounds, toggleValue, compareValues } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
 import { observationContext } from "./observe.js";
 import { actionRequiredCard, openCycle, openUploadedCycle } from "./cycledetail.js";
+import { weekdayNames, median } from "./helpers.js";
 
 /// Someone's name by their person ID, or "Name Not Available" when this browser doesn't have it.
 /// The sample's people are its observers.
@@ -132,16 +133,8 @@ function gradeName(grade) {
   return trimmed;
 }
 
-function median(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 const notSet = "Not Set";
 
-const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const monthOf = (date) => (date ? date.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : notSet);
 
 /// This page's own filters, like the app's Feedback Cycles filters (CoachingDimension): each

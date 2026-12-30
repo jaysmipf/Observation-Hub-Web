@@ -20,9 +20,9 @@ import { uploadsCycles } from "./remote.js";
 import {
   similarity, missingInformation, uncertainTeachers, teachersByCampus, suggestedTeacher, unmatchedObservers, districtObservers, suggestedObserver, rematchCycles,
 } from "./cyclesheet.js";
+import { byName } from "./helpers.js";
 
 const bands = ["Elementary School", "Intermediate School", "Middle School", "Junior High School", "High School", "Other"];
-const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 const guideKeys = new Map(guideSteps.map(([name, category]) => [normalize(name), { name, category }]));
 const dateText = (seconds) => (seconds ? displayDate(new Date(seconds * 1000)) : "No date");
 

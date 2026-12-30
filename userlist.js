@@ -4,6 +4,8 @@
 // IDs, the switches, and an optional District ID that must be this district's. One row per
 // person per role. Uploads add and update only; nobody's roles are removed.
 
+import { lettersAndDigits as normalized } from "./helpers.js";
+
 export const roleTitles = {
   super_admin: "Super Admin", regional_user: "Regional User", district_admin: "District Admin", district_user: "District User",
   campus_user: "Campus User", observer: "Observer", instructional_coach: "Instructional Coach", teacher: "Teacher",
@@ -170,7 +172,6 @@ export async function fileRows(file) {
 
 // MARK: Comparing with the district
 
-const normalized = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const fields = {
   name: ["name", "fullname", "lastfirst", "person"], lastName: ["lastname", "last"], firstName: ["firstname", "first"],
   email: ["email", "emailaddress", "workemail", "emails"], role: ["role", "roles"],

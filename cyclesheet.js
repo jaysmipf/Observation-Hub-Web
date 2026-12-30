@@ -12,10 +12,9 @@ import { parseDate } from "./teacherfiles.js";
 import { displayName } from "./names.js";
 import { clean, campusMatcher, sha256Hex } from "./exportreader.js";
 import { headingKey, shortLabel, campusColumn } from "./columnmapping.js";
+import { plural, byName, splitLastFirst, splitFirstLast, isoDayFromSeconds } from "./helpers.js";
 
 const batchSize = 500;
-const pad = (n) => String(n).padStart(2, "0");
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const text = (value) => String(value ?? "");
 const isBlank = (value) => !text(value).trim();
 
@@ -114,16 +113,6 @@ function missingChoices(mapping) {
 
 // MARK: Reading the sheet
 
-const splitLastFirst = (name) => {
-  const at = name.indexOf(",");
-  return at < 0 ? [name, ""] : [name.slice(0, at).trim(), name.slice(at + 1).trim()];
-};
-const splitFirstLast = (name) => {
-  const trimmed = name.trim();
-  const at = trimmed.lastIndexOf(" ");
-  return at < 0 ? [trimmed, ""] : [trimmed.slice(at + 1), trimmed.slice(0, at)];
-};
-
 /// The sheet's records in the app's CoachingRecord JSON (without IDs), and how many dates couldn't
 /// be read (MappedFileReader.feedbackCycles).
 export function readSheet(rows, mapping, districtName = "") {
@@ -181,11 +170,7 @@ export function matchCampuses(records, campus) {
 // MARK: Who and which (the app's CycleSheet)
 
 const normalized = (value) => text(value).normalize("NFC").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
-const day = (seconds) => {
-  if (seconds == null) return "";
-  const date = new Date(seconds * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
+const day = (seconds) => isoDayFromSeconds(seconds) ?? "";
 
 /// Each row's steady ID, from what doesn't change as its cycle moves along.
 export async function externalIDs(records, hash = sha256Hex) {
@@ -255,7 +240,6 @@ export async function sheetRows(records, { district, data, campuses }) {
 
 // MARK: Data Quality (the app's DataQualityView, FeedbackTeacherMatching, FeedbackObserverMatching)
 
-const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /// Each record missing a needed field: "Lee, Pat · Sample HS · Oct 2, 2026 — Missing action step".
 export function missingInformation(records, settings) {

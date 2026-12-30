@@ -7,10 +7,10 @@ import { applyFilters } from "./filters.js";
 import { filteredTTESS, rating, dimensionList, ratingNames, proficientShare, ttessMetrics } from "./ttess.js";
 import { firstLast } from "./names.js";
 import { storage } from "./storage.js";
+import { byName } from "./helpers.js";
 
 const signed = (value) => (value == null ? "–" : signedNumber(value));
 const percent = format.percent;
-const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /// A choice kept in this browser (the app keeps these per device too).
 function stored(key, fallback) {

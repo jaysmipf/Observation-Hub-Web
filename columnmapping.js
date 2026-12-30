@@ -13,6 +13,7 @@ import { displayName, firstLast } from "./names.js";
 import {
   lookForFromHeader, scoreFromCell, scoreJSON, stepFromHeader, recognizeStep, formFrom, clean, isSelected, sha256Hex,
 } from "./exportreader.js";
+import { splitLastFirst, splitFirstLast } from "./helpers.js";
 
 export const processPrefix = "Matched Columns: ";
 export const isMappedProcess = (processName) => String(processName ?? "").startsWith(processPrefix);
@@ -145,16 +146,6 @@ export function guessMapping(headers, fileName = "") {
 }
 
 // MARK: Reading a file
-
-const splitLastFirst = (name) => {
-  const comma = name.indexOf(",");
-  return comma >= 0 ? [name.slice(0, comma).trim(), name.slice(comma + 1).trim()] : [name, ""];
-};
-const splitFirstLast = (name) => {
-  const trimmed = name.trim();
-  const space = trimmed.lastIndexOf(" ");
-  return space < 0 ? [trimmed, ""] : [trimmed.slice(space + 1), trimmed.slice(0, space)];
-};
 
 const ordinalGrades = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
 /// GradeName.eduphoria: "9", "9th", "Grade 9" → "Ninth"; K and Pre-K; anything else as written.

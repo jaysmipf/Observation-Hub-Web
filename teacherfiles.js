@@ -15,11 +15,9 @@ import { backupCard, deleteDataCard } from "./admintools.js";
 import { cycleSheetCard } from "./cyclesheet.js";
 import { uploadsCycles } from "./remote.js";
 import { weekLabel } from "./thisweek.js";
+import { isoDay, lettersAndDigits as norm } from "./helpers.js";
 
-const norm = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const letter = (index) => String.fromCharCode(65 + (index % 26)) + (index >= 26 ? String(Math.floor(index / 26)) : "");
-const pad = (n) => String(n).padStart(2, "0");
-const isoDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 // MARK: Reading the cells
 

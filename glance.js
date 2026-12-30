@@ -11,6 +11,7 @@ import { cycleRecord, cycleStatus, filteredRecords } from "./cycles.js";
 import { periodBar } from "./trends.js";
 import { leaderBoardGlance } from "./leaderboard.js";
 import { weeklyGoalCard } from "./settings.js";
+import { median } from "./helpers.js";
 
 /// What the cards cover: the filters' date range when one is chosen, otherwise the latest
 /// period with observations (GlanceScope in the app).
@@ -43,13 +44,6 @@ function scope(observations, settings, grain) {
 
 const empty = { value: "–", caption: "Nothing to show for these filters" };
 const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
-
-function median(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
 
 /// "Viewed by teachers" with the median days to view and how many aren't released.
 function documentGlance(items, settings, caption) {

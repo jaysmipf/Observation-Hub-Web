@@ -19,12 +19,10 @@ import {
 import {
   matchFor, readMapped, matchColumnsSheet, savedMappings, storeMapping, addReports, reportNotes, headingRow, isMappedProcess, shortLabel,
 } from "./columnmapping.js";
+import { plural, isoDayFromSeconds as isoDay } from "./helpers.js";
 
 const batchSize = 500;
-const pad = (n) => String(n).padStart(2, "0");
-const isoDay = (seconds) => { if (seconds == null) return null; const d = new Date(seconds * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const walkthroughProcess = "Walkthrough Form";
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export function observationExportsCard({ supabase, district, data, changed }) {
   const preview = el("div");

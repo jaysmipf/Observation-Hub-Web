@@ -8,13 +8,9 @@ import { displayName } from "./names.js";
 import { observationContext, sheet, factRows, sectionTitle, group } from "./observe.js";
 import { firstLast } from "./names.js";
 import { personLabel } from "./cycles.js";
+import { sameID, isoDay } from "./helpers.js";
 
-const sameID = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
 const day = (date) => (date ? displayDate(date) : "");
-const isoDay = (date) => {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
 
 /// Whether the cycle is this person's to work on: assigned to them, or from their observation.
 export function isMine(cycle, personID) {

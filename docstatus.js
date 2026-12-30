@@ -8,6 +8,7 @@ import { observationMetrics, format, buckets, routinePeriods, networkDays, holid
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { periodBar } from "./trends.js";
+import { median } from "./helpers.js";
 
 /// "Viewed on …" → Viewed, "Viewable on …" → Released, Not Viewed, "Not Viewable" → Not Released.
 export function documentState(item) {
@@ -36,13 +37,6 @@ export function daysToView(item, allHolidays) {
   const viewed = statusDate(item);
   const holidays = holidaysFor(item.school, allHolidays);
   return viewed ? Math.max(networkDays(item.date, viewed, holidays) - 1, 0) : null;
-}
-
-export function median(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 const dayBuckets = ["Same day", "1", "2", "3", "4", "5–9", "10+"];

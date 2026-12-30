@@ -6,6 +6,7 @@
 import { buckets, routinePeriods, grainNames, startOfDay, networkDays, holidayDays, addDays } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { displayName, leaderMatcher } from "./names.js";
+import { mondayOf } from "./helpers.js";
 
 /// "/sample" (which redirects to "/?sample") opens the sample.
 export const isSample = typeof location !== "undefined"
@@ -23,12 +24,6 @@ export async function loadSample() {
     for (const record of Object.values(zone.records)) record.payload = shift(record.payload, days);
   }
   return { zones: file.zones };
-}
-
-function mondayOf(date) {
-  const start = startOfDay(date);
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return start;
 }
 
 function weeksToShift(exportedWeek) {

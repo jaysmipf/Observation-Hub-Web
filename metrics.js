@@ -3,6 +3,7 @@
 // teachers, and grade bands. When a rule changes in the app, change it here too.
 
 import { notSet } from "./filters.js";
+import { mean } from "./helpers.js";
 
 // MARK: Look-fors
 
@@ -23,10 +24,6 @@ export const lookFors = [
 ];
 
 // MARK: Observation metrics
-
-function mean(values) {
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-}
 
 export function hasActionStep(observation) {
   return observation.actionSteps.length > 0 || observation.nextActionStep.length > 0;

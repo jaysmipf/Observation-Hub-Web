@@ -8,6 +8,7 @@
 import { storage } from "./storage.js";
 import { cyclePayload, makesCycles, uploadsCycles } from "./remote.js";
 import { displayName } from "./names.js";
+import { isoDayFromSeconds as day, isLargeRemoval } from "./helpers.js";
 
 const changesKey = "observationHubSampleChanges";
 const meKey = "observationHubSampleMe";
@@ -65,12 +66,6 @@ function write(table, row) {
 }
 function find(table, id) { return changes[table]?.[id] ?? base[table]?.[id] ?? null; }
 
-const day = (seconds) => {
-  if (seconds == null) return null;
-  const d = new Date(seconds * 1000);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 const stepOf = (payload) => (payload?.entry?.noFollowUp ? null : payload?.actionSteps?.[0]?.name || payload?.nextActionStep || null);
 const nameOf = (payload, last, first) => displayName([payload?.[last], payload?.[first]].filter(Boolean).join(", "));
 
@@ -519,7 +514,7 @@ function finishObservations({ p_ids = [], p_whole_files = [], p_forms = [], p_dr
   const byForm = {}, totals = {};
   for (const r of missing) byForm[r.payload?.form ?? "Other"] = (byForm[r.payload?.form ?? "Other"] ?? 0) + 1;
   for (const r of activeImports) totals[r.payload?.form ?? "Other"] = (totals[r.payload?.form ?? "Other"] ?? 0) + 1;
-  const needsReview = Object.entries(byForm).some(([form, n]) => n > 25 || (n >= 5 && n > 0.05 * (totals[form] ?? 0)));
+  const needsReview = Object.entries(byForm).some(([form, n]) => isLargeRemoval(n, totals[form] ?? 0));
   let removed = 0;
   if (!p_dry_run && (!needsReview || p_confirm)) {
     const now = new Date();
@@ -599,7 +594,7 @@ function finishCycles({ p_ids = [], p_dates = [], p_dry_run = true, p_confirm = 
   const years = new Set(dated.filter((y) => dated.filter((other) => other === y).length >= 0.05 * dated.length));
   const active = uploadedCycles().filter((c) => !c.observed_on || years.has(year(c.observed_on)));
   const missing = active.filter((c) => !ids.has(c.external_id));
-  const needsReview = missing.length > 25 || (missing.length >= 5 && missing.length > 0.05 * active.length);
+  const needsReview = isLargeRemoval(missing.length, active.length);
   let removed = 0;
   if (!p_dry_run && (!needsReview || p_confirm)) {
     for (const c of missing) write("feedback_cycles", { ...c, deleted_at: new Date().toISOString() });

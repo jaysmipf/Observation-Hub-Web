@@ -10,7 +10,9 @@ import { displayName, firstLast } from "./names.js";
 import { hasNoScores } from "./data.js";
 import { storage } from "./storage.js";
 import { icon, providerLogo } from "./icons.js";
-import { roleTitles, place } from "./account.js";
+import { place } from "./account.js";
+import { roleTitles } from "./userlist.js";
+import { mondayOf, sameText as same } from "./helpers.js";
 
 // MARK: You
 
@@ -29,7 +31,6 @@ export function saveYou(changes) {
   storage.setItem(youKey, JSON.stringify({ ...you(), ...changes }));
 }
 
-const same = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 /// Who "you" are: signed in to a district from Observation Hub (`data.myPersonID`), your
 /// observations are the ones you own, named by the spelling you use most (no setting needed);
@@ -206,13 +207,6 @@ async function fillSignInMethods(card, rerender, note = "") {
 }
 
 // MARK: Weekly goal card
-
-const mondayOf = (date) => {
-  const day = new Date(date);
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
-  return day;
-};
 
 /// Your scored observations this Monday–Sunday week against your goal, and the last 6 weeks.
 /// The dashboard's filters don't apply (WeeklyGoalCard in the app).
