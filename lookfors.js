@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus, asShown, signed } from "./metrics.js";
 import { applyFilters, togglePeriodRange, compareValues } from "./filters.js";
-import { byHour, hourLabel, startHour, timeOfDayGrid } from "./timeofday.js";
+import { byHour, hourLabel } from "./timeofday.js";
 import { periodBar } from "./trends.js";
 
 const categories = [

@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart } from "./ui.js";
 import {
   observationMetrics, format, buckets, routinePeriods, periodDates, shortName, schoolDays, holidayDays,
-  tierFor, newTeacherStatus, tiaStatus, doiStatus, compareTeacherGroups, groupings, availableGroupings, groupValue, schoolYearContaining, addDays, startOfDay, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
+  tierFor, newTeacherStatus, tiaStatus, doiStatus, compareTeacherGroups, groupings, availableGroupings, groupValue, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
   fixed, signed, points,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";

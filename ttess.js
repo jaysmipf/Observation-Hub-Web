@@ -5,7 +5,7 @@
 import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixChart } from "./ui.js";
 import {
   format, buckets, routinePeriods, shortName, schoolDays, holidayDays, tierFor,
-  newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, groupValue, schoolYearContaining, addDays, startOfDay,
+  newTeacherStatus, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, groupings, groupValue,
   yearSpans, inThisYear, inLastYear,
   fixed, signed, points, asShown,
 } from "./metrics.js";

@@ -108,7 +108,6 @@ h3 { font-size: var(--text-card-title); margin: 0 0 8px; }
 .role-list { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; }
 .role-list li { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; }
 .role-list li:nth-child(even) { background: var(--stripe); }
-.button-link { display: inline-block; background: var(--button, var(--blue)); color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
@@ -131,7 +130,6 @@ h3 { font-size: var(--text-card-title); margin: 0 0 8px; }
 }
 .sidebar .section:first-child { margin-top: 0; border-top: none; padding-top: 4px; }
 .account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-line { margin: 8px 0 0; }
 
 main { padding: 24px 24px; min-width: 0; }
 .page-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -405,7 +403,6 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .ring.big { width: 76px; height: 76px; background: conic-gradient(var(--ring, #2a6fcb) calc(var(--progress) * 360deg), var(--chip) 0); }
 .ring.big span { width: 62px; height: 62px; font-size: var(--text-body); }
 
-.code-note { font-weight: 600; color: var(--blue-text); }
 
 /* The public sample's banner and its Sign In link. */
 .sample-banner { background: var(--sample-band); color: var(--sample-text); border-radius: 8px; padding: 12px 12px; margin: 0 0 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -414,7 +411,6 @@ dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .sample-banner p { flex: 1 1 20rem; }
 .sample-banner button { background: transparent; color: inherit; border: 1px solid currentColor; }
 .sample-banner a { color: inherit; text-decoration: underline; }
-a.button-link { display: inline-block; background: var(--button, var(--blue)); color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
 
 /* Last, so the phone rules win over the regular ones above. */
 /* Phones: the sidebar becomes a drawer opened with the Menu button. */
@@ -456,10 +452,6 @@ a.button-link { display: inline-block; background: var(--button, var(--blue)); c
 .district-picker select { font-size: var(--text-label); font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
 
 /* "No Apple Account?" on the sign-in page. */
-.no-account { text-align: left; margin: 16px 0 8px; padding: 12px 12px; border-radius: 8px; background: var(--page); }
-.no-account summary { cursor: pointer; font-weight: 600; color: var(--blue-text); }
-.no-account ol { padding-left: 16px; margin: 8px 0; }
-.no-account li { margin-bottom: 8px; }
 
 /* An observation's details (observe.js) */
 /* Widths include the padding, so the window never runs past a phone's edges. */

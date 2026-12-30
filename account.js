@@ -5,7 +5,6 @@
 // level security decides what each signed-in person may read.
 
 import { config } from "./config.js";
-import { el } from "./ui.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 
 const $ = (id) => document.getElementById(id);

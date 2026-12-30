@@ -20,7 +20,8 @@ New `.js` files must be added to the import map in `index.html`.
   `ActionStepCategoryMap.swift`.
 - **Public sample** (`/sample`, `sample.js`): fictional data from the app's `WebSampleExportTests`,
   opened with a shared 6-digit access code (`config.sampleAccessCodeHash`), no sign-in.
-- Read only for now: entering data and managing people are in the app.
+- **Changing data:** observations, feedback cycles, people, uploads, and settings can be changed here too, through
+  the same database functions and rules as the app.
 
 ## Files
 

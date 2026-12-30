@@ -63,7 +63,7 @@ const state = {
 };
 let cacheKey = "";
 let isSignedIn = false;
-/// The shared zones as last loaded, so choosing another district rebuilds without fetching.
+/// The data as last loaded, so choosing another district rebuilds without fetching.
 let lastCache = null;
 const districtKey = "observationHubDistrict";
 
@@ -98,14 +98,13 @@ function rebuild(cache) {
       : access.isObserver ? { observer: myObserverName() } : null;
     state.data.boardAccess = access;
   }
-  // The admin's own district has no shared Leader Board copy; its ranks are worked out here
+  // One district: its Leader Board ranks are worked out here
   // (from the database's leader counts for campus users and coaches).
-  if (state.data.ownsDistrict && !state.data.ranking) {
+  if (state.data.ownsDistrict) {
     const district = shownDistrict();
     const remote = supabaseMode && district && state.data.boardAccess?.usesLeaderBoardCounts
       ? (grain, period) => viewing ? viewedLeaderCounts(full, period) : leaderCounts.get(leaderCountKey(district, grain, period)) ?? null : undefined;
     state.data.ranking = sampleRanking(state.data, remote);
-    state.data.hasRankingNumbers = state.data.ranking != null;
   }
   // The district's colors, when its admins chose some (All Districts and the sample keep this browser's).
   setDistrictColors(state.data.isAllDistricts ? null : state.data.settings?.copies?.[0]?.colors ?? null);
@@ -306,7 +305,6 @@ async function refreshSample(renders = true) {
   // The role's Leader Board access; campus users and coaches rank every campus from the whole sample's counts.
   state.data.boardAccess = samplePreview ? currentSampleAccess() : undefined;
   state.data.ranking = sampleRanking(state.data, state.data.boardAccess?.usesLeaderBoardCounts ? (grain, period) => viewedLeaderCounts(full, period) : undefined);
-  state.data.hasRankingNumbers = state.data.ranking != null;
   await loadInbox();
   if (renders) render();
 }

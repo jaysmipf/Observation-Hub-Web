@@ -56,15 +56,15 @@ export function cachedZones(cacheKey) {
 // MARK: Turning records into data
 
 /// Everything the pages use, from the cached zones: observations, T-TESS evaluations, and
-/// feedback cycle records (removed ones left out, like the app), the shared settings combined,
-/// and a summary of each shared zone.
+/// feedback cycle records (removed ones left out, like the app), and the settings. A "zone" is a group
+/// of a district's records in the cache (remote.js `zonesFor`): its settings, or everything else.
 export function buildData(cache, districtChoice = "all") {
   const allZones = Object.values(cache?.zones ?? {});
-  // Each of the owner's districts (from the zone names), named from its settings copies.
+  // Each district (from the zone names), named from its settings.
   const names = new Map();
   for (const zone of allZones) {
     const id = districtOfZone(zone.zoneID.zoneName);
-    const name = (zone.records["campus-lookups"] ?? (zone.own ? zone.records.lookups : null))?.payload?.districtName;
+    const name = zone.records.lookups?.payload?.districtName;
     if (!names.has(id) || (name && !names.get(id))) names.set(id, name ?? "");
   }
   const districts = [...names].map(([id, name]) => ({ id, name: name || displayNameFromID(id) }))
@@ -98,28 +98,13 @@ export function buildData(cache, districtChoice = "all") {
   const ttess = [];
   const cycles = [];
   const copiesByDistrict = new Map();
-  const zones = [];
-  // The Leader Board's ranks, and with "Include Numbers" each campus's counts too.
-  let ranking = null;
-  let rankingNumbers = null;
-  // This person's profile access (My Profile, Can See Observer Profiles), from their own share.
-  let myAccess = null;
-
   // Settings first: name corrections decide how every name is shown.
   for (const zone of allZones.filter(included)) {
     const id = districtOfZone(zone.zoneID.zoneName);
-    for (const [name, record] of Object.entries(zone.records)) {
-      // A shared copy, or (for the admin's own district) the district's full settings.
-      if ((name === "campus-lookups" || (zone.own && name === "lookups")) && record.payload) {
-        if (!copiesByDistrict.has(id)) copiesByDistrict.set(id, []);
-        copiesByDistrict.get(id).push(record.payload);
-      }
-      // The Leader Board and profiles belong to one district; All Districts doesn't show them.
-      if (isAllDistricts) continue;
-      if (name === "leadership-ranking" && record.payload) ranking = record.payload;
-      if (name === "leadership-ranking-numbers" && record.payload) rankingNumbers = record.payload;
-      if (name === "viewer-access" && record.payload) myAccess = record.payload;
-    }
+    const lookups = zone.records.lookups?.payload;
+    if (!lookups) continue;
+    if (!copiesByDistrict.has(id)) copiesByDistrict.set(id, []);
+    copiesByDistrict.get(id).push(lookups);
   }
   const settings = isAllDistricts ? combinedSettings(copiesByDistrict, named) : mergeSettings([...copiesByDistrict.values()].flat());
   setNameCorrections(settings.nameCorrections);
@@ -127,12 +112,9 @@ export function buildData(cache, districtChoice = "all") {
   const campusTiming = new Map();
   const districtByCampus = {};
   const teachersByDistrict = new Map();
-  const ownDistricts = new Set();
 
   let unreadableRecords = 0;
   for (const zone of allZones) {
-    const counts = { observations: 0, ttess: 0, cycles: 0 };
-    let label = "";
     const id = districtOfZone(zone.zoneID.zoneName);
     const keep = included(zone);
     if (!teachersByDistrict.has(id)) teachersByDistrict.set(id, new Set());
@@ -161,27 +143,16 @@ export function buildData(cache, districtChoice = "all") {
           if (keep) drafts.push({ ...observation(item, record), school: note(item.school) });
           continue;
         }
-        counts.observations += 1;
-        label ||= item.school;
         teachersHere.add(item.employeeID ?? "");
         if (keep) observations.push({ ...observation(item, record), school: note(item.school) });
       } else if (name.startsWith("ttess-")) {
         if (item.details?.removedOn != null) continue;
-        counts.ttess += 1;
-        label ||= item.details?.school;
         teachersHere.add(item.details?.employeeID ?? "");
         if (keep) ttess.push({ ...observation(item.details), ownerID: record.ownerID ?? null, school: note(item.details?.school), ratings: item.ratings ?? {}, rowID: record.rowID ?? null, rawEvaluation: item });
       } else if (name.startsWith("til-")) {
-        counts.cycles += 1;
-        label ||= item.campus;
         if (keep) cycles.push({ ...item, campus: note(item.campus) });
       }
     }
-    const zoneName = zone.zoneID.zoneName;
-    // The admin's settings zone isn't data to list.
-    if (zone.own && zoneName.endsWith("-Lookups")) { if (keep) ownDistricts.add(id); continue; }
-    zones.push({ zoneName, kind: zoneKind(zoneName), label: label || zoneLabel(zoneName), counts, district: multiple ? districtName(id) : "", own: !!zone.own });
-    if (zone.own && keep) ownDistricts.add(id);
   }
   setCampusHolidays(campusHolidays);
   setCycleTiming(settings.cycleTiming, campusTiming);
@@ -190,51 +161,23 @@ export function buildData(cache, districtChoice = "all") {
     for (const entry of settings.roster) teachersByDistrict.get(entry.district)?.add(entry.employeeID);
     settings.withoutList = teachersWithoutList(teachersByDistrict, settings.listsByDistrict);
   }
-  // The admin viewing their own district sees every observer's profile.
-  const ownsDistrict = !isAllDistricts && ownDistricts.size > 0;
-  if (ownsDistrict && !myAccess) myAccess = { canSeeObserverProfiles: true };
-  // Teacher shares are named by the teacher (a feedback cycles zone may have no records, and
-  // the others would show the campus). Zone names hold the Employee ID as the app's slug.
-  const teacherNames = new Map();
-  for (const item of [...observations, ...ttess]) {
-    if (item.employeeID && item.teacher) teacherNames.set(slug(item.employeeID), item.teacher);
-  }
-  for (const zone of zones) {
-    const marker = zone.zoneName.lastIndexOf("Teacher-");
-    if (marker < 0) continue;
-    const id = zone.zoneName.slice(marker + "Teacher-".length);
-    zone.label = teacherNames.get(id) ?? `Employee ${id}`;
-  }
-  zones.sort((a, b) => a.district.localeCompare(b.district) || a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind));
+  // One district with data: the Leader Board and profiles belong to it (All Districts doesn't have them).
+  const ownsDistrict = !isAllDistricts && allZones.some(included);
   // Regional totals come without teachers (and no roster): no Teacher filter, grouping, or lists.
   settings.anonymousTeachers = observations.length + ttess.length > 0 && !(settings.roster?.length)
     && [...observations, ...ttess].every((o) => !o.teacher || o.teacher === "Unknown");
   return {
-    observations, drafts, ttess, cycles, settings, zones, unreadableRecords,
-    ranking: rankingNumbers ?? ranking, hasRankingNumbers: rankingNumbers != null, myAccess,
+    observations, drafts, ttess, cycles, settings, unreadableRecords,
+    ranking: null, myAccess: ownsDistrict ? { canSeeObserverProfiles: true } : null,
     districts: multiple ? districts : [], districtChoice: multiple ? choice : null, isAllDistricts, ownsDistrict,
   };
 }
 
-/// The district a zone belongs to (District.id(fromZone:) in the app):
-/// "District-texas-school-isd-Campus-North-Elementary" → "texas-school-isd".
-export function districtOfZone(zoneName) {
-  if (!zoneName.startsWith("District-")) return "";
-  const rest = zoneName.slice("District-".length);
-  const markers = ["-TTESS-Campus-", "-Cycles-Campus-", "-Campus-", "-TTESS-Teacher-", "-Cycles-Teacher-", "-Tier-Teacher-",
-    "-Teacher-", "-Board-Numbers", "-Board", "-Person-", "-Lookups", "-Notes"];
-  let best = -1;
-  for (const marker of markers) {
-    const index = rest.indexOf(marker);
-    if (index > 0 && (best < 0 || index < best)) best = index;
-  }
-  return best > 0 ? rest.slice(0, best) : rest;
-}
+/// The district a zone belongs to: "District-tx-109901-Lookups" → "tx-109901".
+const districtOfZone = (zoneName) => zoneName.replace(/^District-/, "").replace(/-(Lookups|Campus-All)$/, "");
 
-/// "texas-school-isd" → "Texas School ISD", when a district's copies don't carry its name.
+/// "sample-isd" → "Sample ISD", when a district's settings don't carry its name.
 function displayNameFromID(id) {
-  // A new install's starting district ("my-district-k7q4m2", District.isStarter in the app).
-  if (id === "my-district" || /^my-district-(?=[a-z0-9]*[0-9])[a-z0-9]{6}$/.test(id)) return "My District";
   return id.split("-").map((word) => (["isd", "cisd", "msd"].includes(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
 }
 
@@ -403,34 +346,6 @@ function mergeSettings(copies) {
   // School days before a feedback cycle is delayed (Settings › Feedback Cycles in the app).
   merged.cycleTiming = readCycleTiming(copies.find((c) => c?.cycleTiming != null)?.cycleTiming);
   return merged;
-}
-
-/// What a shared zone holds, from the markers in its name (see CloudRecords in the app).
-export function zoneKind(zoneName) {
-  if (zoneName.includes("Person-")) return "Your Profile Access";
-  if (zoneName.endsWith("Board-Numbers")) return "Leader Board (Numbers)";
-  if (zoneName.endsWith("Board")) return "Leader Board";
-  if (zoneName.includes("Tier-Teacher-")) return "Teacher Settings";
-  if (zoneName.includes("TTESS-Teacher-")) return "Teacher · T-TESS";
-  if (zoneName.includes("Cycles-Teacher-")) return "Teacher · Feedback Cycles";
-  if (zoneName.includes("Teacher-")) return "Teacher · Observations";
-  if (zoneName.includes("TTESS-Campus-")) return "Campus · T-TESS";
-  if (zoneName.includes("Cycles-Campus-")) return "Campus · Feedback Cycles";
-  if (zoneName.includes("Campus-")) return "Campus · Observations";
-  return "Other";
-}
-
-/// "District-x-TTESS-Campus-North-Elementary" → "North Elementary", for zones with no records.
-/// The app's zone-name slug (CloudRecords.slug): anything but letters and digits becomes "-".
-function slug(text) {
-  return text.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 170) || "Unknown";
-}
-
-function zoneLabel(zoneName) {
-  if (zoneName.endsWith("Board") || zoneName.endsWith("Board-Numbers")) return "District Leader Board";
-  if (zoneName.includes("Person-")) return "Your Profile";
-  const marker = zoneName.lastIndexOf("Campus-");
-  return marker >= 0 ? zoneName.slice(marker + "Campus-".length).replaceAll("-", " ") : zoneName;
 }
 
 // MARK: Checking records
