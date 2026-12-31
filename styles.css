@@ -504,6 +504,10 @@ button.destructive { color: var(--signal-down); }
 .entry-text textarea { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); resize: vertical; text-align: left; }
 #entry-step select, .card > select { font: inherit; padding: 8px 8px; border-radius: 8px; max-width: 100%; }
 .entry-actions .dialog-buttons { margin-top: 8px; }
+.release-card h4, .release-top h4 { margin: 0 0 8px; }
+.release-card > button, .release-top > button { width: 100%; }
+.release-card p { margin: 8px 0 0; }
+.release-card [role="status"]:empty { display: none; }
 
 /* People (people.js) */
 .role-card { border-top: 1px solid var(--line); padding: 12px 0; }

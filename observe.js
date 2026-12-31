@@ -127,6 +127,14 @@ export function observationsPage({ data, rerender }) {
         editing = null;
         if (changed) await context.changed(); else rerender();
       },
+      // Releases the observation as the form just saved it; returns what went wrong, if anything.
+      release: async (id, record) => {
+        const error = await releaseObservation({ rowID: id, raw: record, entry: record.entry });
+        if (error) return error;
+        if (cyclesOn(access) && (record.actionSteps?.length || record.nextActionStep)) await askFeedbackGiven({ rowID: id });
+        doneNote("Observation", firstLast([record.staffLastName, record.staffFirstName].filter(Boolean).join(", ")), "released");
+        return null;
+      },
     });
     return page;
   }
@@ -475,16 +483,17 @@ export function openObservation(o) {
   const status = el("p", { className: "muted", role: "status" });
   const buttons = el("div", { className: "dialog-buttons" });
   if (canRelease(o)) {
-    body.append(el("p", { className: "group-footer" }, o.entry
+    const releaseStatus = el("p", { className: "group-footer", role: "status" });
+    const footer = el("p", { className: "group-footer" }, o.entry
       ? "The teacher will see it after you release it. A released observation can't be changed."
-      : "The observation system's export says this observation isn't viewable yet. Releasing it here shows it to the teacher in Observation Hub, and it stays released whatever later uploads say."));
-    const release = el("button", { type: "button", className: "secondary", onClick: async () => {
+      : "The observation system's export says this observation isn't viewable yet. Releasing it here shows it to the teacher in Observation Hub, and it stays released whatever later uploads say.");
+    const release = el("button", { type: "button", onClick: async () => {
       if (!confirm(`Release this observation to ${firstLast(o.teacher) || "the teacher"}? They'll see the scores, action step, and feedback. Private notes stay private.`)) return;
       release.disabled = true;
-      status.textContent = "Releasing…";
+      releaseStatus.textContent = "Releasing…";
       const error = await releaseObservation(o);
       if (error) {
-        status.textContent = `Couldn't release it: ${error.message ?? error}`;
+        releaseStatus.textContent = `Couldn't release it: ${error.message ?? error}`;
         release.disabled = false;
         return;
       }
@@ -494,7 +503,8 @@ export function openObservation(o) {
       doneNote("Observation", firstLast(o.teacher), "released");
       await context.changed();
     } }, "Release to Teacher…");
-    buttons.append(release);
+    // At the top, so it isn't missed at the end of a long observation.
+    body.prepend(el("div", { className: "release-top" }, el("h4", {}, "The teacher can't see this yet"), release, footer, releaseStatus));
   }
   // District admins delete any observation, even a released one; an observer deletes their own
   // until it's released.

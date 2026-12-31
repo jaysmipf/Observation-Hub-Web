@@ -158,6 +158,24 @@ async function saveRecord(supabase, { record, privateNotes, district, personID, 
   return note.error ?? null;
 }
 
+/// Right after submitting: the teacher can't see it yet, so releasing is offered (the app's
+/// Observation Submitted alert). True for Release to Teacher.
+function offerRelease(name) {
+  return new Promise((resolve) => {
+    const node = el("dialog", { className: "welcome", "aria-labelledby": "offer-release-title" });
+    const finish = (releases) => { node.close(); node.remove(); resolve(releases); };
+    node.append(
+      el("h3", { id: "offer-release-title" }, "Observation Submitted"),
+      el("p", { className: "muted" }, `${name || "The teacher"} can't see it yet. Release it now, or open it later and choose Release to Teacher at the top. A released observation can't be changed.`),
+      el("div", { className: "dialog-buttons" },
+        el("button", { type: "button", className: "secondary", onClick: () => finish(false) }, "Not Now"),
+        el("button", { type: "button", onClick: () => finish(true) }, "Release to Teacher")));
+    node.addEventListener("cancel", (event) => { event.preventDefault(); finish(false); });
+    document.body.append(node);
+    node.showModal();
+  });
+}
+
 // MARK: The form
 
 /// The teachers to choose from: everyone observed and on the roster, by name.
@@ -245,7 +263,7 @@ function formLookFors(form, withCulture) {
 /// Shows the form in `host`, for a new observation or one of the observer's drafts or
 /// submitted ones. `done` returns to Observations (after a refresh when something saved).
 /// `teacher` ({ employeeID, name, campus }): a new observation starts with this teacher chosen (This Week's Observe).
-export function showEntryForm(host, { data, supabase, district, personID, observer, existing = null, privateNotes = "", teacher = null, done }) {
+export function showEntryForm(host, { data, supabase, district, personID, observer, existing = null, privateNotes = "", teacher = null, done, release }) {
   let record = existing ? structuredClone(existing) : null;
   let notesText = privateNotes;
   let saved = record ? JSON.stringify([record, notesText]) : "";
@@ -602,36 +620,52 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
 
   // Actions
   const teacherName = () => firstLast([record.staffLastName, record.staffFirstName].filter(Boolean).join(", "));
-  const submitButton = el("button", { type: "button", onClick: async () => {
+  /// Whether the form can be submitted, saved, or released; otherwise says what's missing (in `place`) and shows the first blank look-for.
+  function isComplete(place, action) {
     unanswered = unansweredLookFors(record, formLookFors(record.form, withCulture).map((l) => l.lookFor), isDraft() ? null : existing);
     // Once every look-for has an answer, at least one has to be a score.
     const missing = missingForSubmit(record).filter((item) => !unanswered.length || item !== scoreNeeded);
     if (missing.length || unanswered.length) {
-      status.textContent = [missing.length ? `Before you ${isDraft() ? "submit" : "save"}, add ${missing.join(" and ")}.` : null, answersNeeded(unanswered)]
+      place.textContent = [missing.length ? `Before you ${action}, add ${missing.join(" and ")}.` : null, answersNeeded(unanswered)]
         .filter(Boolean).join(" ");
       if (unanswered.length) renderLookFors();
-      // To the first blank look-for (the message at the end of the form is out of sight then, so the row says what it needs).
+      // To the first blank look-for (the message is out of sight then, so the row says what it needs).
       if (!missing.length) {
         const row = lookForRows.get(unanswered[0]);
         row?.scrollIntoView({ block: "center" });
         row?.querySelector("button, input")?.focus({ preventScroll: true });
       }
-      return;
+      return false;
     }
     const problem = dayProblem();
-    if (problem) { status.textContent = problem; dateNote.textContent = problem; dateInput.focus(); return; }
+    if (problem) { place.textContent = problem; dateNote.textContent = problem; dateInput.focus(); return false; }
+    return true;
+  }
+  /// Saves a submitted observation's changes, with its next action step as the exports write it.
+  async function saveChanges() {
+    const step = writtenStepText(record.entry);
+    if (step) record.nextActionStep = step; else delete record.nextActionStep;
+    return save();
+  }
+  const releaseSubmitted = async () => release(await rowID("observation", district.id, record.id), record);
+
+  const submitButton = el("button", { type: "button", onClick: async () => {
+    if (!isComplete(status, isDraft() ? "submit" : "save")) return;
     clearTimeout(saveTimer);
     const previousRecord = record;
     const submits = isDraft();
-    if (isDraft()) record = submitted(record);
-    else { const step = writtenStepText(record.entry); if (step) record.nextActionStep = step; else delete record.nextActionStep; }
     submitButton.disabled = true;
-    const error = await save();
+    if (submits) record = submitted(record);
+    const error = submits ? await save() : await saveChanges();
     submitButton.disabled = false;
     if (error) { record = previousRecord; return; }
     const name = teacherName();
-    if (submits) doneNote("Observation", name, "submitted");
-    else showNote(name ? `Changes to ${name}'s observation saved` : "Changes to the observation saved", { done: true });
+    if (submits) {
+      if (release && await offerRelease(isStandInName(name, record.employeeID) ? "" : name)) {
+        const problem = await releaseSubmitted();
+        if (problem) showNote(`Submitted, but it couldn't be released: ${problem.message ?? problem}`);
+      } else doneNote("Observation", name, "submitted");
+    } else showNote(name ? `Changes to ${name}'s observation saved` : "Changes to the observation saved", { done: true });
     done(true);
   } }, isDraft() ? "Submit" : "Save Changes");
   const discard = isDraft() ? el("button", { type: "button", className: "secondary destructive", onClick: async () => {
@@ -657,11 +691,30 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     doneNote("Observation", teacherName(), "deleted");
     done(true);
   } }, "Delete Observation") : null;
+  // Reopened before it's released: Release is at the top, not at the end of a long form.
+  const releaseStatus = el("p", { className: "muted small", role: "status" });
+  const releaseCard = !isDraft() && release ? el("section", { className: "card release-card" },
+    el("h4", {}, "The teacher can't see this yet"),
+    el("button", { type: "button", onClick: async (event) => {
+      if (!isComplete(releaseStatus, "release it")) return;
+      if (!confirm(`Release this observation to ${teacherName() || "the teacher"}? They'll see the scores, action step, and feedback. Private notes stay private.`)) return;
+      const button = event.currentTarget ?? releaseCard.querySelector("button");
+      button.disabled = true;
+      releaseStatus.textContent = "Releasing…";
+      const problem = await saveChanges() ?? await releaseSubmitted();
+      if (problem) {
+        releaseStatus.textContent = `Couldn't release it: ${problem.message ?? problem}`;
+        button.disabled = false;
+        return;
+      }
+      done(true);
+    } }, "Release to Teacher…"),
+    el("p", { className: "muted small" }, "It counts on the dashboards. Once released, it can't be changed."), releaseStatus) : null;
   const back = el("button", { type: "button", className: "secondary", onClick: leave }, "‹ Observations");
   const actions = el("section", { className: "card entry-actions" },
     el("p", { className: "muted" }, isDraft()
       ? "Drafts save as you go. Only you and your district's admins see them, and they count nowhere until you submit."
-      : "This observation counts on the dashboards. Release it from Observations when you're ready for the teacher to see it. Until then you can delete it."),
+      : "This observation counts on the dashboards. Release it at the top when you're ready for the teacher to see it. Until then you can delete it."),
     status, el("div", { className: "dialog-buttons" }, discard, remove, back, submitButton));
 
   renderLookFors();
@@ -669,7 +722,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   loadPreviousSteps();
   host.replaceChildren(el("div", { className: "entry-form" },
     el("div", { className: "entry-top" }, back.cloneNode(true), el("span", { className: "spacer" }), guideToggle),
-    header, previous, lookForHost, stepHost, ...(cyclesOn ? [followUpCard] : []), feedback, notes, actions));
+    ...(releaseCard ? [releaseCard] : []), header, previous, lookForHost, stepHost, ...(cyclesOn ? [followUpCard] : []), feedback, notes, actions));
   // The top "Observations" button is a copy; give it the same action.
   host.querySelector(".entry-top button").addEventListener("click", leave);
   // This Week's Observe: choose the teacher as if picked from the list.
