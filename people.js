@@ -12,6 +12,7 @@ import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefa
   fileRows, previewUserList, templateCSV, isCaseload, roleListings, accessRows, accessHeadings, listRoles } from "./userlist.js";
 import { campusDirectory, campusBand } from "./campusdirectory.js";
 import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
+import { welcomeEmail } from "./welcomeemail.js";
 import { canView, viewAsHistoryList } from "./viewas.js";
 
 export const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, leader_board, teacher_growth, observer_calibration, districts(name), campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
@@ -124,7 +125,7 @@ function observedText(personID) {
   return new Intl.ListFormat(undefined, { type: "conjunction" }).format(parts);
 }
 
-export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, personID = null, viewAs = null, rerender, rolesChanged = async () => {} }) {
+export function peoplePage({ supabase, district, access, settings, data, isSuperAdmin = false, personID = null, personName = "", viewAs = null, rerender, rolesChanged = async () => {} }) {
   const page = el("div");
   if (!district) {
     page.append(el("section", { className: "card" }, el("h3", {}, "Choose a District"), el("p", { className: "muted" }, "Choose one district in the District menu to manage its people.")));
@@ -150,7 +151,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", onClick: reload }, "Try Again")));
     return page;
   }
-  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, viewAs, reload };
+  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, personName, viewAs, reload };
   if (reviewRequested) { reviewRequested = false; queueMicrotask(() => openReview(context)); }
   // Super admins aren't counted: they're not this district's people.
   const peopleCount = loaded.members.filter((m) => m.roles.some((r) => r.role !== "super_admin")).length;
@@ -466,11 +467,23 @@ function openPerson(personID, context) {
         line.note ? el("div", { className: "muted small" }, `ⓘ ${line.note}`) : null)]))
     : el("p", { className: "muted" }, member.email ? "Nothing yet. Their roles start when you activate them." : "Nothing yet. Their roles start when they have an email.");
 
+  // For someone who can sign in but hasn't: a message to paste into the admin's own email program.
+  const copyWelcome = el("button", { type: "button", className: "secondary", onClick: async () => {
+    const message = welcomeEmail({ name: member.name, email: member.email, roles: active.map((r) => r.role), sender: context.personName });
+    try {
+      await navigator.clipboard.writeText(message);
+      copyWelcome.textContent = "Copied";
+      setTimeout(() => { copyWelcome.textContent = "Copy Welcome Email"; }, 2000);
+      status.textContent = `Welcome email for ${firstLast(member.name)} copied`;
+    } catch { status.textContent = "Your browser didn't allow copying. Allow the clipboard for this site and try again."; }
+  } }, "Copy Welcome Email");
   const emailInput = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org" });
   const observed = observedText(member.id);
   const emailPart = member.email
     ? el("div", {},
       el("p", { className: "muted" }, `${member.email} · ${usedText(member) ? `Last used ${usedText(member)}` : member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
+      personStatus === "ready" ? el("div", {}, copyWelcome,
+        el("p", { className: "muted small" }, "Copies a message with their sign-in steps, to paste into your own email program.")) : null,
       personStatus === "activate" ? el("div", {},
         el("p", { className: "muted small" }, "This email came from an export. Nothing opens for them until you activate them."),
         el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error, () => showNote(`${firstLast(member.name)} activated`, { done: true })) },

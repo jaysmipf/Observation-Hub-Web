@@ -671,7 +671,7 @@ const pages = [
   // In the sample: its made-up people, with View As.
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
     render: () => isSample ? samplePeoplePage({ people: state.data.samplePeopleList ?? [], viewing: samplePreview, viewAs: viewSampleAs }) : peoplePage({ supabase, district: shownDistrict(), access: currentAccess(), settings: state.data.settings, data: state.data,
-      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), personID, viewAs: startViewing, rerender: render, rolesChanged: () => refreshSupabase() }) },
+      isSuperAdmin: roleAssignments.some((a) => a.role === "super_admin"), personID, personName, viewAs: startViewing, rerender: render, rolesChanged: () => refreshSupabase() }) },
   // District admins and super admins: the app's Data Imports (teacher files so far).
   { key: "dataImports", title: "Data Imports", section: "Manage", usesFilters: false, hasData: () => true,
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
