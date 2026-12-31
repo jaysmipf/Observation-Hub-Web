@@ -12,15 +12,18 @@ function firstName(written) {
   return comma >= 0 ? name.slice(comma + 1).trim() : name.trim().split(" ")[0];
 }
 
-/// `roles`: the person's roles here ("observer", …); `sender`: the signed-in admin's name.
-export function welcomeEmail({ name, email, roles, sender }) {
+/// `roles`: the person's roles here ("observer", …); `sender`: the signed-in admin's name;
+/// `enters`: observations are entered here, not only uploaded; `cycles`: the district uses feedback cycles.
+export function welcomeEmail({ name, email, roles, sender, enters = true, cycles = true }) {
   const first = firstName(name);
   const only = (role) => roles.length > 0 && roles.every((r) => r === role);
   const purpose = only("teacher")
-    ? "where you'll find your classroom observations once your observer releases them."
-    : "where we record classroom observations and follow up with teachers.";
+    ? "where you'll find your classroom observations once they're released."
+    : enters
+      ? (cycles ? "where we record classroom observations and follow up with teachers." : "where we record classroom observations.")
+      : (cycles ? "where you can see our classroom observations and how we follow up with teachers." : "where you can see our classroom observations.");
   const start = only("teacher") ? "open Observations. Yours are listed there after they're released."
-    : only("observer") ? "open Observations. The ones you do are listed there."
+    : only("observer") ? `open Observations. The ones you do are listed there${enters ? "" : " after they're uploaded"}.`
     : only("regional_user") ? "open At a Glance to see how observations are going."
     : "open Observations and find a teacher you know.";
   const signature = firstLast(sender ?? "").trim();

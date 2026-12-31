@@ -9,7 +9,7 @@ const articles = [
     title: "Getting Around",
     body: [
       "The sidebar lists the pages your roles allow. **At a Glance** shows one card per page with its headline number; click a card to open the page. On a wide screen, the button beside Observation Hub shrinks the sidebar to its icons (point at one to see its name) and widens it again; the browser remembers your choice. On a phone, open the pages with **☰ Menu** beside the page title.",
-      "What you see follows your roles on your district's user list (Settings shows them): district admins and users see every campus; campus users and coaches their campuses or teachers; observers their own observations; teachers their own Teacher Profile.",
+      "What you see follows the roles your district gave you (Settings shows them): district admins and users see every campus; campus users and coaches their campuses or teachers; observers their own observations; teachers their own Teacher Profile.",
       "Beside the page title, a small bar fills while new data downloads. Then **Updated** says when this browser last checked, and **Data last changed** when the data you can see in the district last changed (observations, T-TESS evaluations, feedback cycles, the roster, or teacher lists).",
       "Cards with a table have **Export CSV** (the download icon), which saves every row (not just the first 10) as a file Excel opens. Cards with a table or chart have **Copy as Image** (the copy icon) to paste into an email or slides; browsers that can't copy pictures save a PNG file instead, and a very long table's picture shows its first 120 rows. PDFs and copied images print the charts' numbers (where a chart has several lines, each line's latest). **Export PDF** (the page icon beside a dashboard's title) opens the print window with the page alone, headed by your district and the date, every table opened in full; choose **Save as PDF** there to keep a PDF. This Week prints too, as a list to carry with you. Profile PDFs say **Confidential** at the foot of each page.",
       "**Saved Views** (the bookmark beside a dashboard's title) keeps the page with its filters, dates, period, and grouping under a name to open again. Rename or delete them there; saving under a name you already have replaces it. Only you see them. They're in your account, so they're on any computer you sign in on. The app's saved views are separate.",
@@ -205,7 +205,7 @@ const articles = [
   {
     title: "What's Shared and Privacy",
     body: [
-      "You see only what your roles on your district's user list allow. Private notes are seen only by the person who wrote them and the district's administrators, and a teacher never sees their own tier.",
+      "You see only what the roles your district gave you allow. Private notes are seen only by the person who wrote them and the district's administrators, and a teacher never sees their own tier.",
       "On a shared computer, sign out when you're done.",
       "**Signed out after 30 minutes without use:** if the page isn't clicked, typed in, scrolled, or touched for 30 minutes, in any of its tabs, you're signed out and this browser's copy is removed. \"Still There?\" appears a minute before; choose Stay Signed In to keep going. A sign-in left open when the browser was closed is signed out the same way.",
       "**The sample:** a yellow banner on every page says the data is made up, and printed pages say Sample Data at the bottom. Exit Sample (in the banner) closes the sample and asks for its access code again; the sample also closes after 30 minutes without use, with the same warning a minute before.",
@@ -214,12 +214,12 @@ const articles = [
   {
     title: "Signing In",
     body: [
-      "Sign in with the **work email your district added** to Observation Hub's user list. Observation Hub emails you a 6-digit code from hello@teks.page; enter it to sign in. There's no password.",
+      "Sign in with your **work email**, the one your district gave Observation Hub. Observation Hub emails you a 6-digit code from hello@teks.page; enter it to sign in. There's no password.",
       "Codes expire after 10 minutes, and a new one can be sent every 30 seconds. If a code hasn't arrived, check your junk or quarantine folder, or ask district IT to allow mail from hello@teks.page.",
-      "If the page says your email isn't on the user list, ask your district's administrator to add you.",
-      "You can also use **Continue with Google** or **Sign in with Apple** when that account's email is the one on the user list. If yours uses a personal email, sign in once with your work email code, then add Google or Apple under **Settings › Sign-In Methods**.",
+      "If the page doesn't recognize your email, check it for typos and make sure it's your work email. Still can't get in? Email hello@teks.page.",
+      "You can also use **Continue with Google** or **Sign in with Apple** when that account uses your work email. If yours uses a personal email, sign in once with your work email code, then add Google or Apple under **Settings › Sign-In Methods**.",
       "When your roles change, the next update downloads again only what you can still see, and anything else leaves this browser.",
-      "**Settings › Delete Account…** removes your roles in every district, your sign-in, your Inbox, and your saved views. Observations, evaluations, notes, and feedback cycles you did stay with your district, which owns them, and so does your name on its list. To use Observation Hub again, ask your district's administrator to give you a role.",
+      "**Settings › Delete Account…** removes your roles in every district, your sign-in, your Inbox, and your saved views. Observations, evaluations, notes, and feedback cycles you did stay with your district, which owns them, and so does your name on its list. To use Observation Hub again, email hello@teks.page.",
       "Having a problem? Write to hello@teks.page with what happened. Leave out names and observations.",
     ],
   },

@@ -133,7 +133,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
   }
   if (!access.isAdmin) {
     page.append(el("section", { className: "card" }, el("h3", {}, "District Admins Manage People"),
-      el("p", { className: "muted" }, "Ask your district's administrator to add or change people and roles.")));
+      el("p", { className: "muted" }, "Only your district's admins can add or change people and roles. For help, email hello@teks.page.")));
     return page;
   }
   // After a change: the list again, and the signed-in person's own roles and the district's data
@@ -151,7 +151,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", onClick: reload }, "Try Again")));
     return page;
   }
-  const context = { supabase, district, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, personName, viewAs, reload };
+  const context = { supabase, district, access, campuses: loaded.campuses, members: loaded.members, settings, data, isSuperAdmin, personID, personName, viewAs, reload };
   if (reviewRequested) { reviewRequested = false; queueMicrotask(() => openReview(context)); }
   // Super admins aren't counted: they're not this district's people.
   const peopleCount = loaded.members.filter((m) => m.roles.some((r) => r.role !== "super_admin")).length;
@@ -469,7 +469,8 @@ function openPerson(personID, context) {
 
   // For someone who can sign in but hasn't: a message to paste into the admin's own email program.
   const copyWelcome = el("button", { type: "button", className: "secondary", onClick: async () => {
-    const message = welcomeEmail({ name: member.name, email: member.email, roles: active.map((r) => r.role), sender: context.personName });
+    const message = welcomeEmail({ name: member.name, email: member.email, roles: active.map((r) => r.role), sender: context.personName,
+      enters: context.access.entersObservations !== false, cycles: context.access.usesCycles !== false });
     try {
       await navigator.clipboard.writeText(message);
       copyWelcome.textContent = "Copied";
