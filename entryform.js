@@ -97,11 +97,28 @@ export function writtenStepText(entry) {
   return how ? `${what} How: ${how}` : what;
 }
 
-/// What's still needed before submitting (a next action step is optional).
+/// The form's look-fors still without an answer: each needs N/A or 1–4 before submitting (the app's
+/// `unanswered`). `saved`: a submitted observation being changed keeps the blanks it already had.
+export function unansweredLookFors(record, names, saved = null) {
+  const keepsBlanks = saved != null && saved.form === record.form;
+  return names.filter((name) => record.scores?.[name] == null && (!keepsBlanks || saved.scores?.[name] != null));
+}
+
+/// "Choose N/A or 1–4 for Routines and Pacing.", or how many are left when there are more than three.
+export function answersNeeded(names) {
+  if (!names.length) return null;
+  if (names.length > 3) return `Choose N/A or 1–4 for every look-for. ${names.length} still need an answer.`;
+  const list = names.length < 3 ? names.join(" and ") : `${names[0]}, ${names[1]}, and ${names[2]}`;
+  return `Choose N/A or 1–4 for ${list}.`;
+}
+
+const scoreNeeded = "at least one look-for score";
+
+/// What's still needed before submitting, besides an answer for each look-for (a next action step is optional).
 export function missingForSubmit(record) {
   const missing = [];
   if (!record.employeeID) missing.push("a teacher");
-  if (!Object.values(record.scores ?? {}).some((score) => score?.rating?._0 != null)) missing.push("at least one look-for score");
+  if (!Object.values(record.scores ?? {}).some((score) => score?.rating?._0 != null)) missing.push(scoreNeeded);
   return missing;
 }
 
@@ -236,6 +253,9 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   let campuses = null;
   let saveTimer = null;
   let saving = Promise.resolve();
+  /// Look-fors left blank when submitting: marked until they're answered.
+  let unanswered = [];
+  const lookForRows = new Map();
   const status = el("p", { className: "muted", role: "status" });
   const withCulture = (data.settings.copies ?? []).some((copy) => copy.classroomCulture === true);
   const teacherList = teachers(data);
@@ -445,6 +465,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   /// A look-for's score: with the companion guide shown, the guide's 1–4 boxes (and N/A) are
   /// the choices; hidden, a plain N/A 1–4 control. Choosing the chosen box again clears it.
   function lookForRow(guide) {
+    const needed = el("p", { className: "error small" }, "Choose N/A or 1–4.");
     const group = `score-${guide.lookFor.replace(/\W+/g, "-")}`;
     const host = el("div", { className: "score-choices" });
     const choose = (value) => {
@@ -456,6 +477,7 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
     };
     function fill() {
       const chosen = scoreValue(guide.lookFor);
+      needed.hidden = chosen != null || !unanswered.includes(guide.lookFor);
       if (showsGuide) {
         host.replaceChildren(el("div", { className: "guide-levels", role: "radiogroup", "aria-label": `${guide.lookFor} score` },
           [0, 1, 2, 3, 4].map((value) => el("button", {
@@ -475,7 +497,9 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
       host.classList.add("appear");
     }
     fill();
-    return el("div", { className: "look-for" }, el("h4", {}, guide.lookFor), el("p", { className: "muted" }, guide.description), host);
+    const row = el("div", { className: "look-for" }, el("h4", {}, guide.lookFor), el("p", { className: "muted" }, guide.description), needed, host);
+    lookForRows.set(guide.lookFor, row);
+    return row;
   }
 
   // Next action step
@@ -579,8 +603,21 @@ export function showEntryForm(host, { data, supabase, district, personID, observ
   // Actions
   const teacherName = () => firstLast([record.staffLastName, record.staffFirstName].filter(Boolean).join(", "));
   const submitButton = el("button", { type: "button", onClick: async () => {
-    const missing = missingForSubmit(record);
-    if (missing.length) { status.textContent = `Before you submit, add ${missing.join(" and ")}.`; return; }
+    unanswered = unansweredLookFors(record, formLookFors(record.form, withCulture).map((l) => l.lookFor), isDraft() ? null : existing);
+    // Once every look-for has an answer, at least one has to be a score.
+    const missing = missingForSubmit(record).filter((item) => !unanswered.length || item !== scoreNeeded);
+    if (missing.length || unanswered.length) {
+      status.textContent = [missing.length ? `Before you ${isDraft() ? "submit" : "save"}, add ${missing.join(" and ")}.` : null, answersNeeded(unanswered)]
+        .filter(Boolean).join(" ");
+      if (unanswered.length) renderLookFors();
+      // To the first blank look-for (the message at the end of the form is out of sight then, so the row says what it needs).
+      if (!missing.length) {
+        const row = lookForRows.get(unanswered[0]);
+        row?.scrollIntoView({ block: "center" });
+        row?.querySelector("button, input")?.focus({ preventScroll: true });
+      }
+      return;
+    }
     const problem = dayProblem();
     if (problem) { status.textContent = problem; dateNote.textContent = problem; dateInput.focus(); return; }
     clearTimeout(saveTimer);
