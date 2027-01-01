@@ -2,13 +2,14 @@
 // Showing covers, so a card's number is its page's. Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo, shortName } from "./metrics.js";
+import { observationMetrics, format, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, delayedAlert, upTo, shortName } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { cycleRecord, cycleStatus, filteredRecords } from "./cycles.js";
 import { scopeOf, showingBar, showingHelp } from "./showing.js";
 import { leaderBoardGlance } from "./leaderboard.js";
+import { otherBoardDates, shownBoard } from "./sample.js";
 import { weeklyGoalCard } from "./settings.js";
 import { median } from "./helpers.js";
 
@@ -71,8 +72,12 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
 
   const cards = {
     leaderBoard: () => {
-      const board = data.ranking?.boards?.find((b) => b.grain === (view.allDates ? "All Dates" : grainNames[grain]) && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
+      const board = shownBoard(data.ranking, view, settings, view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader");
       if (!board) return empty;
+      // Its page's Other Dates, when they're in use.
+      if (otherBoardDates(view, settings)) {
+        return board.schoolDays === 0 ? { value: "–", caption: `No school days ${board.name}` } : leaderBoardGlance(board, data.boardAccess, board.name);
+      }
       // Like its page, the board follows only the dates in the filters; when the other filters leave a different latest period, name the board's.
       return leaderBoardGlance(board, data.boardAccess, view.allDates || s.start?.getTime() === board.start * 1000 ? s.name : `(${board.label})`);
     },
@@ -135,7 +140,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   const page = el("div", {},
     weeklyGoalCard(data),
     showingBar(view, setView, settings, { caption: s.caption,
-      explanation: `The cards cover ${showingHelp(view)}, and so does each page you open from here. Work still to do (feedback cycles waiting, documents not released) always counts everything in the filters, as of today. T-TESS cards use the latest ${grain === "pmRoutine" ? "PM Routine" : grain} with evaluations.` }));
+      explanation: `The cards cover ${showingHelp(view)}, and so does each page you open from here. Work still to do (feedback cycles waiting, documents not released) always counts everything in the filters, as of today. T-TESS cards use the latest ${grain === "pmRoutine" ? "PM Routine" : grain} with evaluations, and the Leader Board any Other Dates chosen on its page.` }));
   for (const [title, list] of sections) {
     const shown = list.filter(([key]) => isShown(key));
     if (!shown.length) continue;

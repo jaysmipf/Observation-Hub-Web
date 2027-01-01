@@ -3,7 +3,7 @@
 // Profiles), with no sign-in. `sample/sample-data.json` is made by the app's
 // WebSampleExportTests (the app's own sample loader); nothing here needs a sign-in.
 
-import { buckets, routinePeriods, grainNames, startOfDay, networkDays, holidayDays, addDays } from "./metrics.js";
+import { buckets, routinePeriods, periodFor, periodDates, grainNames, startOfDay, networkDays, holidayDays, addDays } from "./metrics.js";
 import { hasNoScores } from "./data.js";
 import { filters, dateBounds } from "./filters.js";
 import { scopeOf } from "./showing.js";
@@ -74,10 +74,31 @@ function leadersAgainstGoal(leaders, goal, countOf, key) {
 /// The Leader Board's ranks with numbers, worked out like the app's LeadershipRanking.make: the
 /// latest week, month, and PM Routine with scored observations, and every date; each campus's leaders' observations
 /// at that campus; ranked per full-time leader or by total; ties share a rank.
+/// The Leader Board's Other Dates (the app's LeaderBoardDates): the whole week (Monday–Sunday) or month
+/// before this one. Showing's Week is the latest one with observations.
+export const leaderBoardDates = [
+  { key: "lastWeek", title: "Last Week", name: "last week", grain: "week" },
+  { key: "lastMonth", title: "Last Month", name: "last month", grain: "month" },
+];
+
+/// The boards' names, as the app stores its periods' names, and for the Other Dates, their titles.
+const boardGrain = (key) => grainNames[key] ?? leaderBoardDates.find((d) => d.key === key)?.title ?? "All Dates";
+
+/// The Leader Board's Other Dates in use, or null when it follows Showing. They wait while the filters have dates.
+export const otherBoardDates = (view, settings) => (filters.range.kind !== "all" && dateBounds(settings) != null
+  ? null : leaderBoardDates.find((d) => d.key === view.leaderBoardDates) ?? null);
+
+/// The board for the page's dates and ranking; the At a Glance card uses the same one.
+export function shownBoard(ranking, view, settings, rankBy) {
+  const other = otherBoardDates(view, settings);
+  const grain = boardGrain(other?.key ?? (view.allDates ? "allDates" : view.grain));
+  return ranking?.boards?.find((b) => b.grain === grain && b.ranking === rankBy && b.counts === "walkthroughs");
+}
+
 /// The boards' dates, within any dates in the filters: the latest week, month, and PM Routine with
-/// scored observations here, and every date (Showing › All Dates). `counted` is the part of the
+/// scored observations here, every date (Showing › All Dates), and the Other Dates while the filters have none. `counted` is the part of the
 /// period inside the filters' dates, and `days` its school days for the goal.
-export function rankingPeriods(data) {
+export function rankingPeriods(data, now = new Date()) {
   const { settings } = data;
   const bounds = filters.range.kind === "all" ? null : dateBounds(settings);
   const scored = data.observations.filter((o) => !hasNoScores(o) && (!bounds || (o.date && o.date >= bounds.start && o.date < bounds.end)));
@@ -99,6 +120,13 @@ export function rankingPeriods(data) {
     boards.push({ grain: "allDates", latest: { period, observations: scored }, counted: period, name: every.name, caption: every.caption,
       days: bounds ? schoolDays(period) : daysAcrossYears(scored, holidays) });
   }
+  if (!bounds) {
+    for (const { key, title, name, grain } of leaderBoardDates) {
+      const period = periodFor(addDays(periodFor(now, grain, routines).start, -1), grain, routines);
+      const observations = scored.filter((o) => o.date && o.date >= period.start && o.date < period.end);
+      boards.push({ grain: key, latest: { period, observations }, counted: period, name, caption: `${title} · ${periodDates(period)}`, days: schoolDays(period) });
+    }
+  }
   return boards;
 }
 
@@ -119,13 +147,13 @@ function daysAcrossYears(observations, holidays) {
 
 /// `remoteCounts(grain, period)`: the database's leader counts for those dates
 /// (`leader_board_counts`), for campus users and coaches, who have only their own campuses' data.
-export function sampleRanking(data, remoteCounts = () => null) {
+export function sampleRanking(data, remoteCounts = () => null, now = new Date()) {
   const leaders = data.settings.leaders ?? [];
   if (!leaders.length) return null;
   const key = (name) => displayName(name).trim().toLowerCase();
   const observerOf = leaderMatcher(leaders);
   const boards = [];
-  for (const { grain, latest, counted, name, caption, days: schoolDays } of rankingPeriods(data)) {
+  for (const { grain, latest, counted, name, caption, days: schoolDays } of rankingPeriods(data, now)) {
     const counts = new Map();
     const remote = remoteCounts(grain, counted);
     if (remote) {
@@ -156,13 +184,13 @@ export function sampleRanking(data, remoteCounts = () => null) {
       const average = c.share > 0 ? c.total / c.share : 0;
       return { ...c, average, met: average >= wholeGoal(goal) };
     });
-    const label = grain === "week" ? `Week of ${latest.period.label}` : latest.period.label;
+    const label = grain === "week" || grain === "lastWeek" ? `Week of ${latest.period.label}` : latest.period.label;
     for (const ranking of ["perLeader", "campusTotal"]) {
       const score = (c) => (ranking === "campusTotal" ? c.total : c.average);
       const sorted = [...rows].sort((a, b) => score(b) - score(a) || a.campus.localeCompare(b.campus));
       boards.push({
-        grain: grainNames[grain] ?? "All Dates", ranking, counts: "walkthroughs", label,
-        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000, people, goal,
+        grain: boardGrain(grain), ranking, counts: "walkthroughs", label,
+        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000, people, goal, schoolDays: Math.max(schoolDays, 0),
         counted, name, caption,
         campuses: sorted.map((c) => ({
           campus: c.campus, rank: 1 + sorted.filter((o) => score(o) > score(c)).length,

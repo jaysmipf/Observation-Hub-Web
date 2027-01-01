@@ -6,7 +6,7 @@
 import { el, tile, headline, info, table, displayDate } from "./ui.js";
 import { networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList, newTeacherStatus, tiaStatus, doiStatus, format, periodDates } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
-import { scopeOf, showingBar, showingHelp, everyDateNote } from "./showing.js";
+import { scopeOf, showingBar, showingHelp, everyDateNote, otherDatesPicker } from "./showing.js";
 import { filteredTTESS } from "./ttess.js";
 import { timeOfDayGrid, startHour, dayTimeExplanation } from "./timeofday.js";
 import { displayName } from "./names.js";
@@ -113,14 +113,8 @@ export function coveragePage({ data, view, setView, access = null }) {
       type: "button", role: "radio", "aria-checked": ttess === value ? "true" : "false", className: ttess === value ? "selected" : null,
       onClick: () => setView({ coverageUsesTTESS: value }),
     }, title))) : null;
-  const dated = filters.range.kind !== "all" && dateBounds(settings) != null;
   const datesKey = ttess ? "coverageTTESSDates" : "coverageDates";
-  const otherPicker = el("select", {
-    "aria-label": "Other Dates", disabled: dated, title: dated ? "Clear the dates in the filters to use these" : null,
-    onChange: (e) => setView({ [datesKey]: e.target.value }),
-  },
-  span.other ? null : el("option", { value: "", selected: true, disabled: true }, "Other Dates"),
-  otherDates.map((d) => el("option", { value: d.key, selected: d.key === span.other }, d.title)));
+  const otherPicker = otherDatesPicker(otherDates, span.other, settings, (key) => setView({ [datesKey]: key }));
   const page = el("div", {}, showingBar(view, setView, settings, {
     caption: span.caption, other: span.other != null, onChoose: () => (span.other ? { [datesKey]: "showing" } : {}),
     extra: [otherPicker, switcher].filter(Boolean),

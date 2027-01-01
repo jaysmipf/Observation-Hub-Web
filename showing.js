@@ -71,7 +71,7 @@ export function scopeOf(list, settings, view, what = "observations") {
 }
 
 /// Week | Month | PM Routine | All Dates, and the dates they come to. `extra` goes after the choice.
-/// Coverage's Other Dates replace the choice: `other` is true while they do, and `onChoose` leaves them.
+/// Coverage's and the Leader Board's Other Dates replace the choice: `other` is true while they do, and `onChoose` leaves them.
 export function showingBar(view, setView, settings, { caption = null, explanation, extra = null, other = false, onChoose = null }) {
   const choices = [["week", "Week"], ["month", "Month"]];
   if (routinePeriods(settings).length || view.grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
@@ -89,6 +89,18 @@ export function showingBar(view, setView, settings, { caption = null, explanatio
     extra,
     explanation ? info(explanation) : null,
     caption ? el("span", { className: "caption" }, caption) : null);
+}
+
+/// Dates only one page has (Coverage, Leader Board), beside Showing. `chosen` is null while the page follows
+/// Showing. They wait while the filters have dates.
+export function otherDatesPicker(choices, chosen, settings, onChange) {
+  const dated = filters.range.kind !== "all" && dateBounds(settings) != null;
+  return el("select", {
+    "aria-label": "Other Dates", disabled: dated, title: dated ? "Clear the dates in the filters to use these" : null,
+    onChange: (e) => onChange(e.target.value),
+  },
+  chosen ? null : el("option", { value: "", selected: true, disabled: true }, "Other Dates"),
+  choices.map((d) => el("option", { value: d.key, selected: d.key === chosen }, d.title)));
 }
 
 /// Says a card covers every date in the filters, whatever Showing is.

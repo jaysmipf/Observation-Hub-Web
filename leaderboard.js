@@ -4,9 +4,10 @@
 // campuses show only their rank.
 
 import { el, info, headline } from "./ui.js";
-import { grainNames, fixed } from "./metrics.js";
+import { fixed } from "./metrics.js";
 import { filters } from "./filters.js";
-import { showingBar, showingHelp } from "./showing.js";
+import { showingBar, showingHelp, otherDatesPicker } from "./showing.js";
+import { leaderBoardDates, otherBoardDates, shownBoard } from "./sample.js";
 import { hasNoScores } from "./data.js";
 import { displayName, firstLast, leaderMatcher } from "./names.js";
 import { showsLeaderBoardNumbers } from "./roles.js";
@@ -18,14 +19,15 @@ const rankings = [
 
 export function leaderBoardPage({ data, view, setView }) {
   const { ranking, settings, observations } = data;
-  const grain = view.grain;
   const rankBy = rankings.some((r) => r.key === view.boardRanking) ? view.boardRanking : "perLeader";
   // Observations rank and count toward the goal (T-TESS is shown beside it).
-  // The ranks are stored under the app's period names ("Week", "Month", "PM Routine").
-  const board = ranking?.boards?.find((b) => b.grain === (view.allDates ? "All Dates" : grainNames[grain]) && b.ranking === rankBy && b.counts === "walkthroughs");
+  const board = shownBoard(ranking, view, settings, rankBy);
+  const other = otherBoardDates(view, settings);
 
   const page = el("div", {}, showingBar(view, setView, settings, { caption: board?.caption,
-    explanation: `The board covers ${showingHelp(view)}, and the goal is scaled to the school days in it.` }));
+    other: other != null, onChoose: () => (other ? { leaderBoardDates: "showing" } : {}),
+    extra: otherDatesPicker(leaderBoardDates, other?.key ?? null, settings, (key) => setView({ leaderBoardDates: key })),
+    explanation: `The board covers ${other ? "the dates in Other Dates" : showingHelp(view)}, and the goal is scaled to the school days in it. Last Week and Last Month are the whole week (Monday–Sunday) and month before this one. They're only for this page and its At a Glance card, and aren't offered while the filters have dates.` }));
 
   if (!board) {
     if (filters.range.kind !== "all") {
@@ -35,6 +37,11 @@ export function leaderBoardPage({ data, view, setView }) {
     }
     page.append(el("section", { className: "card" }, el("h3", {}, "No Ranking Yet"),
       el("p", { className: "muted" }, "The district's Leader Board appears here once it's shared with you and synced.")));
+    return page;
+  }
+  if (other && board.schoolDays === 0) {
+    page.append(el("section", { className: "card" }, el("h3", {}, `No School Days ${other.title}`),
+      el("p", { className: "muted" }, "Every weekday is a holiday or break on the School Calendar, so there's no goal to rank against. Choose other dates above.")));
     return page;
   }
   // Campuses whose observations are here (their leaders' cards), and whose numbers show.
