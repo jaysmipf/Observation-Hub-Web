@@ -468,7 +468,7 @@ async function supabaseSignedIn({ session, name, rawName, personID: id, assignme
   signedInName = name ?? "";
   signedInEmail = session.user.email ?? "";
   showAccount();
-  showWelcomeIfNeeded();
+  showWelcomeIfNeeded(assignments.find((a) => a.district_id)?.district_id);
   cacheKey = `supabase:${session.user.id}`;
   const cached = await cachedZones(cacheKey);
   if (cached?.zones) {
@@ -718,8 +718,8 @@ const pages = [
     shown: isHubAdmin, render: () => regionalUsersPage({ supabase, rolesChanged: () => refreshSupabase() }) },
   { key: "superAdmins", title: "Super Admins", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
     shown: isHubAdmin, render: () => superAdminsPage({ supabase }) },
-  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, districtName: shownDistrictName(), rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(shownDistrictName()), saveGoal }) },
-  { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView }) },
+  { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, districtName: shownDistrictName(), rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(shownDistrictName()), saveGoal, districtID: isSample ? null : shownDistrict()?.id }) },
+  { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView, isAdmin: (isSample ? currentSampleAccess() : currentAccess()).isAdmin, districtID: isSample ? null : shownDistrict()?.id }) },
 ];
 
 /// Pages this person can open: the Leader Board only when it was shared with them.

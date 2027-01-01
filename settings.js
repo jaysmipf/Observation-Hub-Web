@@ -11,6 +11,7 @@ import { hasNoScores } from "./data.js";
 import { storage } from "./storage.js";
 import { icon, providerLogo } from "./icons.js";
 import { place } from "./account.js";
+import { contactCard } from "./contact.js";
 import { roleTitles } from "./userlist.js";
 import { mondayOf, sameText as same } from "./helpers.js";
 
@@ -64,7 +65,7 @@ export function effectiveGoal(data) {
 
 // MARK: Settings page
 
-export function settingsPage({ data, districtName = null, rerender, roles = null, profileReports = null, inbox = null, saveGoal = null }) {
+export function settingsPage({ data, districtName = null, rerender, roles = null, profileReports = null, inbox = null, saveGoal = null, districtID = null }) {
   const { settings } = data;
   const me = you();
   const update = () => { saveFilters(); rerender(); };
@@ -139,7 +140,7 @@ export function settingsPage({ data, districtName = null, rerender, roles = null
     el("h3", {}, "Delete Account"),
     el("p", { className: "muted small" }, "Removes your roles and your sign-in. Observations and evaluations you did stay with your district, which owns them."),
     el("button", { type: "button", className: "secondary destructive", onClick: confirmDeleteAccount }, "Delete Account…")) : null;
-  return el("div", { className: "settings" }, rolesCard, methodsCard, display, youCard, inbox, profileReports, deleteCard);
+  return el("div", { className: "settings" }, rolesCard, roles ? contactCard(districtID) : null, methodsCard, display, youCard, inbox, profileReports, deleteCard);
 }
 
 /// Delete Account: what goes, what stays, and typing DELETE to go ahead (the app's DeleteAccountSheet).
