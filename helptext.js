@@ -359,7 +359,7 @@ export const helpTopics = [
      "- **Columns:** choose which ones show, and their order.",
      "- **Formatting:** add a heatmap or color rules. In the score colors, blue is 3 and up, orange is 2s, and red is below 2.",
      "- **Compare with Previous Period** puts the last period beside this one.",
-     "Click a column's heading to sort by it."
+     "Click a column's heading to sort by it. Names stay in place while you scroll sideways."
     ]
    },
    {
