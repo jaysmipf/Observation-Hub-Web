@@ -35,6 +35,21 @@ export function teacherChoices(data, access) {
   return [...byID.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/// Whether nothing has been released to someone who is only a teacher, whatever the filters (the app's `hasNothingReleased`).
+export const nothingReleased = (data, access) => !!access?.isTeacherOnly && !data.observations.length && !data.ttess.length;
+
+/// What that teacher sees instead of a page of blanks (the app's `NothingReleasedView`, same words).
+/// `status`: "downloading" or "unfinished" until their data is all here.
+export function nothingReleasedCard({ status = null, openQuickStart }) {
+  const [title, message] = {
+    downloading: ["Your Data Is Still Downloading…", "Anything released to you shows here when it's done."],
+    unfinished: ["Your Data Didn't Finish Downloading", "Check your internet connection, then try again."],
+  }[status] ?? ["Nothing Has Been Released to You Yet",
+    "After someone observes your classroom and releases the observation to you, your scores and feedback show here. A message will be in your Inbox, too. Nothing is emailed, so check back after a visit."];
+  return el("section", { className: "card" }, el("h3", {}, title), el("p", {}, message),
+    status ? null : el("div", { className: "row" }, el("button", { type: "button", onClick: openQuickStart }, "Open Quick Start")));
+}
+
 /// `access`: the viewer's roles; a teacher looking at their own profile sees no Not Released counts.
 export function teacherProfilePage({ data, view, setView, access = null }) {
   const { settings } = data;

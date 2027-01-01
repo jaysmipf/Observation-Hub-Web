@@ -17,13 +17,13 @@ import { ttessTrendsPage, ttessDimensionsPage, isRated } from "./ttess.js";
 import { documentStatusPage } from "./docstatus.js";
 import { cyclesPage, cycleFilterBar } from "./cycles.js";
 import { atAGlancePage } from "./glance.js";
-import { teacherProfilePage } from "./teacherprofile.js";
+import { teacherProfilePage, nothingReleased, nothingReleasedCard } from "./teacherprofile.js";
 import { teacherGrowthPage, observerCalibrationPage } from "./growth.js";
 import { observerProfilePage, observerAccess } from "./observerprofile.js";
 import { coveragePage } from "./coverage.js";
 import { actionStepsPage } from "./actionsteps.js";
 import { settingsPage, identity } from "./settings.js";
-import { helpPage, showWelcomeIfNeeded } from "./help.js";
+import { helpPage, openQuickStart, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage, setTemporaryStorage } from "./storage.js";
 import { icon } from "./icons.js";
@@ -775,26 +775,34 @@ function render() {
     }
   }
   showSampleBanner();
-  if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
+  // Where the last page isn't open to this person (At a Glance, the first time), a teacher starts on their own profile, like the app.
+  if (!visiblePages().some((p) => p.key === state.page)) {
+    state.page = (visiblePages().find((p) => p.key === "teacherProfile" && (isSample ? currentSampleAccess() : currentAccess()).isTeacherOnly) ?? visiblePages()[0]).key;
+  }
   const page = pages.find((p) => p.key === state.page);
   renderSidebar();
   // District Settings carries the open district's name.
   $("page-title").textContent = page.key === "districtSettings" && shownDistrictName() ? `${shownDistrictName()} Settings` : page.title;
   // Every dashboard prints (or saves as a PDF), like the app's Export PDF; not Settings, Help, People, or lists.
-  $("print-button").hidden = !isExportable(page);
-  showSavedViews(page);
-  $("filter-bar").hidden = !page.usesFilters;
-  if (page.usesFilters) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
+  // A teacher nothing has been released to has nothing to filter, print, or save.
+  const isEmptyProfile = page.key === "teacherProfile" && nothingReleased(state.data, isSample ? currentSampleAccess() : currentAccess());
+  $("print-button").hidden = isEmptyProfile || !isExportable(page);
+  if (isEmptyProfile) $("saved-views").replaceChildren(); else showSavedViews(page);
+  $("filter-bar").hidden = isEmptyProfile || !page.usesFilters;
+  if (page.usesFilters && !isEmptyProfile) renderFilterBar(page.datesOnly); else $("filter-summary").textContent = "";
   clearCharts();
   // Profiles print with "Confidential" in each page's footer, like the app's profile PDFs.
   document.body.classList.toggle("confidential", profileKinds.some((k) => k.key === page.key));
   document.body.classList.toggle("page-margin-footer", printsMarginFooter);
   setPrintNote();
   const hasData = page.hasData ? page.hasData() : page.ttess ? state.data.ttess.length : state.data.observations.length;
-  const content = viewing && ["inbox", "settings"].includes(page.key) ? viewAsClosedPage(page.key) : hasData || !page.usesFilters ? page.render() : emptyState();
+  const content = viewing && ["inbox", "settings"].includes(page.key) ? viewAsClosedPage(page.key)
+    : isEmptyProfile ? nothingReleasedCard({ status: !supabaseMode || lastChecked ? null : isUpdating ? "downloading" : "unfinished",
+      openQuickStart: () => openQuickStart(() => openPage("help")) })
+    : hasData || !page.usesFilters ? page.render() : emptyState();
   $("page").replaceChildren(...(viewing ? [viewAsBanner(viewing, () => stopViewing())] : []), content);
   // Export CSV and Copy as Image on each dashboard card.
-  if (isExportable(page)) addCardActions($("page"), page.title);
+  if (isExportable(page) && !isEmptyProfile) addCardActions($("page"), page.title);
 }
 
 // MARK: Saved Views

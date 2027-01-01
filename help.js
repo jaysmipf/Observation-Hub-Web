@@ -104,6 +104,12 @@ export function helpPage({ view, setView, access = {}, hasEvaluations = false, d
       : quickShown.length ? null : el("p", { className: "muted" }, "No help matches that search."));
 }
 
+/// Opens Help with the person's own Quick Start open.
+export function openQuickStart(openHelp) {
+  opensQuickStart = true;
+  openHelp();
+}
+
 const welcomeKey = "observationHubWelcomeShown";
 
 /// The first time someone signs in: what they can do, what stays private, and who to ask.
@@ -120,7 +126,7 @@ export function showWelcomeIfNeeded(districtID, openHelp) {
     row("Help Is in the Sidebar", "Quick Start has your first steps on one page, and Words to Know covers terms that are new to you."),
     el("div", { className: "welcome-row" }, el("strong", {}, "Who to Ask"), contactLine(districtID)),
     el("div", { className: "row" },
-      el("button", { type: "button", onClick: () => { close(); opensQuickStart = true; openHelp(); } }, "Open Quick Start"),
+      el("button", { type: "button", onClick: () => { close(); openQuickStart(openHelp); } }, "Open Quick Start"),
       el("button", { type: "button", className: "secondary", onClick: close }, "Not Now")));
   dialog.addEventListener("cancel", close);
   document.body.append(dialog);
