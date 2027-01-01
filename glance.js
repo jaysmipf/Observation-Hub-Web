@@ -2,7 +2,7 @@
 // Showing covers, so a card's number is its page's. Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo } from "./metrics.js";
+import { observationMetrics, format, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo, shortName } from "./metrics.js";
 import { applyFilters } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
@@ -16,8 +16,8 @@ const empty = { value: "–", caption: "Nothing to show for these filters" };
 const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 /// "Viewed by teachers" with the median days to view and how many aren't released.
-/// `waiting`: every item in the filters, when those not released are counted as of today.
-function documentGlance(items, settings, caption, waiting = null) {
+/// `waiting`: every item in the filters: those not released are counted as of today.
+function documentGlance(items, settings, caption, waiting) {
   if (!items.length) return empty;
   const holidays = holidayDays(settings);
   const viewed = items.filter((i) => documentState(i) === "viewed");
@@ -28,11 +28,11 @@ function documentGlance(items, settings, caption, waiting = null) {
     return Math.max(networkDays(i.date, new Date(year, Number(match[1]) - 1, Number(match[2])), holidaysFor(i.school, holidays)) - 1, 0);
   }).filter((d) => d != null);
   const m = median(days);
-  const notReleased = (waiting ?? items).filter((i) => documentState(i) === "notReleased").length;
+  const notReleased = waiting.filter((i) => documentState(i) === "notReleased").length;
   return {
     value: format.percent(viewed.length / items.length),
     caption,
-    detail: `Median ${m == null ? "–" : upTo(m)} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released${waiting ? " as of today" : ""}`,
+    detail: `Median ${m == null ? "–" : upTo(m)} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released as of today`,
   };
 }
 
@@ -61,9 +61,13 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   const grain = view.grain;
   const observations = applyFilters(data.observations, settings);
   const s = scopeOf(observations, settings, view);
-  const scopedTTESS = filteredTTESS(data).filter((e) => s.contains(e.date));
+  // T-TESS pages cover the latest period with evaluations, so their cards do; one that isn't the period named above says so.
+  const t = scopeOf(filteredTTESS(data), settings, view, "evaluations");
+  const scopedTTESS = t.observations;
+  const from = t.period && t.period.start.getTime() !== s.period?.start.getTime() ? ` · from ${shortName(t.period, grain)}` : "";
   // Like the pages, the Document Status cards count unreleased items even when they're hidden elsewhere.
-  const released = (list) => list.filter((item) => s.contains(item.date));
+  const inScope = (scope, list) => list.filter((item) => scope.contains(item.date));
+  const dated = (glance) => (glance.detail ? { ...glance, detail: glance.detail + from } : glance);
 
   const cards = {
     leaderBoard: () => {
@@ -90,7 +94,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     dataTable: () => groupGlance(s.observations, settings, view, (list) => observationMetrics(list).average),
     documentStatus: () => {
       const all = applyFilters(data.observations, settings, null, { withUnreleased: true });
-      return documentGlance(released(all), settings, "Viewed by teachers", all);
+      return documentGlance(inScope(s, all), settings, "Viewed by teachers", all);
     },
     feedbackCycles: () => {
       const holidays = holidayDays(settings);
@@ -104,19 +108,22 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up, as of today", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${format.percent(complete)} complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
     },
     ttessTrends: () => {
-      if (!scopedTTESS.length) return { value: "–", caption: `No T-TESS evaluations ${s.name}` };
+      if (!scopedTTESS.length) return { value: "–", caption: "No T-TESS evaluations for these filters" };
       const m = ttessMetrics(scopedTTESS);
-      return { value: format.percent(m.proficientShare), caption: "T-TESS evaluations averaging Proficient or above", detail: `${m.count.toLocaleString()} evaluations · average ${format.score(m.average)} of 5` };
+      return { value: format.percent(m.proficientShare), caption: "T-TESS evaluations averaging Proficient or above", detail: `${plural(m.count, "evaluation", "evaluations")} · average ${format.score(m.average)} of 5${from}` };
     },
     ttessDimensions: () => {
       const m = ttessMetrics(scopedTTESS);
       const sorted = dimensionList.filter((d) => m.dimensionAverages[d.code] != null).map((d) => [d, m.dimensionAverages[d.code]])
         .sort((a, b) => a[1] - b[1] || a[0].code.localeCompare(b[0].code));
       if (!sorted.length) return empty;
-      return { value: format.score(sorted[0][1]), caption: `Lowest: ${sorted[0][0].title}`, detail: `Highest: ${sorted.at(-1)[0].title} (${format.score(sorted.at(-1)[1])})` };
+      return { value: format.score(sorted[0][1]), caption: `Lowest: ${sorted[0][0].title}`, detail: `Highest: ${sorted.at(-1)[0].title} (${format.score(sorted.at(-1)[1])})${from}` };
     },
-    ttessDataTable: () => groupGlance(scopedTTESS, settings, view, (list) => ttessMetrics(list).average),
-    ttessDocumentStatus: () => documentGlance(released(filteredTTESS(data, { withUnreleased: true })), settings, "T-TESS evaluations viewed by teachers"),
+    ttessDataTable: () => dated(groupGlance(scopedTTESS, settings, view, (list) => ttessMetrics(list).average)),
+    ttessDocumentStatus: () => {
+      const all = filteredTTESS(data, { withUnreleased: true });
+      return dated(documentGlance(inScope(t, all), settings, "T-TESS evaluations viewed by teachers", all));
+    },
   };
 
   // The Leader Board card leads the Observations cards (a section of its own left one card beside
@@ -128,7 +135,7 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   const page = el("div", {},
     weeklyGoalCard(data),
     showingBar(view, setView, settings, { caption: s.caption,
-      explanation: `The cards cover ${showingHelp(view)}, and so does each page you open from here. Work still to do (feedback cycles waiting, observations not released) always counts everything in the filters, as of today.` }));
+      explanation: `The cards cover ${showingHelp(view)}, and so does each page you open from here. Work still to do (feedback cycles waiting, documents not released) always counts everything in the filters, as of today. T-TESS cards use the latest ${grain === "pmRoutine" ? "PM Routine" : grain} with evaluations.` }));
   for (const [title, list] of sections) {
     const shown = list.filter(([key]) => isShown(key));
     if (!shown.length) continue;

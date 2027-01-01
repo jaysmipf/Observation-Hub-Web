@@ -34,8 +34,8 @@ const short = (date) => date.toLocaleDateString(undefined, { month: "short", day
 
 /// What these records (observations, evaluations, or anything with a `date`) come down to for the
 /// Showing choice: { observations, contains(date), start, end, period, previous, name, caption }.
-/// `period` is null for All Dates.
-export function scopeOf(list, settings, view) {
+/// `period` is null for All Dates. T-TESS evaluations have their own latest period, so pass theirs.
+export function scopeOf(list, settings, view, what = "observations") {
   const filtered = filters.range.kind !== "all" && dateBounds(settings) != null;
   const grain = view.grain;
   if (view.allDates) {
@@ -44,16 +44,16 @@ export function scopeOf(list, settings, view) {
     if (filtered) {
       const { start, end } = dateBounds(settings);
       const title = filters.range.kind === "custom" ? periodDates({ start, end }) : rangeTitle(settings, list);
-      return { ...everything, start, end, name: "in these dates", caption: list.length ? `${title} · the dates in the filters` : "No observations for these filters" };
+      return { ...everything, start, end, name: "in these dates", caption: list.length ? `${title} · the dates in the filters` : `No ${what} for these filters` };
     }
-    if (!dates.length) return { ...everything, name: "across all dates", caption: "No observations for these filters" };
+    if (!dates.length) return { ...everything, name: "across all dates", caption: `No ${what} for these filters` };
     const first = dates.reduce((a, b) => (b < a ? b : a)), last = dates.reduce((a, b) => (b > a ? b : a));
     const start = startOfDay(first), end = addDays(startOfDay(last), 1);
     return { ...everything, start, end, name: "across all dates", caption: `All Dates · ${short(first) === short(last) ? short(first) : periodDates({ start, end })}` };
   }
   const periods = buckets(list, grain, routinePeriods(settings));
   const latest = periods.at(-1);
-  if (!latest) return { observations: [], contains: () => false, period: null, previous: null, filtered, name: "for these filters", caption: "No observations for these filters" };
+  if (!latest) return { observations: [], contains: () => false, period: null, previous: null, filtered, name: "for these filters", caption: `No ${what} for these filters` };
   const { period } = latest;
   const previous = periods.length > 1 ? periods.at(-2) : null;
   const now = new Date();
@@ -71,13 +71,14 @@ export function scopeOf(list, settings, view) {
 }
 
 /// Week | Month | PM Routine | All Dates, and the dates they come to. `extra` goes after the choice.
-export function showingBar(view, setView, settings, { caption = null, explanation, extra = null }) {
+/// Coverage's Other Dates replace the choice: `other` is true while they do, and `onChoose` leaves them.
+export function showingBar(view, setView, settings, { caption = null, explanation, extra = null, other = false, onChoose = null }) {
   const choices = [["week", "Week"], ["month", "Month"]];
   if (routinePeriods(settings).length || view.grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
   choices.push(["allDates", "All Dates"]);
-  const chosen = view.allDates ? "allDates" : view.grain;
+  const chosen = other ? null : view.allDates ? "allDates" : view.grain;
   // Chosen by the person, so clearing the dates in the filters leaves it alone.
-  const choose = (key) => setView({ ...(key === "allDates" ? {} : { grain: key }), allDates: key === "allDates", datesChoseAll: false });
+  const choose = (key) => setView({ ...(key === "allDates" ? {} : { grain: key }), allDates: key === "allDates", datesChoseAll: false, ...onChoose?.() });
   return el("div", { className: "period-bar" },
     el("span", { className: "muted" }, "Showing"),
     el("div", { className: "segmented", role: "radiogroup", "aria-label": "Showing" },

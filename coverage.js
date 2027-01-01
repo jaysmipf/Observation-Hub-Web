@@ -1,48 +1,54 @@
 // Coverage (the app's CoverageView): which teachers have and haven't been observed (or
-// evaluated) in a window. With a Teacher Roster everyone on it counts; otherwise everyone
-// observed. Observations / T-TESS switch, the window (Last 30 Days, This Month, Current PM
-// Routine, This School Year, Filter's Date Range), by campus, not observed, and visit frequency.
+// evaluated). With a Teacher Roster everyone on it counts; otherwise everyone observed. The dates are
+// Showing's, or its own Other Dates (Last 30 Days, This School Year), which it opens on. Observations /
+// T-TESS switch (each remembers its dates), by campus, not observed, and visit frequency.
 
 import { el, tile, headline, info, table, displayDate } from "./ui.js";
-import { routinePeriods, networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList, newTeacherStatus, tiaStatus, doiStatus, format } from "./metrics.js";
+import { networkDays, holidayDays, holidaysFor, addDays, startOfDay, tierFor, gradeBand, hasTeacherList, newTeacherStatus, tiaStatus, doiStatus, format, periodDates } from "./metrics.js";
 import { applyFilters, filters, dateBounds, compareValues } from "./filters.js";
+import { scopeOf, showingBar, showingHelp, everyDateNote } from "./showing.js";
 import { filteredTTESS } from "./ttess.js";
 import { timeOfDayGrid, startHour, dayTimeExplanation } from "./timeofday.js";
 import { displayName } from "./names.js";
 import { visibleRoster } from "./roles.js";
 
-const windows = [
-  { key: "last30Days", title: "Last 30 Days" },
-  { key: "thisMonth", title: "This Month" },
-  { key: "currentRoutine", title: "Current PM Routine" },
-  { key: "thisSchoolYear", title: "This School Year" },
-  { key: "filterRange", title: "Filter's Date Range" },
+/// Dates only Coverage has, beside Showing.
+const otherDates = [
+  { key: "last30Days", title: "Last 30 Days", name: "in the last 30 days" },
+  { key: "thisSchoolYear", title: "This School Year", name: "this school year" },
 ];
 
-/// The window's dates: start, and end (the day after the last day).
-function interval(key, settings, now = new Date()) {
+/// An Other Dates choice's start, and end (the day after the last day).
+function otherInterval(key, settings, now = new Date()) {
   const tomorrow = addDays(startOfDay(now), 1);
-  const last30 = { start: addDays(tomorrow, -30), end: tomorrow };
-  switch (key) {
-    case "thisMonth":
-      return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: new Date(now.getFullYear(), now.getMonth() + 1, 1) };
-    case "currentRoutine": {
-      const periods = routinePeriods(settings);
-      const period = periods.find((p) => now >= p.start && now < p.end) ?? periods.at(-1);
-      return period ? { start: period.start, end: period.end } : last30;
+  if (key !== "thisSchoolYear") return { start: addDays(tomorrow, -30), end: tomorrow };
+  // July 1 (or the first day of school, when set and later) through today.
+  const july = new Date(now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1, 6, 1);
+  const first = settings.schoolYearStart ? startOfDay(settings.schoolYearStart) : null;
+  const start = first && first > july ? first : july;
+  return { start: start < tomorrow ? start : tomorrow, end: tomorrow };
+}
+
+/// The dates Coverage counts visits in (coveredDates in the app): { start, end, name, caption, other }.
+/// Dates in the filters are the outer limit on every page, so Other Dates wait until they're cleared.
+/// `list`: the observations or evaluations the filters keep, dates included.
+export function coveredDates(list, settings, view, ttess) {
+  const limit = filters.range.kind !== "all" ? dateBounds(settings) : null;
+  const saved = (ttess ? view.coverageTTESSDates : view.coverageDates) ?? (ttess ? "thisSchoolYear" : "last30Days");
+  if (saved === "showing" || limit) {
+    const scope = scopeOf(list, settings, view, ttess ? "evaluations" : "observations");
+    if (scope.start) {
+      return {
+        start: limit && limit.start > scope.start ? limit.start : scope.start, end: limit && limit.end < scope.end ? limit.end : scope.end,
+        name: scope.name, caption: scope.caption.split(", compared with")[0], other: null,
+      };
     }
-    case "thisSchoolYear": {
-      // July 1 (or the first day of school, when set and later) through today.
-      const july = new Date(now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1, 6, 1);
-      const first = settings.schoolYearStart ? startOfDay(settings.schoolYearStart) : null;
-      const start = first && first > july ? first : july;
-      return { start: start < tomorrow ? start : tomorrow, end: tomorrow };
-    }
-    case "filterRange":
-      return dateBounds(settings) ?? { start: new Date(0), end: tomorrow };
-    default:
-      return last30;
+    // Nothing matches: the dates in the filters, or the last 30 days.
+    if (limit) return { ...limit, name: "in these dates", caption: scope.caption, other: null };
   }
+  const choice = otherDates.find((d) => d.key === saved) ?? otherDates[0];
+  const dates = otherInterval(choice.key, settings);
+  return { ...dates, name: choice.name, caption: `${choice.title} · ${periodDates(dates)}`, other: saved === "showing" ? null : choice.key };
 }
 
 const shortDate = displayDate;
@@ -53,9 +59,8 @@ export function coveragePage({ data, view, setView, access = null }) {
   const ttess = view.coverageUsesTTESS === true && data.ttess.length > 0;
   const noun = ttess ? "evaluation" : "observation";
   const verb = ttess ? "evaluated" : "observed";
-  const windowKey = windows.some((w) => w.key === view.coverageWindow) ? view.coverageWindow : ttess ? "thisSchoolYear" : "last30Days";
-  const span = interval(windowKey, settings);
-  // Every filter but the dates, so teachers last seen before the window still appear.
+  const span = coveredDates(ttess ? filteredTTESS(data) : applyFilters(data.observations, settings), settings, view, ttess);
+  // Every filter but the dates, so teachers last seen before these dates still appear.
   const visits = ttess ? filteredTTESS(data, { ignoreDates: true }) : applyFilters(data.observations, settings, null, { ignoreDates: true });
   const everything = ttess ? data.ttess : data.observations;
   const inWindow = (date) => date && date >= span.start && date < span.end;
@@ -102,29 +107,35 @@ export function coveragePage({ data, view, setView, access = null }) {
   const observed = teachers.length - notObserved.length;
   const coverage = teachers.length ? observed / teachers.length : null;
 
-  // Window bar and the Observations / T-TESS switch
+  // Showing with Other Dates beside it, and the Observations / T-TESS switch
   const switcher = data.ttess.length ? el("div", { className: "segmented", role: "radiogroup", "aria-label": "Coverage of" },
     [[false, "Observations"], [true, "T-TESS"]].map(([value, title]) => el("button", {
       type: "button", role: "radio", "aria-checked": ttess === value ? "true" : "false", className: ttess === value ? "selected" : null,
       onClick: () => setView({ coverageUsesTTESS: value }),
     }, title))) : null;
-  const windowPicker = el("select", { "aria-label": "Window", onChange: (e) => setView({ coverageWindow: e.target.value }) },
-    windows.filter((w) => w.key !== "currentRoutine" || routinePeriods(settings).length).map((w) => el("option", { value: w.key, selected: w.key === windowKey }, w.title)));
-  const lastDay = addDays(span.end, -1);
-  const page = el("div", {},
-    el("div", { className: "period-bar" }, switcher, el("span", { className: "muted" }, "Window"), windowPicker,
-      info(`${roster.length ? "Everyone on the Teacher Roster you can see" : `Every teacher ${verb}`} who matches the filters (except dates) counts. A teacher with no ${noun} in the window is Not ${verb[0].toUpperCase() + verb.slice(1)}.`),
-      el("span", { className: "caption" }, `Teachers not ${verb} ${span.start.getTime() > 0 ? `${shortDate(span.start)} – ${shortDate(lastDay)}` : `through ${shortDate(lastDay)}`}`)));
+  const dated = filters.range.kind !== "all" && dateBounds(settings) != null;
+  const datesKey = ttess ? "coverageTTESSDates" : "coverageDates";
+  const otherPicker = el("select", {
+    "aria-label": "Other Dates", disabled: dated, title: dated ? "Clear the dates in the filters to use these" : null,
+    onChange: (e) => setView({ [datesKey]: e.target.value }),
+  },
+  span.other ? null : el("option", { value: "", selected: true, disabled: true }, "Other Dates"),
+  otherDates.map((d) => el("option", { value: d.key, selected: d.key === span.other }, d.title)));
+  const page = el("div", {}, showingBar(view, setView, settings, {
+    caption: span.caption, other: span.other != null, onChoose: () => (span.other ? { [datesKey]: "showing" } : {}),
+    extra: [otherPicker, switcher].filter(Boolean),
+    explanation: `Counts teachers ${verb} in ${span.other ? "the dates in Other Dates" : showingHelp(view, `${noun}s`)}. Other Dates are only for this page, and aren't offered while the filters have dates. ${roster.length ? "Everyone on the Teacher Roster you can see" : `Every teacher ${verb}`} who matches the filters (except dates) counts.`,
+  }));
 
   page.append(el("div", { className: "headline-row" },
     headline("Coverage", format.percent(coverage), {
-      caption: `Share of teachers ${verb} in this window`,
+      caption: `Share of teachers ${verb} ${span.name}`,
       alert: coverage != null && coverage < 0.7 ? { kind: "warning", text: "Below the 70% goal" } : null,
     }),
     el("div", { className: "tiles" },
       tile("Teachers", teachers.length.toLocaleString(), { caption: roster.length ? "On the Teacher Roster" : `Everyone ${verb}` }),
-      tile(`Teachers ${verb[0].toUpperCase() + verb.slice(1)}`, observed.toLocaleString(), { caption: "In this window" }),
-      tile(`Not ${verb[0].toUpperCase() + verb.slice(1)}`, notObserved.length.toLocaleString(), { caption: "In this window" }))));
+      tile(`Teachers ${verb[0].toUpperCase() + verb.slice(1)}`, observed.toLocaleString(), { caption: "In these dates" }),
+      tile(`Not ${verb[0].toUpperCase() + verb.slice(1)}`, notObserved.length.toLocaleString(), { caption: "In these dates" }))));
 
   // By campus
   const campuses = new Map();
@@ -174,23 +185,24 @@ export function coveragePage({ data, view, setView, access = null }) {
         sort.push(t.last?.getTime() ?? 0, since ?? 99999);
         return { cells, sort };
       }).sort((a, b) => b.sort.at(-1) - a.sort.at(-1)))
-      : el("p", { className: "muted" }, `Every teacher has been ${verb} in this window.`)));
+      : el("p", { className: "muted" }, `Every teacher has been ${verb} ${span.name}.`)));
 
-  // Day and Time in the window (begin times): each day of the week with any, by hour.
+  // Day and Time in these dates (begin times): each day of the week with any, by hour.
   const timed = visits.filter((v) => inWindow(v.date));
   if (timed.some((v) => startHour(v) != null)) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, `${ttess ? "Evaluations" : "Observations"} by Day and Time`),
-        info(`${dayTimeExplanation(`${noun}s`, "began", "in this window")} A campus seen only in the mornings, or only on some days, misses part of the school day.`)),
+        info(`${dayTimeExplanation(`${noun}s`, "began", "in these dates")} A campus seen only in the mornings, or only on some days, misses part of the school day.`)),
       timeOfDayGrid(timed, `${noun}s`)));
   }
 
-  // Visit frequency: every date, whatever the date filter or window says (VisitFrequency in the app).
+  // Visit frequency: every date, whatever Showing and the date filter say (VisitFrequency in the app).
   const rows = [...byTeacher.values()].map((list) => visitFrequency(list, holidays, today)).sort((a, b) => b.daysSince - a.daysSince || a.name.localeCompare(b.name));
   const gaps = rows.map((r) => r.gap).filter((g) => g != null);
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, ttess ? "Evaluation Frequency" : "Visit Frequency"),
-      info(`How often each teacher is ${verb} (every filter except the dates, so this doesn't depend on the window): how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
+      info(`How often each teacher is ${verb} (every filter except the dates, so this doesn't depend on Showing): how many times, the last, school days since, and the average school days between ${noun}s. Over 20 school days since is red.`)),
+    everyDateNote("Every date, whatever Showing is"),
     el("div", { className: "tiles" },
       tile(`${Verb} Only Once`, rows.filter((r) => r.count === 1).length.toLocaleString(), { caption: "Teachers" }),
       tile("Average Gap", gaps.length ? `${format.whole(gaps.reduce((a, b) => a + b, 0) / gaps.length)} days` : "–", { caption: `School days between ${noun}s` }),

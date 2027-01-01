@@ -90,10 +90,10 @@ const articles = [
   {
     title: "Periods and Dates",
     body: [
-      "**Showing** (Week, Month, PM Routine, or All Dates) is at the top of At a Glance, the Leader Board, and the Observation Data pages, with the dates it covers beside it. The page's numbers, tables, and breakdowns cover the latest week, month, or PM Routine with observations, or every date in the filters. Your choice carries over from page to page, so a card on At a Glance shows the same number as the page it opens.",
+      "**Showing** (Week, Month, PM Routine, or All Dates) is at the top of At a Glance, the Leader Board, and the Observation Data and T-TESS Data pages, with the dates it covers beside it. The page's numbers, tables, and breakdowns cover the latest week, month, or PM Routine with observations, or every date in the filters. Your choice carries over from page to page, so a card on At a Glance shows the same number as the page it opens.",
       "**What doesn't change with Showing:** charts over time show every date in the filters, and work still to do (feedback cycles waiting, observations not released or not viewed) always counts everything in the filters, **as of today**. Cards that need history, like Did the Action Step Work?, say **Every date in the filters**.",
       "**With dates in the filters:** choosing dates switches Showing to All Dates, so you see all of them, and clearing them switches back. Choose Week, Month, or PM Routine again for the latest one inside those dates.",
-      "Profiles cover every date in the filters, and **Charts By** sets their charts' points. Teacher Growth has **Compare By**. T-TESS pages have **Period**: tiles show the latest period, and each chart point is one period.",
+      "Profiles cover every date in the filters, and **Charts By** sets their charts' points. Teacher Growth has **Compare By**. T-TESS pages follow Showing with the latest week, month, or PM Routine **with evaluations**, which can be earlier than the latest one with observations; their At a Glance cards then say which. **Coverage** also has **Other Dates**.",
       "The **date menu** in the filters narrows every page to a range: This School Year, This Month, Last 30 Days, a whole school year, a PM Routine, or your own dates.",
       "Weeks run Monday to Sunday. School days skip weekends and the district's holidays.",
     ],
@@ -113,7 +113,7 @@ const articles = [
     title: "T-TESS",
     body: [
       "T-TESS ratings run 1 (Improvement Needed) to 5 (Distinguished). **% Proficient or Above** is the share of evaluations averaging 3 or higher.",
-      "T-TESS Trends, Dimensions, Data Table, and Document Status work like their observation pages.",
+      "T-TESS Trends, Dimensions, Data Table, and Document Status work like their observation pages, with the same **Showing**: the latest week, month, or PM Routine with evaluations, or All Dates. Evaluations not released or not viewed always count everything in the filters, as of today.",
     ],
   },
   {
@@ -127,7 +127,7 @@ const articles = [
   {
     title: "Coverage and the Leader Board",
     body: [
-      "**Coverage** shows which teachers haven't been observed (or evaluated) in a window, and how often each is visited. With a Teacher Roster it counts everyone on it you can see (a campus user's own campuses). **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour. Days with none are left out.",
+      "**Coverage** shows which teachers haven't been observed (or evaluated) in the dates you choose, and how often each is visited. Its dates are the ones in **Showing** or in **Other Dates** beside it: **Last 30 Days** or **This School Year**, which only Coverage has. It opens on Last 30 Days and remembers your choice. While the filters have dates, it covers those instead. T-TESS opens on This School Year. With a Teacher Roster it counts everyone on it you can see (a campus user's own campuses). **Observations by Day and Time** shades each hour of each day of the week by how many began then, with totals for each day and hour. Days with none are left out.",
       "The **Leader Board** shows each campus's rank from the district. Your own campuses show their leaders' progress toward the weekly goal. A leader linked to a person counts every observation they own, however an export spells their name. Its **At a Glance** card counts the leaders at their goal: the whole district's for admins and district users, or your own campuses' (with their ranks) for campus users and coaches. People who see ranks only get the number of campuses ranked and the top one. The card and the page cover the same dates: the ones in Showing, within any dates in the filters.",
     ],
   },

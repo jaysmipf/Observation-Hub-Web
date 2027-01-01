@@ -10,7 +10,7 @@ import {
   fixed, signed, points, asShown,
 } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
-import { periodBar } from "./trends.js";
+import { scopeOf, showingBar, showingHelp } from "./showing.js";
 import { mean } from "./helpers.js";
 
 // MARK: Dimensions and domains
@@ -111,11 +111,13 @@ export function ttessTrendsPage({ data, view, setView }) {
   const previous = periods.length > 1 ? periods.at(-2) : null;
   const dataThrough = latestDate(data.ttess);
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
-  const page = el("div", {}, periodBar(grain, latest, previous, setView, routines.length > 0));
+  const scope = scopeOf(evaluations, settings, view, "evaluations");
+  const page = el("div", {}, showingBar(view, setView, settings, { caption: scope.caption,
+    explanation: `The numbers and the T-TESS by… table cover ${showingHelp(view, "evaluations")}. The charts show every date in the filters, one point per ${noun(grain)}.` }));
 
-  // Tiles: the latest period, with changes
-  const now = ttessMetrics(latest ? latest.observations : evaluations);
-  const before = previous ? ttessMetrics(previous.observations) : null;
+  // Tiles: the dates in Showing, with changes from the period before (All Dates has none)
+  const now = ttessMetrics(scope.observations);
+  const before = scope.period && previous ? ttessMetrics(previous.observations) : null;
   const since = grain === "week" ? "since last week" : grain === "month" ? "since last month" : previous ? `since ${previous.period.label}` : "";
   const change = (a, b, text, colored = true) => (before ? { now: a, before: b, text, colored, since } : null);
   const whole = (v) => Math.round(v).toLocaleString();
@@ -134,7 +136,7 @@ export function ttessTrendsPage({ data, view, setView }) {
       tile("% Proficient or Above", format.percent(now.proficientShare), { change: change(now.proficientShare, before?.proficientShare, points), spark: spark("proficientShare") }),
       tile("Unique Teachers", format.count(now.teachers), { change: change(now.teachers, before?.teachers, whole, false), spark: spark("teachers") }))));
   const context = [];
-  if (latest) {
+  if (scope.period) {
     const days = schoolDays(latest.period, dataThrough, holidayDays(settings));
     context.push(days.elapsed < days.total ? `${days.elapsed} of ${days.total} school days so far` : `${days.total} school ${days.total === 1 ? "day" : "days"}`);
     if (days.elapsed > 0) context.push(`${oneDecimal(now.count / days.elapsed)} evaluations per school day`);
@@ -144,7 +146,7 @@ export function ttessTrendsPage({ data, view, setView }) {
 
   const yearCard = yearOverYear(filteredTTESS(data, { ignoreDates: true }), data.settings);
   if (yearCard) page.append(yearCard);
-  page.append(groupTable(evaluations, settings, view, setView));
+  page.append(groupTable(scope.observations, settings, view, setView));
 
   const labels = periods.map((b) => b.period.label);
   const metrics = periods.map((b) => ttessMetrics(b.observations));
@@ -260,10 +262,12 @@ export function ttessDimensionsPage({ data, view, setView }) {
   const periods = buckets(evaluations, grain, routines);
   const labels = periods.map((b) => b.period.label);
   const metrics = periods.map((b) => ttessMetrics(b.observations));
-  const all = ttessMetrics(evaluations);
+  const scope = scopeOf(evaluations, settings, view, "evaluations");
+  const shown = scope.observations;
+  const all = ttessMetrics(shown);
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
-  const page = el("div", {}, periodBar(grain, null, null, setView, routines.length > 0,
-    `Charts show one point per ${noun(grain)}. Biggest Change compares the latest ${noun(grain)} with the one before. Everything else, including Rating Distribution and Dimensions by Teacher Group, covers every date in the filters.`));
+  const page = el("div", {}, showingBar(view, setView, settings, { caption: scope.caption,
+    explanation: `The numbers, Rating Distribution, and Dimensions by Teacher Group cover ${showingHelp(view, "evaluations")}. Charts over time show every date in the filters, one point per ${noun(grain)}. Biggest Change compares the latest ${noun(grain)} with the one before.` }));
 
   // Tiles
   const averages = dimensionList.filter((d) => all.dimensionAverages[d.code] != null)
@@ -295,7 +299,7 @@ export function ttessDimensionsPage({ data, view, setView }) {
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rating Distribution"),
       info("The share of each rating, Improvement Needed to Distinguished, in each dimension. Hover for each rating's share and count.")),
-    dateSpan(evaluations),
+    dateSpan(shown),
     ratingMixChart(dimensionList.map((d) => ({ name: d.title, counts: all.distribution[d.code] })), { label: "Rating Distribution", ratingNames })));
 
   const chosen = dimensionList.some((d) => d.code === view.ttessMixDimension) ? view.ttessMixDimension : "";
@@ -310,7 +314,7 @@ export function ttessDimensionsPage({ data, view, setView }) {
       counts: chosen ? metrics[i].distribution[chosen] : dimensionList.reduce((sum, d) => sum.map((v, k) => v + metrics[i].distribution[d.code][k]), [0, 0, 0, 0, 0]),
     })), { horizontal: false, label: "Rating Mix Over Time", ratingNames })));
 
-  const groups = teacherGroups(evaluations, settings);
+  const groups = teacherGroups(shown, settings);
   if (groups) page.append(groups);
   return page;
 }

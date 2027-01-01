@@ -7,7 +7,6 @@ import { el, tile, headline, card, info, table, barChart, lineChart, chartBox, s
 import { observationMetrics, format, buckets, routinePeriods, networkDays, holidayDays, holidaysFor, groupings, availableGroupings, groupValue, upTo, wholePercent } from "./metrics.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
-import { periodBar } from "./trends.js";
 import { scopeOf, showingBar, showingHelp, everyDateNote, asOfToday } from "./showing.js";
 import { median } from "./helpers.js";
 
@@ -53,9 +52,9 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const everything = ttess ? filteredTTESS(data, { withUnreleased: true })
     // This page tracks release, so it keeps unreleased items even when they're hidden elsewhere.
     : applyFilters(data.observations, settings, null, { withUnreleased: true });
-  // What the numbers and breakdowns cover (T-TESS: everything).
-  const scope = ttess ? null : scopeOf(applyFilters(data.observations, settings), settings, view);
-  const items = ttess ? everything : everything.filter((i) => scope.contains(i.date));
+  // What the numbers and breakdowns cover.
+  const scope = ttess ? scopeOf(filteredTTESS(data), settings, view, "evaluations") : scopeOf(applyFilters(data.observations, settings), settings, view);
+  const items = everything.filter((i) => scope.contains(i.date));
   const noun = ttess ? "evaluation" : "observation";
   const nouns = `${noun}s`;
   const holidays = holidayDays(settings);
@@ -63,8 +62,8 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const counts = { viewed: 0, released: 0, notReleased: 0, unknown: 0 };
   items.forEach((item) => { counts[documentState(item)] += 1; });
   const waiting = (state) => everything.filter((i) => documentState(i) === state);
-  const asOfTodayCaption = ttess ? undefined : { caption: "As of today" };
-  const waitingNote = () => (ttess ? null : everyDateNote(asOfToday));
+  const asOfTodayCaption = { caption: "As of today" };
+  const waitingNote = () => everyDateNote(asOfToday);
   const viewDays = items.map((item) => daysToView(item, holidays)).filter((d) => d != null);
   const histogram = dayBuckets.map(() => 0);
   viewDays.forEach((d) => { histogram[bucketFor(d)] += 1; });
@@ -73,8 +72,8 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   // Tiles
   const total = Math.max(items.length, 1);
   const page = el("div", {},
-    ttess ? null : showingBar(view, setView, settings, { caption: scope.caption,
-      explanation: `The numbers and breakdowns cover ${showingHelp(view)}. Not Released and Released, Not Viewed are still waiting, so they always count every observation in the filters, as of today. Viewed Over Time shows every date in the filters, one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.` }),
+    showingBar(view, setView, settings, { caption: scope.caption,
+      explanation: `The numbers and breakdowns cover ${showingHelp(view, nouns)}. Not Released and Released, Not Viewed are still waiting, so they always count every ${noun} in the filters, as of today. Viewed Over Time shows every date in the filters, one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.` }),
     el("div", { className: "headline-row" },
       headline("Viewed", format.percent(counts.viewed / total), { caption: `Share of ${nouns} the teacher has opened` }),
       el("div", { className: "tiles" },
@@ -115,7 +114,6 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Viewed Over Time"),
       info(`For ${nouns} in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}: the share the teacher has viewed, and the share of viewed ones opened within 2 school days. Recent periods rise as teachers catch up.`)),
-    !ttess ? null : periodBar(view.grain, null, null, setView, routines.length > 0, "Choose how Viewed Over Time groups dates."),
     lineChart(periods.map((b) => b.period.label), [
       { name: "Viewed", values: periods.map((b) => viewedShare(b.observations)) },
       { name: "Viewed Within 2 Days", values: periods.map((b) => withinTwoShare(b.observations)) },
