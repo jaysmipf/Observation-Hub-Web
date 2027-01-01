@@ -6,7 +6,7 @@ import { el, tile, headline, card, info, table, barChart, lineChart, ratingMixCh
 import { observationMetrics, format, buckets, routinePeriods, shortName, lookFors, tierFor, tiaStatus, doiStatus, hasTeacherList, compareTeacherGroups, availableGroupings, groupValue, newTeacherStatus, asShown, signed } from "./metrics.js";
 import { applyFilters, togglePeriodRange, compareValues } from "./filters.js";
 import { byHour, hourLabel } from "./timeofday.js";
-import { periodBar } from "./trends.js";
+import { scopeOf, showingBar, showingHelp } from "./showing.js";
 
 const categories = [
   { name: "Learning Environment", short: "Learning Environment" },
@@ -17,6 +17,8 @@ const categories = [
 export function lookForsPage({ data, view, setView }) {
   const { observations: all, settings } = data;
   const observations = applyFilters(all, settings);
+  const scope = scopeOf(observations, settings, view);
+  const shown = scope.observations;
   const grain = view.grain;
   const routines = routinePeriods(settings);
   const periods = buckets(observations, grain, routines);
@@ -27,9 +29,9 @@ export function lookForsPage({ data, view, setView }) {
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
 
   const page = el("div", {},
-    periodBar(grain, null, null, setView, routines.length > 0,
-      `Charts show one point per ${nounPlural}. Biggest Change compares the latest ${nounPlural} with the one before. Everything else, including the distributions and Look-Fors by Teacher Group, covers every date in the filters.`),
-    tiles(observations, periods, grain));
+    showingBar(view, setView, settings, { caption: scope.caption,
+      explanation: `The numbers, distributions, and tables cover ${showingHelp(view)}. Charts over time show every date in the filters, one point per ${nounPlural}. Biggest Change compares the latest ${nounPlural} with the one before.` }),
+    tiles(shown, periods, grain));
 
   // Count and category averages side by side
   page.append(el("div", { className: "card-grid two" },
@@ -47,12 +49,12 @@ export function lookForsPage({ data, view, setView }) {
       lineChart(labels, lookFors.filter((l) => l.category === category.name)
         .map((l) => ({ name: l.name, values: periodMetrics.map((m) => m.lookForAverages[l.name] ?? null) })), { label: category.short, onSelect: select })))));
 
-  // Score distribution (every filtered date)
+  // Score distribution (Showing's dates)
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Score Distribution"),
       info("The share of 1s, 2s, 3s, and 4s each look-for received. Two look-fors can have the same average with very different spreads: mostly 3s, or a mix of 4s and 1s. N/A and blanks are left out.")),
-    dateSpan(observations),
-    ratingMixChart(lookFors.map((l) => ({ name: l.name, counts: countRatings(observations, [l.name]) })), { label: "Score Distribution" })));
+    dateSpan(shown),
+    ratingMixChart(lookFors.map((l) => ({ name: l.name, counts: countRatings(shown, [l.name]) })), { label: "Score Distribution" })));
 
   // Score mix over time, for one look-for or all
   const chosen = lookFors.some((l) => l.name === view.mixLookFor) ? view.mixLookFor : "";
@@ -66,7 +68,7 @@ export function lookForsPage({ data, view, setView }) {
       { horizontal: false, label: "Score Mix Over Time" })));
 
   // By time of day: observations by the hour they began, with their average and High Quality share.
-  const hours = byHour(observations);
+  const hours = byHour(shown);
   if (hours.length) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "By Time of Day"),
@@ -84,7 +86,7 @@ export function lookForsPage({ data, view, setView }) {
   const grouping = choices.find((g) => g.key === view.mixGrouping) ?? choices.find((g) => g.key === "campus") ?? choices[0];
   if (grouping) {
     const byValue = new Map();
-    for (const o of observations) {
+    for (const o of shown) {
       const value = grouping.value(o) || "Not Set";
       if (!byValue.has(value)) byValue.set(value, []);
       byValue.get(value).push(o);
@@ -107,11 +109,11 @@ export function lookForsPage({ data, view, setView }) {
           return { cells: [g.name, ...counts.map((n) => pct(n, total)), total.toLocaleString(), g.observations.length.toLocaleString()],
             sort: [g.name, ...counts.map((n) => (total ? n / total : 0)), total, g.observations.length] };
         }))));
-    const bandRows = [{ name: "All Teachers", observations }, ...groups];
+    const bandRows = [{ name: "All Teachers", observations: shown }, ...groups];
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Teachers by Average"), groupingPicker(),
         info("Each teacher counted once, by their average across these observations: below 2, 2 to 2.49, 2.5 to 2.99, or 3 or higher (High Quality). Score mixes and averages count every observation, so teachers observed most often weigh the most; this doesn't. A teacher observed in two groups counts in each.")),
-      ratingMixChart([{ name: "All Teachers", observations }, ...charted].map((g) => ({ name: g.name, counts: teacherBandCounts(g.observations) })),
+      ratingMixChart([{ name: "All Teachers", observations: shown }, ...charted].map((g) => ({ name: g.name, counts: teacherBandCounts(g.observations) })),
         { label: "Teachers by Average", ratingNames: teacherBands }),
       table([{ title: grouping.title }, ...teacherBands.map((t) => ({ title: t, numeric: true })), { title: "Teachers", numeric: true }],
         bandRows.map((g, index) => {
@@ -122,7 +124,7 @@ export function lookForsPage({ data, view, setView }) {
   }
 
   // By teacher group
-  const groupCard = teacherGroups(observations, settings);
+  const groupCard = teacherGroups(shown, settings);
   if (groupCard) page.append(groupCard);
   return page;
 }
@@ -205,7 +207,7 @@ function tiles(observations, periods, grain) {
   const highest = averages.at(-1);
   return el("div", { className: "headline-row" },
     headline("Lowest Look-For", lowest ? format.score(lowest[1]) : "–",
-      { caption: lowest ? `${lowest[0]} has the lowest average in these filters` : null }),
+      { caption: lowest ? `${lowest[0]} has the lowest average` : null }),
     el("div", { className: "tiles" },
       tile("Highest Look-For", highest ? format.score(highest[1]) : "–", { caption: highest?.[0] }),
       tile("% High Quality", format.percent(metrics.highQualityRate), { caption: "All Look-Fors" }),

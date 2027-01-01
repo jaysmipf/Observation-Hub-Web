@@ -27,6 +27,7 @@ import { helpPage, showWelcomeIfNeeded } from "./help.js";
 import { applyTheme } from "./theme.js";
 import { storage, setTemporaryStorage } from "./storage.js";
 import { icon } from "./icons.js";
+import { followDates } from "./showing.js";
 import { isSample, loadSample, sampleRanking, rankingPeriods } from "./sample.js";
 import { watchIdle, hasBeenIdle, markActive, clearActivity } from "./idle.js";
 import { startAccount, signOut as accountSignOut, reloadRoles } from "./account.js";
@@ -104,7 +105,9 @@ function rebuild(cache) {
     const district = shownDistrict();
     const remote = supabaseMode && district && state.data.boardAccess?.usesLeaderBoardCounts
       ? (grain, period) => viewing ? viewedLeaderCounts(full, period) : leaderCounts.get(leaderCountKey(district, grain, period)) ?? null : undefined;
-    state.data.ranking = sampleRanking(state.data, remote);
+    setRanking((data) => sampleRanking(data, remote));
+  } else {
+    setRanking(null);
   }
   // The district's colors, when its admins chose some (All Districts and the sample keep this browser's).
   setDistrictColors(state.data.isAllDistricts ? null : state.data.settings?.copies?.[0]?.colors ?? null);
@@ -304,7 +307,8 @@ async function refreshSample(renders = true) {
   narrowForRole(state.data, samplePreview);
   // The role's Leader Board access; campus users and coaches rank every campus from the whole sample's counts.
   state.data.boardAccess = samplePreview ? currentSampleAccess() : undefined;
-  state.data.ranking = sampleRanking(state.data, state.data.boardAccess?.usesLeaderBoardCounts ? (grain, period) => viewedLeaderCounts(full, period) : undefined);
+  const remote = state.data.boardAccess?.usesLeaderBoardCounts ? (grain, period) => viewedLeaderCounts(full, period) : undefined;
+  setRanking((data) => sampleRanking(data, remote));
   await loadInbox();
   if (renders) render();
 }
@@ -584,18 +588,33 @@ const leaderCounts = new Map();
 const leaderCountKey = (district, grain, period) => `${district.id}|${grain}|${period.start.getTime()}|${period.end.getTime()}`;
 const dayText = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
+/// The Leader Board's ranks for the dates in the filters, kept for each choice of dates until the
+/// data changes (the board and its At a Glance card follow the dates).
+let makeRanking = null;
+let rankings = new Map();
+function setRanking(make) {
+  makeRanking = make;
+  rankings = new Map();
+  rankForDates();
+}
+function rankForDates() {
+  const key = JSON.stringify(filters.range);
+  if (makeRanking && !rankings.has(key)) rankings.set(key, makeRanking(state.data));
+  state.data.ranking = makeRanking ? rankings.get(key) : null;
+}
+
 /// Downloads the leader counts the shown district's boards need (campus users and coaches);
 /// returns whether any arrived.
 async function loadLeaderCounts() {
   const district = shownDistrict();
   if (viewing || !district || !state.data.boardAccess?.usesLeaderBoardCounts) return false;
   let loaded = false;
-  for (const { grain, latest } of rankingPeriods(state.data)) {
-    const { start, end } = latest.period;
+  for (const { grain, counted } of rankingPeriods(state.data)) {
+    const { start, end } = counted;
     const last = new Date(end.getTime() - 1000);
     const { data, error } = await supabase.rpc("leader_board_counts", { p_district: district.id, p_from: dayText(start), p_to: dayText(last) });
     if (error) continue;
-    leaderCounts.set(leaderCountKey(district, grain, latest.period), data ?? []);
+    leaderCounts.set(leaderCountKey(district, grain, counted), data ?? []);
     loaded = true;
   }
   return loaded;
@@ -644,7 +663,7 @@ const pages = [
     shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts && state.data.ttess.length > 0,
     render: () => evaluationsPage({ data: state.data, rerender: render }) },
   { key: "glance", title: "At a Glance", section: "Overview", usesFilters: true, hasData: () => true, render: () => atAGlancePage({ data: state.data, view: state.view, setView, openPage, isShown: (key) => visiblePages().some((p) => p.key === key) }) },
-  { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: false, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
+  { key: "leaderBoard", title: "Leader Board", section: "Overview", usesFilters: true, datesOnly: true, hasData: () => true, needsObservations: true, shown: () => state.data.ranking != null, render: () => leaderBoardPage({ data: state.data, view: state.view, setView }) },
   { key: "campusProfile", title: "Campus Profile", section: "Profiles", usesFilters: true, datesOnly: true, render: () => campusProfilePage({ data: state.data, view: state.view, setView, openTeacher, access: isSample ? currentSampleAccess() : currentAccess() }) },
   // "My Profile" when locked to the person's own observer; "Observer Profile" with Can See Observer Profiles.
   { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
@@ -738,6 +757,15 @@ function setPrintNote() {
 }
 
 function render() {
+  // Dates chosen in the filters switch Showing to All Dates, and the Leader Board to those dates.
+  if (followDates(state.view, state.data.settings)) {
+    storage.setItem(viewKey, JSON.stringify(state.view));
+    rankForDates();
+    // Campus users' and coaches' boards rank every campus from the database's counts for the dates.
+    if (supabaseMode && isSignedIn) {
+      loadLeaderCounts().then((loaded) => { if (loaded) { setRanking(makeRanking); render(); } });
+    }
+  }
   showSampleBanner();
   if (!visiblePages().some((p) => p.key === state.page)) state.page = visiblePages()[0].key;
   const page = pages.find((p) => p.key === state.page);
@@ -784,6 +812,8 @@ function openSavedView(saved) {
   filters.range = { ...(saved.filters?.range ?? { kind: "all" }) };
   save();
   state.openFilter = null;
+  // One saved before Showing had All Dates covers the latest period, or the dates it chose.
+  for (const key of ["allDates", "datesChoseAll", "datesSeen"]) delete state.view[key];
   Object.assign(state.view, saved.view ?? {});
   storage.setItem(viewKey, JSON.stringify(state.view));
   openPage(saved.page);
@@ -850,34 +880,48 @@ async function printProfiles(kind, { range, grain, campus }) {
   document.body.classList.add("confidential");
   setPrintNote();
   let subjects = [];
-  try {
+  /// The export's dates and period, with the Leader Board's ranks for them.
+  const useChoice = () => {
     filters.range = range;
     state.view.grain = grain;
+    followDates(state.view, state.data.settings);
+    rankForDates();
+  };
+  const putBack = () => {
+    filters.range = savedRange;
+    for (const key of Object.keys(state.view)) if (!(key in savedView)) delete state.view[key];
+    Object.assign(state.view, savedView);
+    rankForDates();
+  };
+  try {
+    useChoice();
+    if (kind.key === "campusProfile" && supabaseMode) {
+      const counts = loadLeaderCounts();
+      putBack();
+      if (await counts) setRanking(makeRanking);
+      useChoice();
+    }
     subjects = profileSubjects(kind.key, state.data, campus);
     const shownName = kind.key === "campusProfile" ? (name) => name : firstLast;
     for (const [index, subject] of subjects.entries()) {
       // Opening another page (or a sync redrawing this one) stops the export.
       if (!list.isConnected) return;
       status.textContent = `Preparing ${(index + 1).toLocaleString()} of ${subjects.length.toLocaleString()}…`;
-      filters.range = range;
-      state.view.grain = grain;
+      useChoice();
       state.view[kind.viewKey] = subject.id;
       list.append(printableProfile(kind, subject, page.render(), shownName));
       // Restored between profiles so a redraw meanwhile shows the person's own page.
-      filters.range = savedRange;
-      Object.assign(state.view, savedView);
+      putBack();
       // Charts draw on the next frame, once their box is on the page.
       await nextFrame();
     }
   } finally {
-    filters.range = savedRange;
-    for (const key of Object.keys(state.view)) if (!(key in savedView)) delete state.view[key];
-    Object.assign(state.view, savedView);
+    putBack();
   }
   if (!list.isConnected) return;
   const rangeName = dateChoices(state.data.settings, [...state.data.observations, ...state.data.ttess]).find((c) => c.key === range.kind)?.title
     ?? (range.start && range.end ? `${range.start} to ${range.end}` : "All Dates");
-  $("filter-summary").textContent = [campus, rangeName, `Period: ${grain === "pmRoutine" ? "PM Routine" : grain[0].toUpperCase() + grain.slice(1)}`].filter(Boolean).join(" · ");
+  $("filter-summary").textContent = [campus, rangeName, `Charts By: ${grain === "pmRoutine" ? "PM Routine" : grain[0].toUpperCase() + grain.slice(1)}`].filter(Boolean).join(" · ");
   status.textContent = `${countText(kind, subjects.length)}, one per page. Choose Save as PDF in the print window.`;
   printButton.hidden = false;
   await nextFrame();

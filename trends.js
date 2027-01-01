@@ -8,6 +8,7 @@ import {
   tierFor, newTeacherStatus, tiaStatus, doiStatus, compareTeacherGroups, groupings, availableGroupings, groupValue, yearSpans, inThisYear, inLastYear, sharedLookFors, sharedAverage, lookFors,
   fixed, signed, points,
 } from "./metrics.js";
+import { scopeOf, showingBar, showingHelp } from "./showing.js";
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 
 const highQualityHelp = "High Quality: an observation whose average look-for score is 3.0 or higher. N/A and blank look-fors are left out of the average. The percentage is the share of observations that are High Quality.";
@@ -28,18 +29,20 @@ export function trendsPage({ data, view, setView }) {
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const fragment = el("div", {});
 
-  // Period picker and caption
-  fragment.append(periodBar(grain, latest, previous, setView, routines.length > 0));
+  // Showing and the dates it covers
+  const scope = scopeOf(observations, settings, view);
+  fragment.append(showingBar(view, setView, settings, { caption: scope.caption,
+    explanation: `The numbers and the Metrics by… table cover ${showingHelp(view)}. The charts show every date in the filters, one point per ${grain === "pmRoutine" ? "PM Routine" : grain}.` }));
 
-  // Tiles: the latest period (or everything, when no period has observations)
-  fragment.append(tiles(latest, previous, observations, grain, dataThrough, holidays, periods));
+  // Tiles: the latest period, or every date (which has nothing before it to compare with)
+  fragment.append(tiles(view.allDates ? null : latest, view.allDates ? null : previous, observations, grain, dataThrough, holidays, periods));
 
   // This School Year vs. Last (every filter but the dates)
   const yearCard = yearOverYear(applyFilters(all, settings, null, { ignoreDates: true }), settings);
   if (yearCard) fragment.append(yearCard);
 
   // Metrics by Group By
-  fragment.append(metricsTable(observations, settings, view, setView));
+  fragment.append(metricsTable(scope.observations, settings, view, setView));
 
   // Over time
   const labels = periods.map((b) => b.period.label);
@@ -70,17 +73,19 @@ export function trendsPage({ data, view, setView }) {
   return fragment;
 }
 
-export function periodBar(grain, latest, previous, setView, hasRoutines, explanation = null) {
+/// Week | Month | PM Routine where it only groups dates: "Charts By" on the profiles, "Period" on the
+/// T-TESS pages. Pages whose numbers follow the choice use `showingBar` (showing.js).
+export function periodBar(grain, latest, previous, setView, hasRoutines, explanation = null, label = "Period") {
   const choices = [["week", "Week"], ["month", "Month"]];
   if (hasRoutines || grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
-  const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Period" },
+  const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": label },
     choices.map(([key, title]) => el("button", {
       type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false",
       className: key === grain ? "selected" : null,
       onClick: () => setView({ grain: key }),
     }, title)));
   return el("div", { className: "period-bar" },
-    el("span", { className: "muted" }, "Period"),
+    el("span", { className: "muted" }, label),
     segmented,
     info(explanation ?? `Tiles show the latest ${grain === "pmRoutine" ? "PM Routine" : grain}; charts and the table cover every date in the filters, one point per ${grain === "pmRoutine" ? "PM Routine" : grain}.`),
     latest ? el("span", { className: "caption" }, caption(latest.period, previous?.period, grain)) : null);
@@ -98,7 +103,7 @@ function caption(latest, previous, grain) {
   return text;
 }
 
-/// The latest period's five measures as one strip, like the app's TrendsMetricStrip, with school
+/// The latest period's (or every date's) five measures as one strip, like the app's TrendsMetricStrip, with school
 /// days, observations per school day, and look-fors per observation in a line under it (they
 /// describe the period rather than measure quality). Sparklines show the last 12 periods.
 function tiles(latest, previous, observations, grain, dataThrough, holidays, periods = []) {

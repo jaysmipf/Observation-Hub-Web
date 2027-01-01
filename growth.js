@@ -3,6 +3,7 @@
 
 import { el, tile, headline, card, info, table, ratingMixChart } from "./ui.js";
 import { observationMetrics, format, buckets, routinePeriods, grains, yearSpans, inThisYear, inLastYear, sharedLookFors, returningTeachers, lookFors, signed as signedNumber } from "./metrics.js";
+import { scopeOf, showingBar, showingHelp } from "./showing.js";
 import { applyFilters } from "./filters.js";
 import { filteredTTESS, rating, dimensionList, ratingNames, proficientShare, ttessMetrics } from "./ttess.js";
 import { firstLast } from "./names.js";
@@ -77,7 +78,8 @@ export function teacherGrowthPage({ data, view, setView, openTeacher, canOpenTea
   if (routines.length || grain === "pmRoutine") choices.push(["pmRoutine", "PM Routine"]);
   const page = el("div", {},
     el("div", { className: "period-bar" },
-      el("div", { className: "segmented", role: "radiogroup", "aria-label": "Period" },
+      el("span", { className: "muted" }, "Compare By"),
+      el("div", { className: "segmented", role: "radiogroup", "aria-label": "Compare By" },
         choices.map(([key, title]) => el("button", {
           type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false", className: key === grain ? "selected" : null,
           onClick: () => setView({ grain: key }),
@@ -264,7 +266,9 @@ export function observerCalibrationPage({ data, view, setView }) {
   const minimumKey = "observationHubCalibrationMinimum";
   const minimum = stored(minimumKey, 5);
   const noun = usesTTESS ? "evaluations" : "observations";
-  const calibration = usesTTESS ? ttessCalibration(filteredTTESS(data)) : observerCalibration(applyFilters(data.observations, data.settings));
+  // T-TESS has its own latest period with evaluations.
+  const scope = scopeOf(usesTTESS ? filteredTTESS(data) : applyFilters(data.observations, data.settings), data.settings, view);
+  const calibration = usesTTESS ? ttessCalibration(scope.observations) : observerCalibration(scope.observations);
   const rows = calibration.rows.filter((r) => r.observations >= minimum);
 
   const switcher = data.ttess.length ? el("div", { className: "segmented", role: "radiogroup", "aria-label": "Calibration of" },
@@ -273,12 +277,12 @@ export function observerCalibrationPage({ data, view, setView }) {
       onClick: () => setView({ calibrationUsesTTESS: value }),
     }, title))) : null;
   const page = el("div", {},
-    el("div", { className: "period-bar" }, switcher,
-      menu("Minimum Observations", minimum, [1, 5, 10, 20].map((n) => [n, n === 1 ? "All observers" : `${n}+ ${noun}`]),
-        (value) => { storage.setItem(minimumKey, String(value)); setView({}); }),
-      info(usesTTESS
-        ? "Observers whose T-TESS ratings sit well above or below everyone's may be rating differently. Use this to plan calibration, not to judge observers."
-        : "Observers whose averages sit well above or below everyone's may be scoring differently. Use this to plan calibration, not to judge observers.")));
+    showingBar(view, setView, data.settings, {
+      caption: scope.observations.length ? scope.caption : usesTTESS ? "No T-TESS evaluations for these filters" : scope.caption,
+      extra: [switcher, menu("Minimum Observations", minimum, [1, 5, 10, 20].map((n) => [n, n === 1 ? "All observers" : `${n}+ ${noun}`]),
+        (value) => { storage.setItem(minimumKey, String(value)); setView({}); })],
+      explanation: `${usesTTESS ? "Observers whose T-TESS ratings sit well above or below everyone's may be rating differently." : "Observers whose averages sit well above or below everyone's may be scoring differently."} Use this to plan calibration, not to judge observers. Everything here covers ${showingHelp(view, noun)}; a month or more gives a steadier comparison than a week.`,
+    }));
 
   const best = farthest(rows);
   const scale = usesTTESS ? "average T-TESS rating" : "observation average";
@@ -286,7 +290,7 @@ export function observerCalibrationPage({ data, view, setView }) {
     best ? headline("Most Different Observer", signed(best.difference),
       { caption: `${firstLast(best.observer)}'s ${scale} is ${best.difference >= 0 ? "above" : "below"} everyone's`,
         alert: best.difference < 0 ? { kind: "belowPeers", text: "Lower than everyone" } : null })
-      : headline("Most Different Observer", "–", { caption: `No observer has ${minimum} or more ${noun} in these filters` }),
+      : headline("Most Different Observer", "–", { caption: `No observer has ${minimum} or more ${noun} ${scope.name}` }),
     el("div", { className: "tiles" },
       tile("Observers Shown", rows.length.toLocaleString()),
       tile(usesTTESS ? "Average Rating (1–5)" : "Observation Average", format.score(calibration.overall)))));
@@ -326,6 +330,6 @@ export function observerCalibrationPage({ data, view, setView }) {
       info(usesTTESS
         ? "Click a column heading to sort. The rating columns are each rating's share of every dimension the observer rated."
         : "Click a column heading to sort. 1s through 4s are the share of each score across every look-for the observer scored.")),
-    tableRows.length ? table(columns, tableRows) : el("p", { className: "muted" }, `No observer has ${minimum} or more ${noun} in these filters.`)));
+    tableRows.length ? table(columns, tableRows) : el("p", { className: "muted" }, `No observer has ${minimum} or more ${noun} ${scope.name}. Choose a longer time in Showing, or fewer observations in the menu above.`)));
   return page;
 }

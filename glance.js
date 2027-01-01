@@ -1,52 +1,23 @@
-// At a Glance (the app's AtAGlanceView): one card per page with its headline number, for the
-// latest week, month, or PM Routine with observations (or the filters' date range when one is
-// chosen). Clicking a card opens its page. Only pages this person can open get a card.
+// At a Glance (the app's AtAGlanceView): one card per page with its headline number, for the dates
+// Showing covers, so a card's number is its page's. Clicking a card opens its page. Only pages this person can open get a card.
 
 import { el } from "./ui.js";
-import { observationMetrics, format, buckets, routinePeriods, periodDates, shortName, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo } from "./metrics.js";
-import { applyFilters, filters, rangeTitle } from "./filters.js";
+import { observationMetrics, format, groupings, availableGroupings, groupValue, networkDays, holidayDays, holidaysFor, grainNames, delayedAlert, upTo } from "./metrics.js";
+import { applyFilters } from "./filters.js";
 import { ttessMetrics, filteredTTESS, dimensionList } from "./ttess.js";
 import { documentState } from "./docstatus.js";
 import { cycleRecord, cycleStatus, filteredRecords } from "./cycles.js";
-import { periodBar } from "./trends.js";
+import { scopeOf, showingBar, showingHelp } from "./showing.js";
 import { leaderBoardGlance } from "./leaderboard.js";
 import { weeklyGoalCard } from "./settings.js";
 import { median } from "./helpers.js";
-
-/// What the cards cover: the filters' date range when one is chosen, otherwise the latest
-/// period with observations (GlanceScope in the app).
-function scope(observations, settings, grain) {
-  if (filters.range.kind !== "all") {
-    const title = rangeTitle(settings, observations);
-    return { observations, contains: () => true, name: "these dates", caption: `${title} · the date range in the filters` };
-  }
-  const periods = buckets(observations, grain, routinePeriods(settings));
-  const latest = periods.at(-1);
-  if (!latest) return { observations: [], contains: () => false, name: "", caption: "No observations for these filters" };
-  const previous = periods.length > 1 ? periods.at(-2) : null;
-  const now = new Date();
-  const current = latest.period.start <= now && now < latest.period.end;
-  let caption;
-  if (grain === "pmRoutine") caption = `${latest.period.label} · ${periodDates(latest.period)}`;
-  else if (grain === "week") caption = `${current ? "This Week" : "Week"} · ${periodDates(latest.period)}`;
-  else caption = current ? `This Month · ${periodDates(latest.period)}` : periodDates(latest.period);
-  if (previous) caption += `, compared with ${shortName(previous.period, grain)}`;
-  const name = grain === "week" ? (current ? "this week" : "that week") : grain === "month" ? (current ? "this month" : latest.period.label) : latest.period.label;
-  return {
-    observations: latest.observations,
-    start: latest.period.start.getTime(),
-    previous,
-    contains: (date) => date != null && date >= latest.period.start && date < latest.period.end,
-    name,
-    caption,
-  };
-}
 
 const empty = { value: "–", caption: "Nothing to show for these filters" };
 const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 /// "Viewed by teachers" with the median days to view and how many aren't released.
-function documentGlance(items, settings, caption) {
+/// `waiting`: every item in the filters, when those not released are counted as of today.
+function documentGlance(items, settings, caption, waiting = null) {
   if (!items.length) return empty;
   const holidays = holidayDays(settings);
   const viewed = items.filter((i) => documentState(i) === "viewed");
@@ -57,11 +28,11 @@ function documentGlance(items, settings, caption) {
     return Math.max(networkDays(i.date, new Date(year, Number(match[1]) - 1, Number(match[2])), holidaysFor(i.school, holidays)) - 1, 0);
   }).filter((d) => d != null);
   const m = median(days);
-  const notReleased = items.filter((i) => documentState(i) === "notReleased").length;
+  const notReleased = (waiting ?? items).filter((i) => documentState(i) === "notReleased").length;
   return {
     value: format.percent(viewed.length / items.length),
     caption,
-    detail: `Median ${m == null ? "–" : upTo(m)} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released`,
+    detail: `Median ${m == null ? "–" : upTo(m)} ${m === 1 ? "school day" : "school days"} to view · ${notReleased.toLocaleString()} not released${waiting ? " as of today" : ""}`,
   };
 }
 
@@ -89,17 +60,17 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   const { settings } = data;
   const grain = view.grain;
   const observations = applyFilters(data.observations, settings);
-  const s = scope(observations, settings, grain);
+  const s = scopeOf(observations, settings, view);
   const scopedTTESS = filteredTTESS(data).filter((e) => s.contains(e.date));
   // Like the pages, the Document Status cards count unreleased items even when they're hidden elsewhere.
   const released = (list) => list.filter((item) => s.contains(item.date));
 
   const cards = {
     leaderBoard: () => {
-      const board = data.ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
+      const board = data.ranking?.boards?.find((b) => b.grain === (view.allDates ? "All Dates" : grainNames[grain]) && b.ranking === (view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader") && b.counts === "walkthroughs");
       if (!board) return empty;
-      // The board always covers the latest period, like its page; when the filters' dates are different ones, name it.
-      return leaderBoardGlance(board, data.boardAccess, s.start === board.start * 1000 ? s.name : `(${board.label})`);
+      // Like its page, the board follows only the dates in the filters; when the other filters leave a different latest period, name the board's.
+      return leaderBoardGlance(board, data.boardAccess, view.allDates || s.start?.getTime() === board.start * 1000 ? s.name : `(${board.label})`);
     },
     trends: () => {
       const m = observationMetrics(s.observations);
@@ -117,7 +88,10 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
       return { value: format.score(averages[0][1]), caption: `${averages[0][0]}, the lowest look-for`, detail: `Highest: ${averages.at(-1)[0]} (${format.score(averages.at(-1)[1])})` };
     },
     dataTable: () => groupGlance(s.observations, settings, view, (list) => observationMetrics(list).average),
-    documentStatus: () => documentGlance(released(applyFilters(data.observations, settings, null, { withUnreleased: true })), settings, "Viewed by teachers"),
+    documentStatus: () => {
+      const all = applyFilters(data.observations, settings, null, { withUnreleased: true });
+      return documentGlance(released(all), settings, "Viewed by teachers", all);
+    },
     feedbackCycles: () => {
       const holidays = holidayDays(settings);
       // Work still to do, so every cycle in the filters counts, like the page: only this week's would hide the ones waiting longest.
@@ -153,9 +127,8 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   ];
   const page = el("div", {},
     weeklyGoalCard(data),
-    periodBar(grain, null, null, setView, routinePeriods(settings).length > 0,
-      "Each card covers the latest week, month, or PM Routine with observations, except Feedback Cycles, which counts everything still waiting. Choose a date range in the filters to cover those dates instead."),
-    el("p", { className: "caption-line" }, s.caption));
+    showingBar(view, setView, settings, { caption: s.caption,
+      explanation: `The cards cover ${showingHelp(view)}, and so does each page you open from here. Work still to do (feedback cycles waiting, observations not released) always counts everything in the filters, as of today.` }));
   for (const [title, list] of sections) {
     const shown = list.filter(([key]) => isShown(key));
     if (!shown.length) continue;

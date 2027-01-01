@@ -5,6 +5,7 @@
 
 import { el, displayDate, headline, card, info, table, barChart, chartBox, seriesColor, periodAxis, colorFor } from "./ui.js";
 import { lookFors, format, signed } from "./metrics.js";
+import { scopeOf, showingBar, showingHelp, everyDateNote } from "./showing.js";
 import { applyFilters, dateBounds, toggleValue } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation } from "./timeofday.js";
 import { clockMinutes } from "./datatable.js";
@@ -52,22 +53,28 @@ export function actionStepsPage({ data, view, setView }) {
   const { settings } = data;
   const overrides = settings.categoryOverrides ?? {};
   const observations = applyFilters(data.observations, settings);
+  const scope = scopeOf(observations, settings, view);
   // A step the observer wrote counts too, as on the profiles and in % With Action Step. Only a step
   // in the guides has a phase.
   const stepsOf = (o) => [...o.actionSteps, ...(o.nextActionStep
     ? [{ name: o.nextActionStep, phase: guidePhase(o.nextActionStep) ?? writtenPhase }] : [])];
-  const assignments = observations.flatMap((o) => stepsOf(o).map((step) => ({
+  const assigned = (list) => list.flatMap((o) => stepsOf(o).map((step) => ({
     // The phase set in the app's Action Step Mapping, if the district changed it.
     step: step.name, phase: settings.phaseOverrides?.[normalize(step.name)] ?? step.phase, category: categoryFor(step.name, overrides), campus: o.school, date: o.date,
     subject: o.subject || "Not Set", hour: clockMinutes(o.beginTime) != null ? Math.floor(clockMinutes(o.beginTime) / 60) : null,
   })));
+  const assignments = assigned(scope.observations);
+  // The charts by month show every month in the filters.
+  const everyAssignment = assigned(observations);
 
   const counts = new Map();
   for (const a of assignments) counts.set(a.step, (counts.get(a.step) ?? 0) + 1);
   const most = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   const page = el("div", {},
+    showingBar(view, setView, settings, { caption: scope.caption,
+      explanation: `The number, the Action Steps table, and the subject and day and time breakdowns cover ${showingHelp(view)}. The charts by month, Did the Action Step Work?, and Same Step Again and Again need history, so they always cover every date in the filters.` }),
     el("div", { className: "headline-row single" },
-      headline("Action Steps", assignments.length.toLocaleString(), { caption: most ? `Most assigned: ${most[0]} (${most[1].toLocaleString()})` : "Assigned in these filters" })));
+      headline("Action Steps", assignments.length.toLocaleString(), { caption: most ? `Most assigned: ${most[0]} (${most[1].toLocaleString()})` : `None assigned ${scope.name}` })));
 
   // The steps, most assigned first (optionally by campus)
   const showsCampus = Boolean(view.actionStepsByCampus);
@@ -92,11 +99,11 @@ export function actionStepsPage({ data, view, setView }) {
         cells.push(r.count.toLocaleString());
         return { cells, sort: [...cells.slice(0, -1), r.count] };
       }))
-      : el("p", { className: "muted" }, "No action steps in these filters.")));
+      : el("p", { className: "muted" }, `No action steps assigned ${scope.name}.`)));
 
   // Charts
   const monthKey = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-  const months = [...new Set(assignments.filter((a) => a.date).map((a) => monthKey(a.date)))].sort((a, b) => a - b);
+  const months = [...new Set(everyAssignment.filter((a) => a.date).map((a) => monthKey(a.date)))].sort((a, b) => a - b);
   const monthLabels = months.map((m) => new Date(m).toLocaleDateString(undefined, { month: "short", year: "numeric" }));
   // Phases take colors by position; categories keep their own (see colorFor).
   const stacked = (label, groups, groupOf, color = seriesColor) => chartBox({
@@ -107,14 +114,14 @@ export function actionStepsPage({ data, view, setView }) {
       data: {
         labels: monthLabels,
         datasets: groups.map((g, i) => ({ label: shortCategory(g), backgroundColor: color(i, g),
-          data: months.map((m) => assignments.filter((a) => a.date && monthKey(a.date) === m && groupOf(a) === g).length) })),
+          data: months.map((m) => everyAssignment.filter((a) => a.date && monthKey(a.date) === m && groupOf(a) === g).length) })),
       },
       options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { ...periodAxis(monthLabels), stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
     },
   });
   const subjects = [...assignments.reduce((m, a) => m.set(a.subject, (m.get(a.subject) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const grid = el("div", { className: "card-grid" },
-    card("By Month and Phase", stacked("By Month and Phase", assignments.some((a) => a.phase === writtenPhase) ? [...phases, writtenPhase] : phases, (a) => a.phase)),
+    card("By Month and Phase", stacked("By Month and Phase", everyAssignment.some((a) => a.phase === writtenPhase) ? [...phases, writtenPhase] : phases, (a) => a.phase)),
     card("By Month and Category", stacked("By Month and Category", categories.map((c) => c.name), (a) => a.category, (i, g) => colorFor(g, i))),
     card("By Subject", barChart(subjects.map(([s]) => s), subjects.map(([, c]) => c), { label: "Action Steps", byName: true })));
   page.append(grid);
@@ -145,6 +152,7 @@ export function actionStepsPage({ data, view, setView }) {
           groupings.map((g) => el("option", { value: g, selected: g === grouping }, g)))),
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: onlyWellSampled, onChange: (e) => setView({ impactAll: !e.target.checked }) }), "Only 5 or more follow-ups"),
       info("For each action step assigned in the filtered dates: the teacher's average for the step's category (Learning Environment, Instructional Delivery, or Monitoring & Responding) where it was assigned, and at the follow-up (the feedback cycle's follow-up observation when one is linked, else the teacher's next observation). Steps usually follow low scores, which tend to rise on their own, so Typical is how much the category usually changes from the same starting score between visits with no step in it, and Beyond Typical is the step's change minus that: above 0 means more growth than usual. Higher, Same, and Lower split the follow-ups (Same is within 0.05). Held is the share where the visit after the follow-up is still above where the teacher started. One visit is a snapshot, so read these alongside the number of follow-ups.")),
+    everyDateNote(),
     impact.length
       ? table([{ title: grouping }, ...(byStep ? [{ title: "Category" }] : []), { title: "Follow-Ups", numeric: true }, { title: "Average Change", numeric: true },
         { title: "Typical", numeric: true }, { title: "Beyond Typical", numeric: true }, { title: "Higher", numeric: true }, { title: "Same", numeric: true },
@@ -162,6 +170,7 @@ export function actionStepsPage({ data, view, setView }) {
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Same Step Again and Again"),
       info("Teachers given the same action step at 3 or more observations, the latest in the filtered dates, whose average for the step's category hasn't risen since the first time (Change is the latest minus the first; Not Set when either visit had no scores in that category). A different step, more modeling, or a conversation may help.")),
+    everyDateNote(),
     repeated.length
       ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Action Step" }, { title: "Times", numeric: true }, { title: "First" }, { title: "Latest" }, { title: "Change", numeric: true }],
         repeated.map((r) => ({

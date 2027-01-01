@@ -8,6 +8,7 @@ import { observationMetrics, format, buckets, routinePeriods, networkDays, holid
 import { applyFilters, compareValues, togglePeriodRange, toggleValue, dimensions } from "./filters.js";
 import { ttessMetrics, filteredTTESS } from "./ttess.js";
 import { periodBar } from "./trends.js";
+import { scopeOf, showingBar, showingHelp, everyDateNote, asOfToday } from "./showing.js";
 import { median } from "./helpers.js";
 
 /// "Viewed on …" → Viewed, "Viewable on …" → Released, Not Viewed, "Not Viewable" → Not Released.
@@ -48,15 +49,22 @@ const days = (v) => (v == null ? "–" : upTo(v));
 
 export function documentStatusPage({ data, view, setView, ttess = false }) {
   const { settings } = data;
-  const items = ttess ? filteredTTESS(data, { withUnreleased: true })
+  // Everything in the filters: the waiting lists and the two tiles that count them, as of today.
+  const everything = ttess ? filteredTTESS(data, { withUnreleased: true })
     // This page tracks release, so it keeps unreleased items even when they're hidden elsewhere.
     : applyFilters(data.observations, settings, null, { withUnreleased: true });
+  // What the numbers and breakdowns cover (T-TESS: everything).
+  const scope = ttess ? null : scopeOf(applyFilters(data.observations, settings), settings, view);
+  const items = ttess ? everything : everything.filter((i) => scope.contains(i.date));
   const noun = ttess ? "evaluation" : "observation";
   const nouns = `${noun}s`;
   const holidays = holidayDays(settings);
   const today = new Date();
   const counts = { viewed: 0, released: 0, notReleased: 0, unknown: 0 };
   items.forEach((item) => { counts[documentState(item)] += 1; });
+  const waiting = (state) => everything.filter((i) => documentState(i) === state);
+  const asOfTodayCaption = ttess ? undefined : { caption: "As of today" };
+  const waitingNote = () => (ttess ? null : everyDateNote(asOfToday));
   const viewDays = items.map((item) => daysToView(item, holidays)).filter((d) => d != null);
   const histogram = dayBuckets.map(() => 0);
   viewDays.forEach((d) => { histogram[bucketFor(d)] += 1; });
@@ -65,13 +73,15 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   // Tiles
   const total = Math.max(items.length, 1);
   const page = el("div", {},
+    ttess ? null : showingBar(view, setView, settings, { caption: scope.caption,
+      explanation: `The numbers and breakdowns cover ${showingHelp(view)}. Not Released and Released, Not Viewed are still waiting, so they always count every observation in the filters, as of today. Viewed Over Time shows every date in the filters, one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.` }),
     el("div", { className: "headline-row" },
       headline("Viewed", format.percent(counts.viewed / total), { caption: `Share of ${nouns} the teacher has opened` }),
       el("div", { className: "tiles" },
         tile("Median Days to View", days(median(viewDays))),
         tile("Viewed Within 2 Days", format.percent(withinTwoDays(viewDays))),
-        tile("Released, Not Viewed", counts.released.toLocaleString()),
-        tile("Not Released", counts.notReleased.toLocaleString()))));
+        tile("Released, Not Viewed", waiting("released").length.toLocaleString(), asOfTodayCaption),
+        tile("Not Released", waiting("notReleased").length.toLocaleString(), asOfTodayCaption))));
 
   // Status donut and days-to-view histogram
   const shown = Object.keys(counts).filter((k) => counts[k] > 0);
@@ -98,14 +108,14 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
 
   // Viewed over time
   const routines = routinePeriods(settings);
-  const periods = buckets(items, view.grain, routines);
+  const periods = buckets(everything, view.grain, routines);
   const select = (index) => { togglePeriodRange(periods[index].period); setView({}); };
   const viewedShare = (list) => (list.length ? list.filter((i) => documentState(i) === "viewed").length / list.length : null);
   const withinTwoShare = (list) => withinTwoDays(list.map((i) => daysToView(i, holidays)).filter((d) => d != null));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Viewed Over Time"),
       info(`For ${nouns} in each ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}: the share the teacher has viewed, and the share of viewed ones opened within 2 school days. Recent periods rise as teachers catch up.`)),
-    periodBar(view.grain, null, null, setView, routines.length > 0, "Choose how Viewed Over Time groups dates."),
+    !ttess ? null : periodBar(view.grain, null, null, setView, routines.length > 0, "Choose how Viewed Over Time groups dates."),
     lineChart(periods.map((b) => b.period.label), [
       { name: "Viewed", values: periods.map((b) => viewedShare(b.observations)) },
       { name: "Viewed Within 2 Days", values: periods.map((b) => withinTwoShare(b.observations)) },
@@ -127,11 +137,12 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
   const lateTint = (waitedDays, index) => (waitedDays != null && waitedDays > 5 ? { [index]: "late" } : {});
   const dateTitle = ttess ? "Evaluated" : "Observed";
 
-  const notReleased = items.filter((i) => documentState(i) === "notReleased").map((i) => ({ item: i, waited: waited(i.date, i.school) }))
+  const notReleased = waiting("notReleased").map((i) => ({ item: i, waited: waited(i.date, i.school) }))
     .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Not Released"),
       info(`${nouns[0].toUpperCase() + nouns.slice(1)} teachers can't see yet, oldest first. School Days is the time since the ${noun}; red after 5.`)),
+    waitingNote(),
     notReleased.length
       ? table([{ title: dateTitle }, { title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, ...scoreColumns, { title: "School Days", numeric: true }],
         notReleased.map(({ item, waited: w }) => ({
@@ -153,16 +164,18 @@ export function documentStatusPage({ data, view, setView, ttess = false }) {
     page.append(el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Not Released by Observer"),
         info(`How many ${nouns} each observer hasn't released yet, and how long the oldest has waited.`)),
+      waitingNote(),
       table([{ title: "Observer" }, { title: "Not Released", numeric: true }, { title: "Oldest (School Days)", numeric: true }],
         [...byObserver].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
           .map(([name, e]) => ({ cells: [name, e.count.toLocaleString(), String(e.oldest)], sort: [name, e.count, e.oldest], tints: lateTint(e.oldest, 2) })))));
   }
 
-  const released = items.filter((i) => documentState(i) === "released").map((i) => ({ item: i, released: statusDate(i), waited: waited(statusDate(i), i.school) }))
+  const released = waiting("released").map((i) => ({ item: i, released: statusDate(i), waited: waited(statusDate(i), i.school) }))
     .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Released, Not Viewed"),
       info(`Released to teachers but not opened yet, oldest first. School Days is the time since it was released; red after 5.`)),
+    waitingNote(),
     released.length
       ? table([{ title: "Released" }, { title: dateTitle }, { title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, ...scoreColumns, { title: "School Days", numeric: true }],
         released.map(({ item, released: r, waited: w }) => ({

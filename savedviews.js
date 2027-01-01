@@ -113,7 +113,7 @@ export function savedViewsButton({ store, scope, current, apply, pageTitle }) {
       el("h4", {}, "Saved Views"),
       message ? el("p", { className: "error small", role: "alert" }, message) : null,
       rows.length ? el("ul", { className: "saved-views-list" }, rows)
-        : el("p", { className: "muted small" }, list ? "No saved views yet. Save this page with its filters, period, and grouping to come back to it." : message ? "" : "Loading…"),
+        : el("p", { className: "muted small" }, list ? "No saved views yet. Save this page with its filters, dates, and grouping to come back to it." : message ? "" : "Loading…"),
       el("p", { className: "muted small saved-views-label" }, "Save Current View"),
       saveForm,
       el("p", { className: "muted small" }, store.sample ? "In the sample, saved views stay in this browser." : "Only you see your saved views. They're in your account, on any computer you sign in on."),

@@ -89,7 +89,7 @@ export function teacherProfilePage({ data, view, setView, access = null }) {
       el("div", {}, el("h3", { className: "profile-name" }, firstLast(chosen.name)), el("div", { className: "muted" }, parts.join(" · "))),
       hasTier && settings.newTeacherIDs.has(id) ? badge("New Teacher") : null),
     periodBar(view.grain, null, null, setView, routines.length > 0,
-      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`),
+      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`, "Charts By"),
     el("h2", { className: "section-heading" }, "Observations"));
 
   // Tiles

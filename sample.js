@@ -5,6 +5,8 @@
 
 import { buckets, routinePeriods, grainNames, startOfDay, networkDays, holidayDays, addDays } from "./metrics.js";
 import { hasNoScores } from "./data.js";
+import { filters, dateBounds } from "./filters.js";
+import { scopeOf } from "./showing.js";
 import { displayName, leaderMatcher } from "./names.js";
 import { mondayOf } from "./helpers.js";
 
@@ -70,16 +72,49 @@ function leadersAgainstGoal(leaders, goal, countOf, key) {
 }
 
 /// The Leader Board's ranks with numbers, worked out like the app's LeadershipRanking.make: the
-/// latest week, month, and PM Routine with scored observations; each campus's leaders' observations
+/// latest week, month, and PM Routine with scored observations, and every date; each campus's leaders' observations
 /// at that campus; ranked per full-time leader or by total; ties share a rank.
-/// The latest week, month, and PM Routine with scored observations here: the boards' dates.
+/// The boards' dates, within any dates in the filters: the latest week, month, and PM Routine with
+/// scored observations here, and every date (Showing › All Dates). `counted` is the part of the
+/// period inside the filters' dates, and `days` its school days for the goal.
 export function rankingPeriods(data) {
-  const scored = data.observations.filter((o) => !hasNoScores(o));
-  const routines = routinePeriods(data.settings);
-  return ["week", "month", "pmRoutine"].flatMap((grain) => {
+  const { settings } = data;
+  const bounds = filters.range.kind === "all" ? null : dateBounds(settings);
+  const scored = data.observations.filter((o) => !hasNoScores(o) && (!bounds || (o.date && o.date >= bounds.start && o.date < bounds.end)));
+  const routines = routinePeriods(settings);
+  const holidays = holidayDays(settings);
+  const schoolDays = ({ start, end }) => networkDays(start, addDays(end, -1), holidays);
+  const boards = ["week", "month", "pmRoutine"].flatMap((grain) => {
     const latest = buckets(scored, grain, routines).at(-1);
-    return latest ? [{ grain, latest }] : [];
+    if (!latest) return [];
+    const { period } = latest;
+    const counted = bounds ? { start: bounds.start > period.start ? bounds.start : period.start, end: bounds.end < period.end ? bounds.end : period.end } : period;
+    // "This Week · Nov 9 – 15, 2026": the board has nothing to compare with.
+    const { name, caption } = scopeOf(scored, settings, { grain });
+    return [{ grain, latest, counted, name, caption: caption.split(", compared with")[0], days: schoolDays(period) }];
   });
+  const every = scopeOf(scored, settings, { allDates: true });
+  if (scored.length && every.start) {
+    const period = { start: every.start, end: every.end, label: every.caption.replace(" · the dates in the filters", "") };
+    boards.push({ grain: "allDates", latest: { period, observations: scored }, counted: period, name: every.name, caption: every.caption,
+      days: bounds ? schoolDays(period) : daysAcrossYears(scored, holidays) });
+  }
+  return boards;
+}
+
+/// School days across every date with observations, a school year (July 1 – June 30) at a time, so
+/// the summer between two years isn't counted toward a goal.
+function daysAcrossYears(observations, holidays) {
+  const years = new Map();
+  for (const { date } of observations) {
+    if (!date) continue;
+    const year = date.getMonth() >= 6 ? date.getFullYear() : date.getFullYear() - 1;
+    const span = years.get(year) ?? { first: date, last: date };
+    if (date < span.first) span.first = date;
+    if (date > span.last) span.last = date;
+    years.set(year, span);
+  }
+  return [...years.values()].reduce((total, { first, last }) => total + Math.max(networkDays(first, last, holidays), 0), 0);
 }
 
 /// `remoteCounts(grain, period)`: the database's leader counts for those dates
@@ -90,9 +125,9 @@ export function sampleRanking(data, remoteCounts = () => null) {
   const key = (name) => displayName(name).trim().toLowerCase();
   const observerOf = leaderMatcher(leaders);
   const boards = [];
-  for (const { grain, latest } of rankingPeriods(data)) {
+  for (const { grain, latest, counted, name, caption, days: schoolDays } of rankingPeriods(data)) {
     const counts = new Map();
-    const remote = remoteCounts(grain, latest.period);
+    const remote = remoteCounts(grain, counted);
     if (remote) {
       // Scored observations only, like the local count below.
       for (const row of remote.filter((r) => r.kind === "observation" && r.scored)) {
@@ -114,7 +149,7 @@ export function sampleRanking(data, remoteCounts = () => null) {
       campuses.set(leader.campus, campus);
     }
     // The weekly goal scaled to the period's school days, and each leader against their own share of it.
-    const days = Math.max(networkDays(latest.period.start, addDays(latest.period.end, -1), holidayDays(data.settings)), 1);
+    const days = Math.max(schoolDays, 1);
     const goal = (data.settings.leaderWeeklyGoal ?? 8) * days / 5;
     const people = leadersAgainstGoal(leaders, goal, (leader) => counts.get(`${key(leader.name)}|${leader.campus}`) ?? 0, key);
     const rows = [...campuses.values()].map((c) => {
@@ -126,8 +161,9 @@ export function sampleRanking(data, remoteCounts = () => null) {
       const score = (c) => (ranking === "campusTotal" ? c.total : c.average);
       const sorted = [...rows].sort((a, b) => score(b) - score(a) || a.campus.localeCompare(b.campus));
       boards.push({
-        grain: grainNames[grain], ranking, counts: "walkthroughs", label,
-        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000, people,
+        grain: grainNames[grain] ?? "All Dates", ranking, counts: "walkthroughs", label,
+        start: latest.period.start.getTime() / 1000, end: latest.period.end.getTime() / 1000, people, goal,
+        counted, name, caption,
         campuses: sorted.map((c) => ({
           campus: c.campus, rank: 1 + sorted.filter((o) => score(o) > score(c)).length,
           total: c.total, leaders: c.leaders, average: c.average, met: c.met,

@@ -1,10 +1,12 @@
-// Leader Board: every campus's rank for the latest week, month, or PM Routine, and for campuses
+// Leader Board: every campus's rank for the dates Showing covers, and for campuses
 // whose data this person has, their leaders' observations toward the goal. Campus users and
 // coaches rank from the database's leader counts. Without Leader Board Numbers (roles.js), other
 // campuses show only their rank.
 
-import { el, info } from "./ui.js";
-import { networkDays, holidayDays, addDays, grainNames, fixed } from "./metrics.js";
+import { el, info, headline } from "./ui.js";
+import { grainNames, fixed } from "./metrics.js";
+import { filters } from "./filters.js";
+import { showingBar, showingHelp } from "./showing.js";
 import { hasNoScores } from "./data.js";
 import { displayName, firstLast, leaderMatcher } from "./names.js";
 import { showsLeaderBoardNumbers } from "./roles.js";
@@ -20,19 +22,17 @@ export function leaderBoardPage({ data, view, setView }) {
   const rankBy = rankings.some((r) => r.key === view.boardRanking) ? view.boardRanking : "perLeader";
   // Observations rank and count toward the goal (T-TESS is shown beside it).
   // The ranks are stored under the app's period names ("Week", "Month", "PM Routine").
-  const board = ranking?.boards?.find((b) => b.grain === grainNames[grain] && b.ranking === rankBy && b.counts === "walkthroughs");
+  const board = ranking?.boards?.find((b) => b.grain === (view.allDates ? "All Dates" : grainNames[grain]) && b.ranking === rankBy && b.counts === "walkthroughs");
 
-  const choices = [["week", "Week"], ["month", "Month"], ["pmRoutine", "PM Routine"]]
-    .filter(([key]) => ranking?.boards?.some((b) => b.grain === grainNames[key]));
-  const segmented = el("div", { className: "segmented", role: "radiogroup", "aria-label": "Showing" },
-    choices.map(([key, title]) => el("button", {
-      type: "button", role: "radio", "aria-checked": key === grain ? "true" : "false",
-      className: key === grain ? "selected" : null, onClick: () => setView({ grain: key }),
-    }, `Current ${title}`)));
-  const page = el("div", {}, el("div", { className: "period-bar" }, el("span", { className: "muted" }, "Showing"), segmented,
-    info(`Ranks for the latest ${grain === "pmRoutine" ? "PM Routine" : grain}, from the district.`)));
+  const page = el("div", {}, showingBar(view, setView, settings, { caption: board?.caption,
+    explanation: `The board covers ${showingHelp(view)}, and the goal is scaled to the school days in it.` }));
 
   if (!board) {
+    if (filters.range.kind !== "all") {
+      page.append(el("section", { className: "card" }, el("h3", {}, "No Ranking for These Dates"),
+        el("p", { className: "muted" }, "No leader has a scored observation in the dates in the filters.")));
+      return page;
+    }
     page.append(el("section", { className: "card" }, el("h3", {}, "No Ranking Yet"),
       el("p", { className: "muted" }, "The district's Leader Board appears here once it's shared with you and synced.")));
     return page;
@@ -45,10 +45,11 @@ export function leaderBoardPage({ data, view, setView }) {
   const hidesSome = board.campuses.some((entry) => !numbersFor(entry.campus));
   const picker = el("select", { "aria-label": "Rank", onChange: (e) => setView({ boardRanking: e.target.value }) },
     rankings.map((r) => el("option", { value: r.key, selected: r.key === rankBy }, r.title)));
-  const start = new Date(board.start * 1000);
-  const end = new Date(board.end * 1000);
 
-  page.append(el("p", { className: "caption-line" }, `${board.label}${hidesSome ? " · Other campuses show only their rank." : ""}`));
+  // The number on its At a Glance card, for people who see leaders' numbers.
+  const glance = leaderBoardGlance(board, access, board.name);
+  if (glance.value.includes(" of ")) page.append(el("div", { className: "headline-row single" }, headline("Leaders at Their Goal", glance.value, { caption: glance.detail })));
+  if (hidesSome) page.append(el("p", { className: "caption-line" }, "Other campuses show only their rank."));
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Rankings"), picker,
       info(`Campuses ranked by ${rankBy === "campusTotal" ? "their leaders' total observations" : "average observations per leader"} in ${board.label}. ${hidesSome ? "Other campuses show only their rank (their numbers are shown only to people with Leader Board Numbers turned on); your campuses show their leaders and counts." : "Campuses whose observations you see show their leaders."} The goal is ${settings.leaderWeeklyGoal ?? 8} per leader per week, scaled to the school days in the period (${settings.leaderWeeklyGoal ?? 8} × school days ÷ 5) and rounded up to a whole observation; a half-time leader's goal is half of that, rounded up.`)),
@@ -64,7 +65,7 @@ export function leaderBoardPage({ data, view, setView }) {
             numbers?.secondary ? el("span", { className: "muted small" }, numbers.secondary) : null),
           numbers?.primary ? el("span", { className: "board-value" }, numbers.primary) : null,
           mine ? el("span", { className: "muted small" }, "Your Campus") : null),
-        opens ? leaders(entry.campus, start, end, settings, observations, data.ttess) : null);
+        opens ? leaders(entry.campus, board, settings, observations, data.ttess) : null);
       if (!opens) details.addEventListener("click", (e) => e.preventDefault());
       return details;
     }))));
@@ -119,11 +120,10 @@ function entryNumbers(entry, rankBy) {
 
 /// This person's campus: each leader's scored observations at the campus in the board's dates,
 /// toward the goal (Goal per Leader × school days ÷ 5 × their share), plus their T-TESS count.
-function leaders(campus, start, end, settings, observations, ttess) {
+function leaders(campus, board, settings, observations, ttess) {
   const list = settings.leaders.filter((l) => l.campus === campus);
   if (!list.length) return el("p", { className: "muted small board-leaders" }, "No leaders are set for this campus.");
-  const days = Math.max(networkDays(start, addDays(end, -1), holidayDays(settings)), 1);
-  const boardGoal = (settings.leaderWeeklyGoal ?? 8) * days / 5;
+  const { start, end } = board.counted;
   const key = (name) => displayName(name).trim().toLowerCase();
   const inRange = (date) => date && date >= start && date < end;
   const observerOf = leaderMatcher(settings.leaders);
@@ -132,7 +132,7 @@ function leaders(campus, start, end, settings, observations, ttess) {
   const cards = list.map((leader) => {
     const share = leader.timeShare ?? 1;
     // Rounded up to whole observations, like the app (22.4 already needs 23 to meet).
-    const goal = Math.ceil(boardGoal * share - 0.000001);
+    const goal = Math.ceil(board.goal * share - 0.000001);
     const done = counted(leader.name);
     const progress = goal > 0 ? Math.min(done / goal, 1) : 0;
     const t = ttessCount(leader.name);

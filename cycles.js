@@ -5,7 +5,8 @@
 import { el, displayDate, tile, headline, card, info, table, barChart, chartBox, seriesColor, periodAxis, colorFor, cycleBadge } from "./ui.js";
 import { networkDays, holidayDays, holidaysFor, routinePeriods, cycleTimingFor, sharedCycleTiming, schoolDaysLabel, delayedAlert, format, upTo, wholePercent } from "./metrics.js";
 import { displayName } from "./names.js";
-import { filters, dateBounds, toggleValue, compareValues } from "./filters.js";
+import { scopeOf, showingBar, showingHelp, everyDateNote, asOfToday } from "./showing.js";
+import { applyFilters, filters, dateBounds, toggleValue, compareValues } from "./filters.js";
 import { dayTimeGrid, dayTimeExplanation, startHour } from "./timeofday.js";
 import { observationContext } from "./observe.js";
 import { actionRequiredCard, openCycle, openUploadedCycle } from "./cycledetail.js";
@@ -257,9 +258,15 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         : "They appear here once the district's admins upload the tracker sheet on Data Imports."));
   }
   const choices = pageFilters(routinePeriods(settings));
-  const records = filteredRecords(all, settings, view, choices);
-  const counts = Object.fromEntries(statuses.map((s) => [s.key, records.filter((r) => r.status === s.key).length]));
-  const delayed = counts["Feedback Delayed"] + counts["Follow-Up Delayed"];
+  const everything = filteredRecords(all, settings, view, choices);
+  // The breakdowns and list: the same dates as the other pages, or the latest period with a cycle
+  // when the district has no observations (only an uploaded tracker sheet).
+  const scope = scopeOf(data.observations.length ? applyFilters(data.observations, settings) : everything.map((r) => ({ date: r.observationDate })), settings, view);
+  const records = everything.filter((r) => scope.contains(r.observationDate));
+  const countOf = (list) => Object.fromEntries(statuses.map((s) => [s.key, list.filter((r) => r.status === s.key).length]));
+  const counts = countOf(records);
+  const allCounts = countOf(everything);
+  const delayed = allCounts["Feedback Delayed"] + allCounts["Follow-Up Delayed"];
 
   const page = el("div", {});
 
@@ -282,10 +289,32 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       alert: delayed > 0 ? { kind: "late", text: "Needs attention" } : null,
     }),
     el("div", { className: "tiles" },
-      tile("Feedback Cycles", records.length.toLocaleString()),
-      tile("Complete", format.percent(records.length ? counts.Complete / records.length : null)),
-      tile("Feedback Delayed", counts["Feedback Delayed"].toLocaleString()),
-      tile("Follow-Up Delayed", counts["Follow-Up Delayed"].toLocaleString()))));
+      tile("Feedback Cycles", everything.length.toLocaleString(), { caption: "As of today" }),
+      tile("Complete", format.percent(everything.length ? allCounts.Complete / everything.length : null)),
+      tile("Feedback Delayed", allCounts["Feedback Delayed"].toLocaleString()),
+      tile("Follow-Up Delayed", allCounts["Follow-Up Delayed"].toLocaleString()))));
+
+  const days = (start, end) => (start && end ? Math.max(networkDays(start, end, holidays) - 1, 0) : null);
+  // Waiting on feedback or follow-up
+  const waiting = everything.filter((r) => r.status === "Feedback Delayed" || r.status === "Follow-Up Delayed")
+    .map((r) => ({ r, waited: days(r.status === "Feedback Delayed" ? r.observationDate : r.feedbackDate, today) }))
+    .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
+  page.append(el("section", { className: "card" },
+    el("div", { className: "card-title" }, el("h3", {}, "Waiting on Feedback or Follow-Up"),
+      info("Feedback Delayed and Follow-Up Delayed cycles, longest wait first. School days don't count weekends or holidays.")),
+    everyDateNote(asOfToday),
+    waiting.length
+      ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Waiting On" }, { title: "School Days", numeric: true }],
+        waiting.map(({ r, waited }) => ({
+          cells: [r.teacher, r.campus, r.observer, r.status === "Feedback Delayed" ? "Feedback" : "Follow-Up", String(waited ?? "–")],
+          sort: [r.teacher, r.campus, r.observer, r.status, waited ?? -1],
+          onSelect: () => open(r), hint: "Opens the feedback cycle",
+        })))
+      : el("p", { className: "muted" }, "Nothing is delayed.")));
+
+  // Above, what's still waiting as of today; below, the cycles from Showing's dates.
+  page.append(showingBar(view, setView, settings, { caption: scope.caption,
+    explanation: `The breakdowns, timing, and list below cover cycles whose observation was in ${showingHelp(view, data.observations.length ? "observations" : "cycles")}. The numbers and the waiting list above always count every cycle in the filters, as of today, and Status by Month shows every month.` }));
 
   // Charts
   const byKey = (key) => {
@@ -298,7 +327,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   const subjects = [...byKey("subject")].sort((a, b) => b[1] - a[1]);
   const grades = [...byKey("grade")].sort(([a], [b]) => compareValues("grade", a, b));
   const months = new Map();
-  for (const r of records) {
+  for (const r of everything) {
     if (!r.observationDate) continue;
     const start = new Date(r.observationDate.getFullYear(), r.observationDate.getMonth(), 1).getTime();
     const entry = months.get(start) ?? Object.fromEntries(statuses.map((s) => [s.key, 0]));
@@ -312,7 +341,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
       (name) => setView({ cycleCategory: view.cycleCategory === name ? "" : name }))),
     el("section", { className: "card" },
       el("div", { className: "card-title" }, el("h3", {}, "Action Step Status"),
-        info(`${shownStatuses(counts).map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" ")} Statuses count school days, skipping weekends and holidays. The dates above go by the observation's date.`)),
+        info(`${shownStatuses(counts).map((s) => `${s.key}: ${statusHelp(s.key)}.`).join(" ")} Statuses count school days, skipping weekends and holidays. Showing's dates go by the observation's date.`)),
       donut("Action Step Status", shownStatuses(counts).map((s, order) => ({ name: s.key, count: counts[s.key], order, color: statusColor(s.key) })),
         (name) => setView({ cycleStatus: view.cycleStatus === name ? "" : name }))),
     card("Status by Month", chartBox({
@@ -322,7 +351,7 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
         type: "bar",
         data: {
           labels: monthLabels,
-          datasets: shownStatuses(counts).filter((s) => s.key !== "Observation Date Blank").map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
+          datasets: shownStatuses(allCounts).filter((s) => s.key !== "Observation Date Blank").map((s) => ({ label: s.key, data: monthKeys.map((k) => months.get(k)[s.key]), backgroundColor: statusColor(s.key) })),
         },
         options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { ...periodAxis(monthLabels), stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
       },
@@ -335,23 +364,6 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
     dayTimeGrid(records.filter((r) => r.observationDate)
       .map((r) => ({ date: r.observationDate, hour: hourByObservation.get(r.cycle?.observationID) ?? null })), "feedback cycles",
     (day) => { toggleValue("weekday", day); setView({}); })));
-
-  // Waiting on feedback or follow-up
-  const days = (start, end) => (start && end ? Math.max(networkDays(start, end, holidays) - 1, 0) : null);
-  const waiting = records.filter((r) => r.status === "Feedback Delayed" || r.status === "Follow-Up Delayed")
-    .map((r) => ({ r, waited: days(r.status === "Feedback Delayed" ? r.observationDate : r.feedbackDate, today) }))
-    .sort((a, b) => (b.waited ?? 0) - (a.waited ?? 0));
-  page.append(el("section", { className: "card" },
-    el("div", { className: "card-title" }, el("h3", {}, "Waiting on Feedback or Follow-Up"),
-      info("Feedback Delayed and Follow-Up Delayed cycles, longest wait first. School days don't count weekends or holidays.")),
-    waiting.length
-      ? table([{ title: "Teacher" }, { title: "Campus" }, { title: "Observer" }, { title: "Waiting On" }, { title: "School Days", numeric: true }],
-        waiting.map(({ r, waited }) => ({
-          cells: [r.teacher, r.campus, r.observer, r.status === "Feedback Delayed" ? "Feedback" : "Follow-Up", String(waited ?? "–")],
-          sort: [r.teacher, r.campus, r.observer, r.status, waited ?? -1],
-          onSelect: () => open(r), hint: "Opens the feedback cycle",
-        })))
-      : el("p", { className: "muted" }, "Nothing is delayed.")));
 
   // Timing by observer and campus (median school days)
   const timing = (key, title) => {
@@ -433,8 +445,8 @@ export function cyclesPage({ data, view, setView, changed = async () => {}, open
   page.append(el("section", { className: "card" },
     el("div", { className: "card-title" }, el("h3", {}, "Feedback Cycles"),
       info(makesCycles
-        ? "Every feedback cycle in the filters, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it. The teacher's name opens their Teacher Profile."
-        : "Every feedback cycle in the filters, newest first, from the district's tracker sheet. Click one to see all of it; changes are made in the sheet.")),
+        ? "Every feedback cycle from the dates in Showing, newest first. Click one to see who it's assigned to and, if you're the assignee, the observer, or a district admin, change it. The teacher's name opens their Teacher Profile."
+        : "Every feedback cycle from the dates in Showing, newest first, from the district's tracker sheet. Click one to see all of it; changes are made in the sheet.")),
     el("div", { className: "page-actions" }, searchBox, el("label", { className: "check" }, openBox, "Open Cycles Only"), el("span", { className: "spacer" }), count),
     listHost));
   return page;

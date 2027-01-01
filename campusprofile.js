@@ -73,7 +73,7 @@ export function campusProfilePage({ data, view, setView, openTeacher, access = n
         el("div", { className: "muted" }, standing ?? `${mine.length.toLocaleString()} observations`)),
       el("label", { className: "check" }, "Campus", picker)),
     periodBar(view.grain, null, null, setView, routines.length > 0,
-      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`),
+      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Average Over Time shows one point per ${view.grain === "pmRoutine" ? "PM Routine" : view.grain}.`, "Charts By"),
     el("h2", { className: "section-heading" }, "Observations"),
     tiles(mine, metrics, comparison, periods, view.grain, roster, campus));
 
@@ -210,7 +210,7 @@ function actionStepCounts(observations) {
 function boardStanding(data, view, campus) {
   if (data.boardAccess?.seesLeaderBoard === false) return null;
   const rankBy = view.boardRanking === "campusTotal" ? "campusTotal" : "perLeader";
-  const board = data.ranking?.boards?.find((b) => b.grain === grainNames[view.grain] && b.ranking === rankBy && b.counts === "walkthroughs");
+  const board = data.ranking?.boards?.find((b) => b.grain === (view.datesSeen ? "All Dates" : grainNames[view.grain]) && b.ranking === rankBy && b.counts === "walkthroughs");
   const entry = board?.campuses.find((c) => c.campus === campus);
   return entry ? `Number ${entry.rank} of ${board.campuses.length} on the Leader Board, ${board.label}` : null;
 }

@@ -89,7 +89,7 @@ export function openProfileReportsDialog({ kind, data, view, onMake }) {
   const start = el("input", { type: "date", "aria-label": "From", value: filters.range.start ?? "" });
   const end = el("input", { type: "date", "aria-label": "To", value: filters.range.end ?? "" });
   const customRow = el("div", { className: "row" }, el("label", { className: "check" }, "From", start), el("label", { className: "check" }, "To", end));
-  const grain = el("select", { "aria-label": "Period" },
+  const grain = el("select", { "aria-label": "Charts By" },
     [["week", "Week"], ["month", "Month"], ...(hasRoutines || view.grain === "pmRoutine" ? [["pmRoutine", "PM Routine"]] : [])]
       .map(([key, title]) => el("option", { value: key, selected: key === view.grain }, title)));
   const campus = el("select", { "aria-label": "Campus" },
@@ -121,7 +121,7 @@ export function openProfileReportsDialog({ kind, data, view, onMake }) {
       el("h3", {}, `Export ${kind.title}`), make),
     el("div", { className: "observation-body" },
       el("div", { className: "profile-report-form" },
-        row("Dates", dates), customRow, row("Period", grain), campuses.length > 1 ? row("Campus", campus) : null),
+        row("Dates", dates), customRow, row("Charts By", grain), campuses.length > 1 ? row("Campus", campus) : null),
       el("p", { className: "muted small" }, `Like the profile pages: each profile covers every date chosen, and Average Over Time shows one point per period. The print window saves them as one PDF.`),
       count));
   dialog.addEventListener("cancel", close);
@@ -130,7 +130,7 @@ export function openProfileReportsDialog({ kind, data, view, onMake }) {
   dialog.showModal();
 }
 
-/// A profile page made ready for paper: its choosers and the Period control removed (the
+/// A profile page made ready for paper: its choosers and the Charts By control removed (the
 /// export chose them), under a title like the app's PDFs ("Teacher Profile: Pat Lee").
 export function printableProfile(kind, subject, node, displayName) {
   for (const control of node.querySelectorAll("select, input[type='search']")) (control.closest(".row, label") ?? control).remove();

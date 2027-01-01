@@ -84,7 +84,7 @@ export function observerProfilePage({ data, view, setView, openTeacher }) {
       el("div", {}, el("h3", { className: "profile-name" }, firstLast(observer)), el("div", { className: "muted" }, headerParts.join(" · "))),
       picker),
     periodBar(view.grain, null, null, setView, routines.length > 0,
-      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Comparisons are with every observer in the data shared with you.`),
+      `Tiles cover every date in the filters; their changes compare the latest ${view.grain === "pmRoutine" ? "PM Routine" : view.grain} with the one before. Comparisons are with every observer in the data shared with you.`, "Charts By"),
     el("h2", { className: "section-heading" }, "Observations"));
 
   // Tiles
