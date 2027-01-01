@@ -120,14 +120,14 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
     documentStatus: () => documentGlance(released(applyFilters(data.observations, settings, null, { withUnreleased: true })), settings, "Viewed by teachers"),
     feedbackCycles: () => {
       const holidays = holidayDays(settings);
+      // Work still to do, so every cycle in the filters counts, like the page: only this week's would hide the ones waiting longest.
       // The shared filters the Feedback Cycles page uses: Campus, Grade, Day of Week, dates, and hidden campuses.
-      const records = filteredRecords(data.cycles.map((raw) => cycleRecord(raw, settings)), settings, {}, [])
-        .filter((r) => s.contains(r.observationDate));
+      const records = filteredRecords(data.cycles.map((raw) => cycleRecord(raw, settings)), settings, {}, []);
       if (!records.length) return { value: "–", caption: "No feedback cycles for these filters" };
       const statuses = records.map((r) => cycleStatus(r, holidays));
       const delayed = statuses.filter((x) => x.endsWith("Delayed")).length;
       const complete = statuses.filter((x) => x === "Complete").length / records.length;
-      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${format.percent(complete)} complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
+      return { value: delayed.toLocaleString(), caption: "Waiting on feedback or a follow-up, as of today", detail: `${plural(records.length, "feedback cycle", "feedback cycles")} · ${format.percent(complete)} complete`, alert: delayed > 0 ? { kind: "late", text: delayedAlert() } : null };
     },
     ttessTrends: () => {
       if (!scopedTTESS.length) return { value: "–", caption: `No T-TESS evaluations ${s.name}` };
@@ -148,13 +148,13 @@ export function atAGlancePage({ data, view, setView, openPage, isShown }) {
   // The Leader Board card leads the Observations cards (a section of its own left one card beside
   // a wide empty space), like the app.
   const sections = [
-    ["Observations", [["leaderBoard", "Leader Board"], ["trends", "Trends"], ["lookFors", "Look-Fors"], ["dataTable", "Data Table"], ["documentStatus", "Document Status"], ["feedbackCycles", "Feedback Cycles"]]],
-    ["T-TESS", [["ttessTrends", "T-TESS Trends"], ["ttessDimensions", "T-TESS Dimensions"], ["ttessDataTable", "T-TESS Data Table"], ["ttessDocumentStatus", "T-TESS Document Status"]]],
+    ["Observation Data", [["leaderBoard", "Leader Board"], ["trends", "Trends"], ["lookFors", "Look-Fors"], ["dataTable", "Data Table"], ["documentStatus", "Document Status"], ["feedbackCycles", "Feedback Cycles"]]],
+    ["T-TESS Data", [["ttessTrends", "T-TESS Trends"], ["ttessDimensions", "T-TESS Dimensions"], ["ttessDataTable", "T-TESS Data Table"], ["ttessDocumentStatus", "T-TESS Document Status"]]],
   ];
   const page = el("div", {},
     weeklyGoalCard(data),
     periodBar(grain, null, null, setView, routinePeriods(settings).length > 0,
-      "Each card covers the latest week, month, or PM Routine with observations. Choose a date range in the filters to cover those dates instead."),
+      "Each card covers the latest week, month, or PM Routine with observations, except Feedback Cycles, which counts everything still waiting. Choose a date range in the filters to cover those dates instead."),
     el("p", { className: "caption-line" }, s.caption));
   for (const [title, list] of sections) {
     const shown = list.filter(([key]) => isShown(key));

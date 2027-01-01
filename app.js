@@ -649,12 +649,12 @@ const pages = [
   // "My Profile" when locked to the person's own observer; "Observer Profile" with Can See Observer Profiles.
   { key: "observerProfile", get title() { return observerAccess(state.data)?.title ?? "Observer Profile"; }, section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, shown: () => observerAccess(state.data) != null, render: () => observerProfilePage({ data: state.data, view: state.view, setView, openTeacher }) },
   { key: "teacherProfile", title: "Teacher Profile", section: "Profiles", usesFilters: true, datesOnly: true, hasData: () => true, render: () => teacherProfilePage({ data: state.data, view: state.view, setView, access: isSample ? currentSampleAccess() : currentAccess() }) },
-  { key: "trends", title: "Trends", section: "Observations", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
-  { key: "lookFors", title: "Look-Fors", section: "Observations", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
-  { key: "dataTable", title: "Data Table", section: "Observations", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
-  { key: "documentStatus", title: "Document Status", section: "Observations", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
-  { key: "actionSteps", title: "Action Steps", section: "Observations", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
-  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observations", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], ownFilters: () => cycleFilterBar({ data: state.data, view: state.view, setView }), hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
+  { key: "trends", title: "Trends", section: "Observation Data", usesFilters: true, render: () => trendsPage({ data: state.data, view: state.view, setView }) },
+  { key: "lookFors", title: "Look-Fors", section: "Observation Data", usesFilters: true, render: () => lookForsPage({ data: state.data, view: state.view, setView }) },
+  { key: "dataTable", title: "Data Table", section: "Observation Data", usesFilters: true, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render }) },
+  { key: "documentStatus", title: "Document Status", section: "Observation Data", usesFilters: true, shown: () => state.data.observations.some((o) => o.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView }) },
+  { key: "actionSteps", title: "Action Steps", section: "Observation Data", usesFilters: true, render: () => actionStepsPage({ data: state.data, view: state.view, setView }) },
+  { key: "feedbackCycles", title: "Feedback Cycles", section: "Observation Data", usesFilters: true, filterDimensions: ["district", "campus", "grade", "weekday"], ownFilters: () => cycleFilterBar({ data: state.data, view: state.view, setView }), hasData: () => true, shown: () => state.data.cycles.length > 0, render: () => cyclesPage({ data: state.data, view: state.view, setView, changed: () => (isSample ? refreshSample() : refreshSupabase()),
       openTeacher: allowedByShares("teacherProfile") ? openTeacher : null, makesCycles: isSample ? makesCycles(sampleDistrict) : currentAccess().makesCycles }) },
   { key: "coverage", title: "Coverage", section: "Teachers & Observers", usesFilters: true, hasData: () => true, render: () => coveragePage({ data: state.data, view: state.view, setView, access: isSample ? currentSampleAccess() : currentAccess() }) },
   { key: "teacherGrowth", title: "Teacher Growth", section: "Teachers & Observers", usesFilters: true, hasData: () => state.data.observations.length > 0,
@@ -663,10 +663,10 @@ const pages = [
   { key: "observerCalibration", title: "Observer Calibration", section: "Teachers & Observers", usesFilters: true,
     hasData: () => state.data.observations.length > 0 || state.data.ttess.length > 0, shown: () => !state.data.isAllDistricts,
     render: () => observerCalibrationPage({ data: state.data, view: state.view, setView }) },
-  { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
-  { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
-  { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
-  { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
+  { key: "ttessTrends", title: "T-TESS Trends", section: "T-TESS Data", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessTrendsPage({ data: state.data, view: state.view, setView }) },
+  { key: "ttessDimensions", title: "T-TESS Dimensions", section: "T-TESS Data", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => ttessDimensionsPage({ data: state.data, view: state.view, setView }) },
+  { key: "ttessDataTable", title: "T-TESS Data Table", section: "T-TESS Data", usesFilters: true, ttess: true, shown: () => state.data.ttess.length > 0, render: () => dataTablePage({ data: state.data, view: state.view, setView, rerender: render, ttess: true }) },
+  { key: "ttessDocumentStatus", title: "T-TESS Document Status", section: "T-TESS Data", usesFilters: true, ttess: true, shown: () => state.data.ttess.some((t) => t.documentStatus), render: () => documentStatusPage({ data: state.data, view: state.view, setView, ttess: true }) },
   // District admins and super admins: the district's people and roles (the app's Manage › People).
   // In the sample: its made-up people, with View As.
   { key: "people", title: "People", section: "Manage", usesFilters: false, hasData: () => true, shown: () => (supabaseMode || isSample) && !state.data.isAllDistricts,
@@ -941,7 +941,24 @@ function openPage(key) {
   window.scrollTo(0, 0);
   state.page = key;
   storage.setItem("observationHubPage", key);
+  // A page opened from elsewhere (a card, a link) shows where it is in the sidebar.
+  const section = pages.find((p) => p.key === key)?.section;
+  if (closedSections().has(section)) toggleSection(section, true);
   render();
+}
+
+/// The sidebar's folded sections, kept in this browser. Only Manage starts folded; Observe (it shows
+/// the Inbox's unread count) and Account (Settings and Help) never fold. The app's SidebarFolds.
+const closedSectionsKey = "observationHubClosedSections";
+const alwaysOpen = new Set(["Observe", "Account"]);
+function closedSections() {
+  try { return new Set(JSON.parse(storage.getItem(closedSectionsKey) ?? '["Manage"]')); } catch { return new Set(["Manage"]); }
+}
+function toggleSection(name, open = closedSections().has(name)) {
+  const closed = closedSections();
+  if (open) closed.delete(name); else closed.add(name);
+  storage.setItem(closedSectionsKey, JSON.stringify([...closed]));
+  renderSidebar();
 }
 
 function renderSidebar() {
@@ -970,13 +987,22 @@ function renderSidebar() {
   const list = $("page-list");
   list.replaceChildren();
   const collapsed = sidebarIsCollapsed();
+  const closed = closedSections();
   let section = "";
   for (const page of visiblePages()) {
     if (page.section !== section) {
       section = page.section;
       // Collapsed, a heading is just its divider line (its name stays for screen readers).
-      list.append(el("li", { className: "section" }, el("span", { className: "section-name" }, section)));
+      const name = section;
+      list.append(el("li", { className: "section" }, collapsed || alwaysOpen.has(name) ? el("span", { className: "section-name" }, name)
+        : el("button", { type: "button", className: "section-toggle", "aria-expanded": closed.has(name) ? "false" : "true",
+          onClick: () => {
+            toggleSection(name);
+            [...document.querySelectorAll("#page-list .section-toggle")].find((b) => b.dataset.section === name)?.focus();
+          }, "data-section": name }, el("span", { className: "section-name" }, name))));
     }
+    // The icon-only sidebar has no headings to open, so it shows every page.
+    if (!collapsed && closed.has(page.section)) continue;
     const unread = page.key === "inbox" && !viewing ? unreadCount() : 0;
     list.append(el("li", {}, el("button", {
       type: "button",
