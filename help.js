@@ -95,7 +95,7 @@ export function helpPage({ view, setView, access = {}, hasEvaluations = false, d
     el("div", { className: "row", style: "margin-top:0;margin-bottom:12px" }, search),
     quickShown.length ? el("section", { className: "card help-topic" }, el("h3", {}, quickTopic),
       quickShown.map((a) => article(a, el("p", { className: "print-only" }, "Sign in at hub.r6tsl.org with your work email."), el("h4", {}, "Who to Ask"),
-        // An admin's own address on the pages they hand to others.
+        // Until a contact is entered, an admin's own address on the pages they hand to others.
         contactLine(districtID, a.id === "quick-admin" ? null : ownContact),
         el("button", { type: "button", className: "secondary", onClick: (e) => printArticle(e.currentTarget) }, "Print…")))) : null,
     query ? null : contactCard(districtID),

@@ -645,6 +645,7 @@ export const helpTopics = [
      "Only super admins have this section. It's the same whichever district is open.",
      "### Districts",
      "- **Add a district** from TEA's list. Its name, number, and campuses come with it.",
+     "- **District Contact** is the person Help tells the district to ask. Leave it blank and people see the district's longest-standing admin.",
      "- **Setup** chooses whether the district enters observations here, and whether feedback cycles are made from observations, uploaded, or off. Changing it keeps what's already there.",
      "- **Delete District…** takes it away from everyone at once and erases it 30 days later. Until then, **Cancel Deletion…** brings it back.",
      "### Regional Users and Super Admins",

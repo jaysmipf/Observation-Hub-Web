@@ -6,6 +6,8 @@
 // Deletions lists what's waiting, with Cancel Deletion (`cancel_district_deletion`).
 
 import { el, info, table, displayDate } from "./ui.js";
+import { contactSetting, contactStatus, forgetContact } from "./contact.js";
+import { isEmail } from "./people.js";
 import { entersObservations, makesCycles, uploadsCycles, cycleSourceTitle } from "./remote.js";
 
 let directory = null;
@@ -74,6 +76,7 @@ export function districtsPage({ supabase, changed }) {
           entersObservations(d) ? "On" : "Off", cycleSourceTitle(d),
           el("span", { className: "inbox-actions" },
             el("button", { type: "button", className: "link", "aria-label": `Rename ${d.name}`, onClick: () => rename(d) }, "Rename…"),
+            el("button", { type: "button", className: "link", "aria-label": `Contact for ${d.name}`, onClick: () => changeContact(d) }, "Contact…"),
             el("button", { type: "button", className: "link", "aria-label": `Setup for ${d.name}`, onClick: () => changeSetup(d) }, "Setup…"),
             el("button", { type: "button", className: "link destructive", "aria-label": `Delete ${d.name}`, onClick: () => confirmDelete(d) }, "Delete…"))] })),
         { limit: 25, csv: false }));
@@ -171,6 +174,58 @@ export function districtsPage({ supabase, changed }) {
     const official = d.tea_number ? (await texasDistricts()).districts.find((t) => t.number === d.tea_number)?.name : null;
     if (official && official !== d.name) {
       tea.append(el("button", { type: "button", className: "link", onClick: () => { name.value = official; check(); } }, `Use TEA Name: ${official}`));
+    }
+  }
+
+  /// Contact…: who the district's people are told to ask (0066); blank, its longest-standing admin.
+  async function changeContact(d) {
+    const name = el("input", { type: "text", autocomplete: "off", disabled: true });
+    const email = el("input", { type: "email", autocomplete: "off", disabled: true });
+    const now = el("p", { className: "muted small" }, "Loading…");
+    const note = el("p", { className: "error small", role: "status" });
+    const dialog = el("dialog", { className: "observation-sheet grouped", "aria-label": `Contact for ${d.name}` });
+    const close = () => { dialog.close(); dialog.remove(); };
+    const typed = () => ({ name: name.value.trim(), email: email.value.trim().toLowerCase() });
+    let saved = null;
+    const save = el("button", { type: "button", disabled: true, onClick: async () => {
+      const next = typed();
+      save.disabled = true;
+      note.textContent = "";
+      const { error } = await supabase.rpc("save_district_contact", { p_district: d.id, p_name: next.name, p_email: next.email });
+      if (error) { note.textContent = `Couldn't save it: ${error.message}`; save.disabled = false; return; }
+      forgetContact(d.id);
+      close();
+      status.textContent = next.email ? `${d.name}'s contact is now ${next.name}.` : `${d.name}'s contact is blank. Its longest-standing admin is shown instead.`;
+    } }, "Save");
+    const check = () => {
+      const next = typed();
+      const same = next.name === (saved?.name ?? "") && next.email === (saved?.email ?? "");
+      save.disabled = !saved || same || (next.name ? !isEmail(next.email) : next.email !== "");
+    };
+    name.addEventListener("input", check);
+    email.addEventListener("input", check);
+    dialog.append(
+      el("header", { className: "sheet-header" }, el("button", { type: "button", className: "secondary", onClick: close }, "Cancel"), el("h3", {}, `Contact for ${d.name}`), save),
+      el("div", { className: "observation-body" },
+        el("div", { className: "group" },
+          el("label", { className: "group-row inline" }, el("span", {}, "Name"), name),
+          el("label", { className: "group-row inline" }, el("span", {}, "Email"), email)),
+        now,
+        el("p", { className: "muted small" }, "Fill in both, or leave both blank. The district's admins see it in District Settings; only super admins can change it."),
+        note));
+    dialog.addEventListener("cancel", close);
+    document.body.append(dialog);
+    dialog.showModal();
+    try {
+      saved = await contactSetting(supabase, d.id);
+      name.value = saved.name ?? "";
+      email.value = saved.email ?? "";
+      name.disabled = email.disabled = false;
+      now.textContent = contactStatus(saved);
+      name.focus();
+    } catch (error) {
+      now.textContent = "";
+      note.textContent = `Couldn't load it: ${error.message ?? error}`;
     }
   }
 

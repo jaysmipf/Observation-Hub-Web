@@ -9,6 +9,7 @@ import { el, card, info, showNote } from "./ui.js";
 import { routinePeriods, observationMetrics, startOfDay, addDays, readCycleTiming, schoolDaysLabel } from "./metrics.js";
 import { displayName, firstLast, rawName } from "./names.js";
 import { storage } from "./storage.js";
+import { contactSetting, contactStatus } from "./contact.js";
 import { entersObservations, usesCycles, cycleSourceTitle } from "./remote.js";
 import { presets, readableHex, tint } from "./theme.js";
 import { gradeBand } from "./metrics.js";
@@ -95,7 +96,7 @@ export function districtSettingsPage({ supabase, district, data, changed, sample
     }
     status.textContent = "";
     const raw = data.settings.copies?.[0] ?? {};
-    if (pane === "district") host.replaceChildren(districtPane({ district, raw, update, changeSetup }));
+    if (pane === "district") host.replaceChildren(districtPane({ supabase, district, raw, update, changeSetup }));
     else if (pane === "campuses") host.replaceChildren(campusesPane({ supabase, district, data, raw, update }));
     else if (pane === "actionSteps") host.replaceChildren(actionStepsPane({ data, raw, update }));
     else if (pane === "leaders") host.replaceChildren(leadersPane({ supabase, district, data, raw, update }));
@@ -481,8 +482,21 @@ function sampleSetupCard(district, changeSetup) {
     footer(`${setupExplanation} In your district, only super admins choose these. Try them here: Uploaded shows a made-up tracker sheet's cycles.`));
 }
 
+/// Who the district's people are told to ask, to look at (the app's DistrictContactSummary).
+function contactSummary(supabase, district) {
+  const card = el("section", { className: "card", hidden: true });
+  contactSetting(supabase, district.id).then((setting) => {
+    card.hidden = false;
+    card.append(el("h3", {}, "District Contact"),
+      row("Name", el("span", { className: "muted" }, setting.name ?? "Not Set")),
+      row("Email", el("span", { className: "muted" }, setting.email ?? "Not Set")),
+      footer(`${contactStatus(setting)} Only super admins can change it, in Observation Hub Admin › Districts.`));
+  }).catch(() => {});
+  return card;
+}
+
 /// `changeSetup`: in the sample, saves another setup to try.
-function districtPane({ district, raw, update, changeSetup }) {
+function districtPane({ supabase, district, raw, update, changeSetup }) {
   const wrap = el("div");
   const number = raw.districtNumber ?? district.tea_number ?? "";
 
@@ -518,6 +532,7 @@ function districtPane({ district, raw, update, changeSetup }) {
       row("Entering Observations", el("span", { className: "muted" }, entersObservations(district) ? "On" : "Off")),
       row("Feedback Cycles", el("span", { className: "muted" }, cycleSourceTitle(district))),
       footer("With Entering Observations off, every observation comes from an upload. Feedback cycles are made from each observation with an action step, uploaded from the district's tracker sheet (to look at, not change), or not used at all. Only Observation Hub's super admins can change these, in Observation Hub Admin › Districts.")),
+    ...(changeSetup ? [] : [contactSummary(supabase, district)]),
     el("section", { className: "card" }, el("h3", {}, "Colors"),
       row("District Colors", colorSelect), preview,
       footer("Everyone in the district sees these colors in the app and on the website. Every choice keeps white text readable on buttons. Custom colors and the logo are set in the app.")));
