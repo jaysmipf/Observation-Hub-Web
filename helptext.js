@@ -182,7 +182,7 @@ export const helpTopics = [
      "- Every filter starts with everything checked. Uncheck what you don't want.",
      "- Click a bar, slice, or table row to filter by it. Click it again to undo.",
      "- **Clear Filters** resets everything except campuses you've hidden in Settings.",
-     "- **Some Data Hidden** lists settings that leave data out of every page, such as Hide Unscored."
+     "- **Some Data Hidden**, under the filters, lists settings that leave data out of every page, such as Hide Unscored."
     ]
    },
    {

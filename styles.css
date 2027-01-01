@@ -225,6 +225,9 @@ button {
 }
 button.secondary { background: transparent; color: var(--blue-text); border: 1px solid var(--line); }
 button.link { background: none; color: var(--blue-text); padding: 4px 0; }
+/* Some Data Hidden, after the line that says what the page covers. */
+#filter-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+button.hidden-data { font-size: inherit; }
 button.show-all { margin-top: 8px; font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
 .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
@@ -710,7 +713,7 @@ section.card[data-actions] .table-csv { display: none; }
 /* Export PDF: the page alone, as the browser prints it (choose Save as PDF). */
 .print-header { display: none; }
 /* Table rows behind a page's own "Show All": printed (and in Export CSV) even while collapsed. */
-tr.print-only, p.print-only, canvas.print-copy { display: none; }
+tr.print-only, p.print-only, span.print-only, canvas.print-copy { display: none; }
 /* Tighter while printing, so a wide Data Table shrinks less. */
 .printing .data-grid th, .printing .data-grid td { padding: 4px 4px; }
 .printing .data-grid thead th { min-width: 0; }
@@ -720,7 +723,7 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
   :root { color-scheme: light; background: white; --raised: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --card: #ffffff; --page: #ffffff; --line: #e5e5ea; --chip: #e8e8ed; --stripe: #f6f6f7; --navy: #163e73; --signal-up: #276b2b; --signal-down: #b42121; --signal-below-bar: #9a5b00; --signal-below-peers: #5a48c8; --muted-strong: #58585d; color: var(--text); }
   body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .layout, .layout.sidebar-collapsed { display: block; }
-  .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, #saved-views, .filter-bar, .sample-banner, #error,
+  .sidebar, .sidebar-backdrop, .menu-button, #sync-status, #print-button, #saved-views, .filter-bar, .hidden-data, .sample-banner, #error,
   details.info, button.show-all, .table-footer, .card-actions { display: none !important; }
   main { padding: 0; }
   .print-header { display: block; margin: 0 0 4px; color: var(--muted); font-size: var(--text-small); }
@@ -750,6 +753,7 @@ tr.print-only, p.print-only, canvas.print-copy { display: none; }
   /* The Grand Total prints once, at the end, not at the foot of every page. */
   tfoot { display: table-row-group; }
   tr.print-only { display: table-row; }
+  span.print-only { display: inline; }
   p.print-only { display: block; margin: 0 0 8px; }
   .print-hidden { display: none !important; }
   .table-wrap { overflow: visible; }

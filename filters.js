@@ -216,6 +216,12 @@ export function summary(settings) {
     return values.length === 1 ? values[0] : `${d.title} (${values.length})`;
   });
   if (filters.range.kind !== "all") parts.push(rangeChoices.find((c) => c.key === filters.range.kind)?.title ?? filters.range.kind.replace(/^\w+:/, ""));
+  return parts.join(" · ");
+}
+
+/// What the Display settings leave out of every page ("Unscored hidden").
+export function hiddenSummary() {
+  const parts = [];
   if (filters.hideUnscored) parts.push("Unscored hidden");
   if (filters.hideUnreleased) parts.push("Unreleased hidden");
   if (filters.hiddenCampuses.length) parts.push(`${filters.hiddenCampuses.length} ${filters.hiddenCampuses.length === 1 ? "campus" : "campuses"} hidden`);

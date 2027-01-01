@@ -4,7 +4,7 @@
 
 import { config } from "./config.js";
 import { cachedZones, buildData, clearCache } from "./data.js";
-import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, summary, save } from "./filters.js";
+import { filters, dimensions, dateChoices, options, setSelection, clearFilters, activeCount, hiddenSummary, summary, save } from "./filters.js";
 import { el, clearCharts, displayDate, prepareForPrint, restoreAfterPrint, showNote } from "./ui.js";
 import { addCardActions } from "./exports.js";
 import { setDistrictColors } from "./theme.js";
@@ -1124,13 +1124,6 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
     }, el("option", { value: "" }, "More Filters"), [...more, ...(own?.more ?? [])].map((d) => el("option", { value: d.key }, d.title))));
   }
   bar.append(dateFilter(settings, observations));
-  // Like the app's Some Data Hidden chip: what the Display settings leave out, with a way there.
-  const hidden = [filters.hideUnscored && "Unscored", filters.hideUnreleased && "Unreleased",
-    filters.hiddenCampuses.length && `${filters.hiddenCampuses.length} ${filters.hiddenCampuses.length === 1 ? "campus" : "campuses"}`].filter(Boolean);
-  if (hidden.length) {
-    bar.append(el("button", { type: "button", className: "chip", title: `Hidden: ${hidden.join(", ")}. Change in Settings.`,
-      onClick: () => openPage("settings") }, "Some Data Hidden"));
-  }
   if (activeCount() > 0 || own?.isActive) {
     bar.append(el("button", { type: "button", className: "link", onClick: () => {
       clearFilters();
@@ -1140,7 +1133,13 @@ function renderFilterBar(datesOnly = pages.find((p) => p.key === state.page)?.da
   }
   // Someone with only a caseload sees whose numbers these are.
   const caseload = caseloadText(isSample ? currentSampleAccess() : currentAccess());
-  $("filter-summary").textContent = [caseload, summary(settings), own?.summary].filter(Boolean).join(" · ");
+  const text = [caseload, summary(settings), own?.summary].filter(Boolean).join(" · ");
+  // Like the app: what the Display settings leave out, with a way there, under the filters, which scroll on a phone.
+  // Paper has no button, so it says what's hidden.
+  const hidden = hiddenSummary();
+  $("filter-summary").replaceChildren(text, ...(hidden ? [
+    el("button", { type: "button", className: "link hidden-data", title: `${hidden}. Change in Settings.`, onClick: () => openPage("settings") }, "Some Data Hidden"),
+    el("span", { className: "print-only" }, hidden)] : []));
 }
 
 /// The checklist for one filter: search (for long lists), Select All / None, and Done.
