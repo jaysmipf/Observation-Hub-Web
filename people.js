@@ -12,7 +12,7 @@ import { roleTitles, districtRoles, roleSwitches, applicableSwitches, switchDefa
   fileRows, previewUserList, templateCSV, isCaseload, roleListings, accessRows, accessHeadings, listRoles } from "./userlist.js";
 import { campusDirectory, campusBand } from "./campusdirectory.js";
 import { effectiveAccess, roleAccess, pageAllowed } from "./roles.js";
-import { welcomeEmail } from "./welcomeemail.js";
+import { welcomeEmail, firstObservationEmail, noteForIT } from "./welcomeemail.js";
 import { canView, viewAsHistoryList } from "./viewas.js";
 
 export const selection = "id, role, district_id, esc_region, campus_id, employee_id, ttess, feedback_cycles, leader_board_numbers, all_observer_profiles, teacher_data, leader_board, teacher_growth, observer_calibration, districts(name), campuses(name, tea_number), people!assignments_person_id_fkey(id, name, email, user_id)";
@@ -116,6 +116,13 @@ export async function saveEntries(supabase, entries) {
   return { result: data, error };
 }
 
+const clipboardRefused = "Your browser didn't allow copying. Allow the clipboard for this site and try again.";
+
+/// Copies a message; false when the browser refuses.
+async function copied(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
 /// "Sample High School (12) and Sample Elementary (3)": where someone observed, most first.
 function observedText(personID) {
   const counts = loaded.observed.get(personID);
@@ -213,6 +220,9 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
       el("button", { type: "button", className: "secondary", onClick: () => openUpload(context) }, "Upload User List…"),
       el("button", { type: "button", className: "secondary", onClick: () => downloadAccess(context) }, "Export Access…"),
       el("button", { type: "button", className: "secondary", onClick: () => openReview(context) }, "Review Access…"),
+      el("button", { type: "button", className: "secondary", title: "Copies a message asking your IT staff to let sign-in codes through", onClick: async () => {
+        if (await copied(noteForIT({ sender: personName }))) showNote("Note for IT copied", { done: true }); else alert(clipboardRefused);
+      } }, "Copy Note for IT"),
       el("button", { type: "button", className: "secondary", onClick: () => openViewAsHistory(context) }, "View As History…"),
       el("button", { type: "button", onClick: () => openRoleEditor(context, null) }, "+ Add Person")),
     attention,
@@ -468,16 +478,22 @@ function openPerson(personID, context) {
     : el("p", { className: "muted" }, member.email ? "Nothing yet. Their roles start when you activate them." : "Nothing yet. Their roles start when they have an email.");
 
   // For someone who can sign in but hasn't: a message to paste into the admin's own email program.
-  const copyWelcome = el("button", { type: "button", className: "secondary", onClick: async () => {
-    const message = welcomeEmail({ name: member.name, email: member.email, roles: active.map((r) => r.role), sender: context.personName,
-      enters: context.access.entersObservations !== false, cycles: context.access.usesCycles !== false });
-    try {
-      await navigator.clipboard.writeText(message);
-      copyWelcome.textContent = "Copied";
-      setTimeout(() => { copyWelcome.textContent = "Copy Welcome Email"; }, 2000);
-      status.textContent = `Welcome email for ${firstLast(member.name)} copied`;
-    } catch { status.textContent = "Your browser didn't allow copying. Allow the clipboard for this site and try again."; }
-  } }, "Copy Welcome Email");
+  const copyButton = (title, what, message) => {
+    const button = el("button", { type: "button", className: "secondary", onClick: async () => {
+      if (!await copied(message())) { status.textContent = clipboardRefused; return; }
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = title; }, 2000);
+      status.textContent = `${what} for ${firstLast(member.name)} copied`;
+    } }, title);
+    return button;
+  };
+  const copyWelcome = copyButton("Copy Welcome Email", "Welcome email", () => welcomeEmail({ name: member.name, email: member.email,
+    roles: active.map((r) => r.role), sender: context.personName, enters: context.access.entersObservations !== false, cycles: context.access.usesCycles !== false }));
+  // For an observer who has signed in but hasn't submitted an observation, where they're entered here.
+  const needsFirst = personStatus === "active" && context.access.entersObservations !== false && active.some((r) => r.role === "observer")
+    && !context.data.observations.some((o) => o.entry && String(o.ownerID ?? "").toLowerCase() === member.id.toLowerCase());
+  const copyFirst = copyButton("Copy First Observation Email", "First observation email",
+    () => firstObservationEmail({ name: member.name, sender: context.personName, makesCycles: context.access.makesCycles !== false }));
   const emailInput = el("input", { type: "email", autocomplete: "off", placeholder: "name@district.org" });
   const observed = observedText(member.id);
   const emailPart = member.email
@@ -485,6 +501,8 @@ function openPerson(personID, context) {
       el("p", { className: "muted" }, `${member.email} · ${usedText(member) ? `Last used ${usedText(member)}` : member.signedIn ? "Has signed in" : "Hasn't signed in yet"}`),
       personStatus === "ready" ? el("div", {}, copyWelcome,
         el("p", { className: "muted small" }, "Copies a message with their sign-in steps, to paste into your own email program.")) : null,
+      needsFirst ? el("div", {}, copyFirst,
+        el("p", { className: "muted small" }, "They've signed in but haven't submitted an observation. Copies a message with the steps, to paste into your own email program.")) : null,
       personStatus === "activate" ? el("div", {},
         el("p", { className: "muted small" }, "This email came from an export. Nothing opens for them until you activate them."),
         el("button", { type: "button", onClick: () => run(async () => (await context.supabase.rpc("activate_people", { p_district: context.district.id, p_people: [member.id] })).error, () => showNote(`${firstLast(member.name)} activated`, { done: true })) },

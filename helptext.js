@@ -14,7 +14,7 @@ export const helpTopics = [
      "+ **Upload your teachers.** On **Data Imports**, under **Manage**, add the Teacher Roster, then Teacher Tiers if your district uses them.",
      "+ **Set the School Calendar.** In **District Settings**, enter the first day of school, holidays, and PM Routines.",
      "+ **Add people.** On **People**, give each person a role, or upload a list of everyone.",
-     "+ **Tell them.** Nobody is emailed automatically. Open each person and choose **Copy Welcome Email**, then send it from your own email.",
+     "+ **Tell them.** First send your IT staff **Copy Note for IT** from People, so sign-in codes arrive. Then open each person, choose **Copy Welcome Email**, and send it from your own email.",
      "@if !entry: + **Upload your observations.** Use **Data Imports** again. Each file should be a full copy, not only what's new.",
      "+ **Check the data.** **Data Quality** lists names, campuses, and action steps that need a look.",
      "### Good to know",
@@ -155,6 +155,7 @@ export const helpTopics = [
     "body": [
      "**Get Started** on At a Glance lists the steps and checks each one off when it's done.",
      "- Upload the **Teacher Roster** and **Teacher Tiers** on Data Imports.",
+     "- Send your IT staff the message from **Copy Note for IT** on **People**, so sign-in codes aren't blocked.",
      "- Add people on **People**. They aren't sent an invitation, so open each person and choose **Copy Welcome Email**.",
      "- Fill in the **School Calendar**, campus leaders, and visit targets.",
      "- Look over **Data Quality**.",
@@ -567,6 +568,8 @@ export const helpTopics = [
      "- **One person:** choose **Add Person**, then their role and what it covers.",
      "- **Many at once:** use **Upload User List…**. **Save Template…** gives you a sheet to fill in. Uploading adds and updates; it never removes anyone.",
      "- **Let them know:** nobody is sent an invitation. Open the person and choose **Copy Welcome Email**.",
+     "- **An observer's first observation:** after they sign in, their page has **Copy First Observation Email**, with the steps to enter, submit, and release one. It goes away once they submit one.",
+     "- **Codes not arriving?** **Copy Note for IT** asks your IT staff to let them through.",
      "### People from your uploads",
      "Observers and teachers in your files are listed as **Waiting for Email**, with no access. Add their emails to turn them on. If a file had the email, choose **Activate** instead."
     ]
@@ -664,7 +667,7 @@ export const helpTopics = [
     "body": [
      "Use your **work email**, the one your district gave Observation Hub. You'll get a 6-digit code from hello@teks.page. There's no password.",
      "### If it doesn't work",
-     "- **No code?** Check your junk folder. Codes last 10 minutes, and you can send a new one.",
+     "- **No code?** Check your junk folder. Codes last 10 minutes, and you can send a new one. If none arrives, your district's IT staff may need to allow hello@teks.page.",
      "- **Email not recognized?** Check for typos and use your work email. If that doesn't help, ask your district's contact, or email hello@teks.page.",
      "### Apple and Google",
      "They work if they use your work email. If yours is a personal one, sign in with a code first, then add it under **Sign-In Methods** in Settings.",
