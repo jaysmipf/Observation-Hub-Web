@@ -402,6 +402,16 @@ tr.clickable:hover td, tr.clickable:focus-visible td { background-color: var(--s
 .help-article[open] { padding-bottom: 12px; }
 .help-article h4 { margin: 16px 0 4px; }
 .help-article p, .help-article li { line-height: 1.5; max-width: 72ch; }
+.help-article ol { padding-left: 24px; }
+.help-article li { margin: 4px 0; }
+/* Print… on a Quick Start page: that page alone. */
+@media print {
+  .printing-article :is(.page-header, .help > :not(.print-this), .help-topic > :not(.print-this)) { display: none !important; }
+  .printing-article .help-topic { border: none; padding: 0; }
+  .printing-article .help-article { border: none; }
+  .printing-article .help-article summary { list-style: none; font-size: var(--text-title); }
+  .printing-article .help-article summary::-webkit-details-marker { display: none; }
+}
 dialog.welcome { border: none; border-radius: 16px; max-width: 460px; padding: 24px; background: var(--card); color: var(--text); }
 dialog.welcome::backdrop { background: rgba(0, 0, 0, 0.35); }
 .welcome-row p { margin: 2px 0 12px; }

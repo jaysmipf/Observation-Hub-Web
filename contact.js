@@ -26,13 +26,15 @@ export async function districtContact(districtID) {
 const link = (address) => el("a", { href: `mailto:${encodeURIComponent(address).replace("%40", "@")}?subject=Observation%20Hub` }, address);
 
 /// "Pat Lee, pat@…": our own address until the district's contact arrives, and when there isn't one.
-export function contactLine(districtID) {
+/// `own`: the contact to show instead of asking for the district's.
+export function contactLine(districtID, own = null) {
   const line = el("p", { className: "contact-line" });
   const show = (contact) => (contact
     ? line.replaceChildren(el("strong", {}, firstLast(contact.name)), " (your district's admin): ", link(contact.email),
       ". For a problem with Observation Hub itself: ", link(ours), ".")
     : line.replaceChildren("Write to us with any question: ", link(ours), "."));
-  show(null);
+  show(own);
+  if (own) return line;
   districtContact(districtID).then((contact) => { if (contact) show(contact); });
   return line;
 }

@@ -2,6 +2,94 @@
 
 export const helpTopics = [
  {
+  "title": "Quick Start",
+  "articles": [
+   {
+    "id": "quick-admin",
+    "title": "Quick Start for District Admins",
+    "admin": true,
+    "body": [
+     "You'll set up your district's people and data, and keep them current.",
+     "### Your first steps",
+     "+ **Upload your teachers.** On **Data Imports**, under **Manage**, add the Teacher Roster, then Teacher Tiers if your district uses them.",
+     "+ **Set the School Calendar.** In **District Settings**, enter the first day of school, holidays, and PM Routines.",
+     "+ **Add people.** On **People**, give each person a role, or upload a list of everyone.",
+     "+ **Tell them.** Nobody is emailed automatically. Open each person and choose **Copy Welcome Email**, then send it from your own email.",
+     "@if !entry: + **Upload your observations.** Use **Data Imports** again. Each file should be a full copy, not only what's new.",
+     "+ **Check the data.** **Data Quality** lists names, campuses, and action steps that need a look.",
+     "### Good to know",
+     "- **Get Started** on At a Glance checks off most of these as you finish them.",
+     "@if entry: - Only people with the **Observer** role can enter observations.",
+     "- Mistakes can be undone: look for **Upload History** and **Recently Deleted** on Data Imports.",
+     "- The other Quick Start pages are for your observers, leaders, and teachers. Print one for a staff meeting."
+    ]
+   },
+   {
+    "id": "quick-observer",
+    "title": "Quick Start for Observers",
+    "admin": false,
+    "body": [
+     "@if entry: You'll use Observation Hub to record classroom visits and share them with teachers.",
+     "@if !entry: Your district uploads its observations. You'll use Observation Hub to see the ones you did.",
+     "### Your first steps",
+     "+ **See who's due.** **This Week** lists teachers due a visit and anything you have waiting.",
+     "@if entry: + **Enter an observation.** Open **Observations** and choose **New Observation**. Pick the teacher, then answer every look-for: 1–4 or N/A. It saves as you go.",
+     "@if entry: + **Submit it.** It now counts on the dashboards, but the teacher can't see it yet.",
+     "@if entry: + **Release to Teacher.** The teacher can now see the scores, action step, praise, and area of growth. It can't be changed after this.",
+     "@if !entry: + **Find your observations.** Open **Observations** and choose **Mine**.",
+     "@if madeCycles: + **Follow up.** After you give an action step, give the teacher feedback, then visit again. Record both in **Feedback Cycles**.",
+     "@if cycles !madeCycles: + **Check your follow-ups.** **Feedback Cycles** shows your district's tracker sheet.",
+     "+ **See your own numbers.** Your profile, under **Profiles**, shows your visits and scores over time.",
+     "### Good to know",
+     "@if entry: - Submitting doesn't show an observation to the teacher. Releasing does.",
+     "@if entry: - Teachers never see your **Observation Notes**.",
+     "@if entry: - Leave students' names out of everything you write.",
+     "- New to a term? See **Words to Know** in Help."
+    ]
+   },
+   {
+    "id": "quick-leader",
+    "title": "Quick Start for Campus and District Leaders",
+    "admin": false,
+    "body": [
+     "You'll use Observation Hub to see how observations are going and where teachers need support.",
+     "### Your first steps",
+     "+ **See where things stand.** **At a Glance** has a card for each page. Click one to open its page.",
+     "@if thisWeek: + **Plan visits.** **This Week** lists teachers who are due one.",
+     "@if coverage: + **See who's been missed.** **Coverage** shows which teachers haven't been observed.",
+     "+ **Find what to work on.** **Look-Fors** shows the strongest and weakest areas.",
+     "@if teachers: + **Look up a teacher.** **Teacher Profile** shows their scores, action steps, and what followed.",
+     "@if madeCycles: + **Clear what's waiting.** **Action Required**, at the top of **Feedback Cycles**, lists feedback and follow-ups still to do.",
+     "@if cycles !madeCycles: + **Check follow-ups.** **Feedback Cycles** shows your district's tracker sheet.",
+     "### Good to know",
+     "- **Showing**, near the top of many pages, sets the dates the numbers cover.",
+     "- Use the filters to narrow a page to one campus, observer, or group of teachers.",
+     "@if entry thisWeek: - To enter observations yourself, you also need the **Observer** role. Ask your district's admin.",
+     "- New to a term? See **Words to Know** in Help."
+    ]
+   },
+   {
+    "id": "quick-teacher",
+    "title": "Quick Start for Teachers",
+    "admin": false,
+    "body": [
+     "You'll use Observation Hub to read your classroom observations once they're released to you.",
+     "### Your first steps",
+     "+ **Open Observations.** Yours are listed there, newest first. If it's empty, none has been released to you yet.",
+     "@if entry: + **Read one.** Click it to see your score on each look-for, praise, an area of growth, and your next action step.",
+     "@if !entry: + **Read one.** Click it to see your score on each look-for and any action step.",
+     "@if evaluations: + **Read your T-TESS evaluations.** They're listed the same way on **Evaluations**.",
+     "+ **See how you're growing.** **Teacher Profile** shows your scores over time.",
+     "+ **Check your Inbox.** A message waits there when an observation is released to you. Nothing is emailed.",
+     "### Good to know",
+     "- You see an observation only after it's released.",
+     "- Your observer can see that you've opened it.",
+     "- Look-fors are scored 1 to 4. An average of 3 or higher is **High Quality**."
+    ]
+   }
+  ]
+ },
+ {
   "title": "Getting Started",
   "articles": [
    {

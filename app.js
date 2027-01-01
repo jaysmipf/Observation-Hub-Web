@@ -468,7 +468,7 @@ async function supabaseSignedIn({ session, name, rawName, personID: id, assignme
   signedInName = name ?? "";
   signedInEmail = session.user.email ?? "";
   showAccount();
-  showWelcomeIfNeeded(assignments.find((a) => a.district_id)?.district_id);
+  showWelcomeIfNeeded(assignments.find((a) => a.district_id)?.district_id, () => openPage("help"));
   cacheKey = `supabase:${session.user.id}`;
   const cached = await cachedZones(cacheKey);
   if (cached?.zones) {
@@ -627,6 +627,13 @@ function shownDistrict() {
   return shown.length === 1 ? shown[0] : null;
 }
 
+/// A district admin's own name and work email, for the Quick Start pages they hand to others.
+function ownContact() {
+  const id = shownDistrict()?.id;
+  if (isSample || viewing || !id || !signedInEmail || !roleAssignments.some((a) => a.role === "district_admin" && a.district_id === id)) return null;
+  return { name: signedInName || signedInEmail, email: signedInEmail };
+}
+
 /// The one district that's open, by name (null in All Districts).
 function shownDistrictName() { return isSample ? "Sample District" : shownDistrict()?.name ?? null; }
 
@@ -719,7 +726,8 @@ const pages = [
   { key: "superAdmins", title: "Super Admins", section: "Observation Hub Admin", usesFilters: false, hasData: () => true,
     shown: isHubAdmin, render: () => superAdminsPage({ supabase }) },
   { key: "settings", title: "Settings", section: "Account", usesFilters: false, render: () => settingsPage({ data: state.data, districtName: shownDistrictName(), rerender: render, roles: supabaseMode ? roleAssignments : null, profileReports: profileReportsCard(profileReportKinds(), chooseProfileReport), inbox: inboxSettingsCard(shownDistrictName()), saveGoal, districtID: isSample ? null : shownDistrict()?.id }) },
-  { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView, isAdmin: (isSample ? currentSampleAccess() : currentAccess()).isAdmin, districtID: isSample ? null : shownDistrict()?.id }) },
+  { key: "help", title: "Help", section: "Account", usesFilters: false, render: () => helpPage({ view: state.view, setView, access: isSample ? currentSampleAccess() : currentAccess(), hasEvaluations: state.data.ttess.length > 0,
+    districtID: isSample ? null : shownDistrict()?.id, ownContact: ownContact() }) },
 ];
 
 /// Pages this person can open: the Leader Board only when it was shared with them.
