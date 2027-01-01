@@ -63,7 +63,7 @@ export function scopeOf(list, settings, view, what = "observations") {
   else if (grain === "week") caption = `${current ? "This Week" : "Week"} · ${periodDates(period)}`;
   else caption = current ? `This Month · ${periodDates(period)}` : periodDates(period);
   if (previous) caption += `, compared with ${shortName(previous.period, grain)}`;
-  const name = grain === "week" ? (current ? "this week" : "that week") : grain === "month" && current ? "this month" : period.label;
+  const name = grain === "week" ? (current ? "this week" : "that week") : grain === "month" && current ? "this month" : `in ${period.label}`;
   return {
     observations: latest.observations, contains: (date) => date != null && date >= period.start && date < period.end,
     start: period.start, end: period.end, period, previous, filtered, name, caption,
