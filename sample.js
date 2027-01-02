@@ -15,7 +15,7 @@ export const isSample = typeof location !== "undefined"
   && (new URLSearchParams(location.search).has("sample") || location.pathname.startsWith("/sample"));
 
 /// The sample in the website's cache layout, with every date moved forward by whole weeks so the
-/// newest week of observations is this week (like the app's Sample District).
+/// newest week of observations is this week, and nothing in its records dated after today (like the app's Sample District).
 export async function loadSample() {
   const version = new URL(import.meta.url).search;
   const response = await fetch(`/sample/sample-data.json${version}`);
@@ -23,7 +23,7 @@ export async function loadSample() {
   const file = await response.json();
   const days = weeksToShift(new Date(file.weekStart * 1000)) * 7;
   for (const zone of Object.values(file.zones)) {
-    for (const record of Object.values(zone.records)) record.payload = shift(record.payload, days);
+    for (const record of Object.values(zone.records)) record.payload = shift(record.payload, days, !("lookups" in zone.records));
   }
   return { zones: file.zones };
 }
@@ -32,22 +32,32 @@ function weeksToShift(exportedWeek) {
   return Math.round((mondayOf(new Date()) - mondayOf(exportedWeek)) / (7 * 86400000));
 }
 
+/// A date later than today (always in the current week here) on one of the week's days so far
+/// instead, spread across them (the app's SampleDataLoader.upToToday).
+function upToToday(date, now = new Date()) {
+  if (startOfDay(date) <= startOfDay(now)) return date;
+  const day = (d) => Math.round((startOfDay(d) - mondayOf(now)) / 86400000);
+  return addDays(date, day(date) % (day(now) + 1) - day(date));
+}
+
 /// Moves dates by whole days, keeping each one's weekday and time of day: timestamps (seconds
 /// since 1970 between 2017 and 2036) and "Viewed on 11/04/2026"-style document statuses.
-function shift(value, days) {
-  if (days === 0) return value;
-  if (Array.isArray(value)) return value.map((v) => shift(v, days));
+/// `isRecord`: an observation, evaluation, or cycle, which is never dated after today (the School Calendar can be).
+function shift(value, days, isRecord) {
+  if (Array.isArray(value)) return value.map((v) => shift(v, days, isRecord));
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shift(v, days)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shift(v, days, isRecord)]));
   }
   if (typeof value === "number" && value > 1.5e9 && value < 2.1e9) {
     const date = new Date(value * 1000);
     date.setDate(date.getDate() + days);
-    return date.getTime() / 1000;
+    return (isRecord ? upToToday(date) : date).getTime() / 1000;
   }
   if (typeof value === "string") {
     return value.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (_, m, d, y) => {
-      const date = new Date(Number(y), Number(m) - 1, Number(d) + days);
+      let date = new Date(Number(y), Number(m) - 1, Number(d) + days);
+      // A view or release that would be later this week is today's.
+      if (isRecord && date > new Date()) date = new Date();
       return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}/${date.getFullYear()}`;
     });
   }

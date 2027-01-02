@@ -80,7 +80,7 @@ export const noteForIT = ({ sender }) => [
   "Please:",
   "1. Allow email from hello@teks.page, so it isn't held, delayed, or sent to junk.",
   "2. If our network blocks them, allow these two sites: hub.r6tsl.org (the website) and isjohcfvjgxvcacdvswk.supabase.co (where its data is kept).", "",
-  "The emails are sent through Google Workspace, and teks.page has SPF and DKIM records. Sign-in codes are the only email Observation Hub sends. There's nothing to install.", "",
+  "The emails are sent through Google Workspace, and teks.page has SPF and DKIM records. Sign-in codes are the only email Observation Hub sends.", "",
   "For technical questions, write to hello@teks.page.",
   ...signature(sender),
 ].join("\n");
