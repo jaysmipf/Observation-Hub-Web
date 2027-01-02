@@ -193,7 +193,7 @@ function message(error) {
   if (/expired|invalid/i.test(text)) return "That code didn't work. Check it, or send a new one.";
   if (/rate|seconds/i.test(text)) return "Codes can be sent once every 30 seconds. Wait a moment and try again.";
   if (/fetch|network/i.test(text)) return "Couldn't reach Observation Hub. Check your internet connection and try again.";
-  if (/user list/i.test(text)) return "We don't recognize that email. Check it for typos, and use your work email. If you used Google or Apple with a personal email, get a code at your work email instead, then add Google or Apple in Settings. Still can't get in? Email hello@teks.page.";
+  if (/user list/i.test(text)) return "We don't recognize that email. Check it for typos, and use your work email. If you used Google or Apple with a personal email, get a code at your work email instead, then add Google or Apple in Settings. Still can't get in? Email hello@observationhub.app.";
   if (/manual linking/i.test(text)) return "Adding sign-in methods isn't turned on for Observation Hub yet.";
   return text;
 }
@@ -208,7 +208,7 @@ export async function deleteAccount() {
   clearActivity();
   await supabase.auth.signOut({ scope: "local" });
   await handlers.onSignedOut?.();
-  showSignIn("Your account is deleted. To use Observation Hub again, email hello@teks.page.");
+  showSignIn("Your account is deleted. To use Observation Hub again, email hello@observationhub.app.");
   return null;
 }
 

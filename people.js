@@ -140,7 +140,7 @@ export function peoplePage({ supabase, district, access, settings, data, isSuper
   }
   if (!access.isAdmin) {
     page.append(el("section", { className: "card" }, el("h3", {}, "District Admins Manage People"),
-      el("p", { className: "muted" }, "Only your district's admins can add or change people and roles. For help, email hello@teks.page.")));
+      el("p", { className: "muted" }, "Only your district's admins can add or change people and roles. For help, email hello@observationhub.app.")));
     return page;
   }
   // After a change: the list again, and the signed-in person's own roles and the district's data

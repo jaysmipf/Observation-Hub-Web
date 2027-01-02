@@ -131,7 +131,7 @@ export function settingsPage({ data, districtName = null, rerender, roles = null
     el("h3", {}, "Your Roles"),
     roles.length
       ? el("ul", { className: "role-list" }, roles.map((role) => el("li", {}, el("strong", {}, roleTitles[role.role] ?? role.role), el("span", { className: "muted" }, place(role)))))
-      : el("p", { className: "muted" }, "You don't have access to a district yet. Email hello@teks.page for help."),
+      : el("p", { className: "muted" }, "You don't have access to a district yet. Email hello@observationhub.app for help."),
     el("p", { className: "muted small" }, "Your district gives you your roles. They decide which pages and data you see.")) : null;
   // Sign-in methods: email codes always; Google (and Apple, once set up) can be added.
   const methodsCard = roles ? el("section", { className: "card" }, el("h3", {}, "Sign-In Methods"), el("p", { className: "muted" }, "Loading…")) : null;
@@ -166,7 +166,7 @@ function confirmDeleteAccount() {
       list(["Your roles in every district", "Your sign-in, including Google and Sign in with Apple", "Your Inbox messages and settings, and your saved views", "Every district's data in this browser"]),
       el("h4", {}, "What Stays"),
       list(["Observations, evaluations, notes, and feedback cycles you did", "Your name and email on your district's list, so admins can see who did the work"]),
-      el("p", { className: "muted small" }, "These belong to your district. To use Observation Hub again, email hello@teks.page. This can't be undone."),
+      el("p", { className: "muted small" }, "These belong to your district. To use Observation Hub again, email hello@observationhub.app. This can't be undone."),
       el("h4", {}, "Type DELETE to Confirm"),
       el("div", { className: "group" }, el("div", { className: "group-row" }, typed)),
       note));

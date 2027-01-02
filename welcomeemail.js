@@ -41,7 +41,7 @@ export function welcomeEmail({ name, email, roles, sender, enters = true, cycles
     "1. Go to https://observationhub.app",
     `2. Enter this email address: ${email}`,
     "3. Type in the 6-digit code we email you. There's no password.", "",
-    "The code comes from hello@teks.page and lasts 10 minutes. If you don't see it, check your junk folder.", "",
+    "The code comes from hello@observationhub.app and lasts 10 minutes. If you don't see it, check your junk folder.", "",
     `Try this first: ${start}`, "",
     "Can't get in? Reply to me.",
     ...signature(sender),
@@ -74,13 +74,13 @@ export function firstObservationEmail({ name, sender, makesCycles = true }) {
 
 /// Asks the district's IT staff to let sign-in codes through, and the addresses the website needs.
 export const noteForIT = ({ sender }) => [
-  "Subject: Please allow email from hello@teks.page", "",
+  "Subject: Please allow email from hello@observationhub.app", "",
   "Hi,", "",
   "We use Observation Hub for classroom observations. To sign in, each person gets a 6-digit code by email. Codes last 10 minutes, so these emails need to arrive right away.", "",
   "Please:",
-  "1. Allow email from hello@teks.page, so it isn't held, delayed, or sent to junk.",
+  "1. Allow email from hello@observationhub.app, so it isn't held, delayed, or sent to junk.",
   "2. If our network blocks them, allow these two sites: observationhub.app (the website) and isjohcfvjgxvcacdvswk.supabase.co (where its data is kept).", "",
-  "The emails are sent through Google Workspace, and teks.page has SPF and DKIM records. Sign-in codes are the only email Observation Hub sends.", "",
-  "For technical questions, write to hello@teks.page.",
+  "The emails are sent through Google Workspace, and observationhub.app has SPF and DKIM records. Sign-in codes are the only email Observation Hub sends.", "",
+  "For technical questions, write to hello@observationhub.app.",
   ...signature(sender),
 ].join("\n");

@@ -1,11 +1,11 @@
 // Who to ask for help (`district_contact`): the contact super admins entered (0066), else the district's
-// longest-standing admin (0065), or hello@teks.page when there isn't one to ask (the app's DistrictContact).
+// longest-standing admin (0065), or hello@observationhub.app when there isn't one to ask (the app's DistrictContact).
 
 import { el } from "./ui.js";
 import { supabase } from "./account.js";
 import { firstLast } from "./names.js";
 
-const ours = "hello@teks.page";
+const ours = "hello@observationhub.app";
 
 /// The ones already asked for, so a page drawn again doesn't ask again.
 const known = new Map();

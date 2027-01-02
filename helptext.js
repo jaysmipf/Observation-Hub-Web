@@ -665,10 +665,10 @@ export const helpTopics = [
     "title": "Signing In",
     "admin": false,
     "body": [
-     "Use your **work email**, the one your district gave Observation Hub. You'll get a 6-digit code from hello@teks.page. There's no password.",
+     "Use your **work email**, the one your district gave Observation Hub. You'll get a 6-digit code from hello@observationhub.app. There's no password.",
      "### If it doesn't work",
-     "- **No code?** Check your junk folder. Codes last 10 minutes, and you can send a new one. If none arrives, your district's IT staff may need to allow hello@teks.page.",
-     "- **Email not recognized?** Check for typos and use your work email. If that doesn't help, ask your district's contact, or email hello@teks.page.",
+     "- **No code?** Check your junk folder. Codes last 10 minutes, and you can send a new one. If none arrives, your district's IT staff may need to allow hello@observationhub.app.",
+     "- **Email not recognized?** Check for typos and use your work email. If that doesn't help, ask your district's contact, or email hello@observationhub.app.",
      "### Apple and Google",
      "They work if they use your work email. If yours is a personal one, sign in with a code first, then add it under **Sign-In Methods** in Settings.",
      "On a shared computer, sign out when you're done. You're also signed out after 30 minutes without use."
@@ -737,7 +737,7 @@ export const helpTopics = [
      "### Signing out",
      "Signing out removes your districts' data from this browser.",
      "### Delete Account",
-     "This removes your roles, your sign-in, your Inbox, and your saved views. Observations and notes you wrote stay with your district, which owns them. To come back, email hello@teks.page."
+     "This removes your roles, your sign-in, your Inbox, and your saved views. Observations and notes you wrote stay with your district, which owns them. To come back, email hello@observationhub.app."
     ]
    }
   ]
