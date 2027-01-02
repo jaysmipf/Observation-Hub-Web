@@ -1,6 +1,6 @@
 # Observation Hub on the Web
 
-The website for Observation Hub, at https://hub.r6tsl.org. Plain HTML, CSS, and JavaScript
+The website for Observation Hub, at https://observationhub.app. Plain HTML, CSS, and JavaScript
 with no build step: edit the files, run `./bump-version.sh`, commit, and push (GitHub Pages).
 New `.js` files must be added to the import map in `index.html`.
 

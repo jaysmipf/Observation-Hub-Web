@@ -190,7 +190,7 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") se
 
 // MARK: The public sample
 
-/// hub.r6tsl.org/sample: the fictional Sample District, as a district leader shared every
+/// observationhub.app/sample: the fictional Sample District, as a district leader shared every
 /// campus would see it, with no sign-in.
 async function startSample() {
   await askForSampleCode();
